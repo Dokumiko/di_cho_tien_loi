@@ -1,0 +1,22 @@
+@startuml
+skinparam defaultFontName Arial
+start
+:UI-02 đăng nhập ADMIN;
+switch (Mục điều hướng)
+case (Dữ liệu / kiểm duyệt)
+  :UI-17 preview và C11/C12/C13 theo mục;
+  :UI-18 M03 kiểm version và handler; lỗi giữ vụ mở;
+case (Tài khoản)
+  :UI-19 chọn thao tác;
+  if (Vô hiệu hóa?) then (Có)
+    :A29 xem xét kế nhiệm/ngừng, rồi A25;
+  else (Khóa)
+    :A23 thu hồi phiên, giữ trưởng nhóm;
+  endif
+case (Giám sát)
+  :UI-20 O01/O02, phân biệt thiếu nguồn;
+  :O03 note-only hoặc đổi trạng thái có guard;
+endswitch
+:409 tải detail/preview mới; không tự gửi lại POST;
+stop
+@enduml

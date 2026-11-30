@@ -1,0 +1,26 @@
+@startuml
+skinparam defaultFontName Arial
+start
+:UI-04 Nhóm và thành viên;
+:UI-05 Tạo danh sách → UI-06 Chi tiết;
+if (Đổi phạm vi hoặc giao mua?) then (Có)
+  :S00 xem trước / S09 xác nhận / S10 phân công;
+  note right: Hủy trước S09 không tách nguồn
+endif
+:Mở hộp UI-07; 
+if (Xác nhận?) then (Có)
+  :S11 gửi lượng thực, hạn, vị trí và key;
+  if (Mất phản hồi?) then (Có)
+    :Gửi lại đúng key/body;
+  endif
+  if (201/200 replay?) then (Có)
+    :Tải S02; 300 g mua, còn 200 g mở;
+    :Mở UI-08 nếu cần đối soát lô;
+  else (Không)
+    :409 tải lại hoặc 404 dọn dữ liệu;
+  endif
+else (Hủy)
+  :Quay UI-06 không ghi;
+endif
+stop
+@enduml

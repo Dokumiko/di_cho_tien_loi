@@ -1,0 +1,46 @@
+@startuml
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+hide empty members
+class ShoppingController <<boundary>>
+class InventoryController <<boundary>>
+class InboxController <<boundary>>
+class ShoppingService <<control>> {
+ +confirmPurchase(caller, scopeId: Id, listId: Id, cmd: PurchaseCommand, key: String): ChangeReceipt
+}
+class InventoryService <<control>> {
+ +previewUse(caller, scopeId: Id, cmd: UseNeed): UseProposal
+ +confirmUse(caller, scopeId: Id, cmd: UseCommand, key: String): ChangeReceipt
+}
+class InboxService <<control>>
+class ExpiryReminderService <<control>>
+class FefoAllocator
+interface InventoryReadRepository
+interface FoodInventoryRepository
+interface ShoppingListWritePort
+interface IOpenAssignmentPort
+class PostgresOpenAssignmentAdapter
+class ShoppingList <<entity>>
+class ShoppingItem <<entity>>
+class PurchaseLine <<entity>>
+class StockChange <<entity>>
+class InventoryLot <<entity>>
+class InventoryMovement <<entity>>
+class ReminderTask <<entity>>
+ShoppingController --> ShoppingService
+InventoryController --> InventoryService
+InboxController --> InboxService
+ShoppingService ..> InventoryService : receivePurchase cùng tx
+ShoppingService ..|> ShoppingListWritePort
+PostgresOpenAssignmentAdapter ..|> IOpenAssignmentPort
+InventoryService ..> FoodInventoryRepository
+InventoryService ..> FefoAllocator
+ExpiryReminderService ..> InventoryReadRepository
+InventoryService ..> InventoryReadRepository
+ShoppingList "1" -- "0..*" ShoppingItem
+ShoppingItem "1" -- "0..1" PurchaseLine
+PurchaseLine "0..1" -- "1" InventoryLot
+StockChange "1" -- "1..*" InventoryMovement
+InventoryLot "1" -- "1..*" InventoryMovement
+InventoryLot "1" -- "0..1" ReminderTask
+@enduml

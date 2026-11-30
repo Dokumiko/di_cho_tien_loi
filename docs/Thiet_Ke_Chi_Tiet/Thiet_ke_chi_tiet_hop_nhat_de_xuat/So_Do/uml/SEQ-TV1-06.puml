@@ -1,0 +1,46 @@
+@startuml
+skinparam defaultFontName Arial
+actor "Quản trị" as U
+boundary "AdminAccountController" as B
+control "AdminAccountService" as S
+participant "IAccessGuard" as A
+participant "IdentityRepository" as R
+participant "TransactionManager" as T
+participant "IOpenAssignmentPort" as I
+U -> B : previewDeactivation(accountId)
+B -> S : previewDeactivation(admin,accountId)
+S -> A : requireAdmin(admin)
+alt ngoài quyền
+ S --> B : 401/403/404
+ B --> U : Dừng, không lộ ImpactView
+else xem trước thành công
+ S --> B : ImpactView
+ B --> U : hiển thị tác động, hủy thì không ghi
+end
+opt người dùng đã có preview hợp lệ và xác nhận
+U -> B : deactivateAccount(cmd,expectedVersion,impactFingerprint)
+B -> S : deactivateAccount(admin,accountId,cmd)
+S -> T : begin()
+S -> A : requireAdmin(admin,tx)
+ref over S,R : Khóa target/account/scope, so version và tác động; cấm target ADMIN
+alt guard lỗi hoặc tác động đã đổi
+ S -> T : rollback(tx)
+ S --> B : 403/404/409
+else target đã vô hiệu hóa
+ S -> T : commit(tx đọc)
+ S --> B : 200 trạng thái đích, không ghi lại
+else cần ghi thay đổi
+ ref over S,R : chọn ACTIVE sớm nhất hoặc ngừng nhóm; thu hồi session/grant
+ S -> I : clearOpenAssignments(tx,groupId,memberId)
+ ref over S,R : Audit cùng tx; khóa A23 không làm nhánh tác động nhóm
+ alt bất kỳ ghi nào lỗi
+  S -> T : rollback(tx)
+  S --> B : 409/503
+ else commit đủ
+  S -> T : commit(tx)
+  S --> B : 200 AccountStateResult
+ end
+end
+B --> U : tải A20 hoặc xem lại preview
+end
+@enduml

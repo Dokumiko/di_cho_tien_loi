@@ -1,0 +1,43 @@
+@startuml
+actor "Quản trị" as U
+boundary MonitoringController as C
+control MonitoringService as S
+participant IAccessGuard as G
+participant MonitoringRepository as R
+participant AuditPort as A
+participant TransactionManager as T
+U -> C : recordAlertAction(cmd)
+C -> S : recordAction(admin,alertId,cmd)
+S -> T : begin()
+S -> G : requireAdmin(admin,tx)
+ref over S,G : Không admin: dừng, rollback, không đọc alert
+S -> R : lockAlert(tx,alertId)
+alt version sai / input không hợp lệ / thiếu bằng chứng khi resolve
+ S -> T : rollback(tx)
+ S --> C : 409 / 422
+else hợp lệ
+ alt newStatus null
+  note right of S : nextStatus = status hiện tại
+ else ACKNOWLEDGED (từ OPEN)
+  note right of S : nextStatus = ACKNOWLEDGED
+ else RESOLVED (OPEN hoặc ACKNOWLEDGED, có bằng chứng)
+  note right of S : nextStatus = RESOLVED
+ end
+ S -> R : updateStatus(tx,alertId,nextStatus,expectedVersion)
+ alt updated=false hoặc lỗi ghi
+  S -> T : rollback(tx)
+  S --> C : 409/503, không chèn action
+ else updated=true
+  S -> R : insertAction(tx,action)
+  S -> A : append(tx,safeAudit)
+  alt action/audit lỗi
+   S -> T : rollback(tx)
+   S --> C : 503, status/version cũ
+  else tất cả được ghi
+   S -> T : commit(tx)
+   S --> C : 200 AlertDetail
+  end
+ end
+end
+C --> U : ghi chú mới hoặc tải lại
+@enduml

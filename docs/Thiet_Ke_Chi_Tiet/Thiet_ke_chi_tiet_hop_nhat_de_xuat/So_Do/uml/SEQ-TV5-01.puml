@@ -1,0 +1,33 @@
+@startuml
+actor "Quản trị" as U
+boundary RecipeLibraryController as C
+control RecipeLibraryService as S
+participant IAccessGuard as A
+participant CatalogLookup as L
+participant RecipeLibraryWritePort as R
+participant TransactionManager as T
+U -> C : publishLibraryRecipe / publishLibraryRevision
+C -> S : publishRevision(admin,recipeId,input)
+S -> T : begin()
+S -> A : requireAdmin(admin,tx)
+ref over S,L : Khóa catalog cho ghi; guard lỗi thì dừng, không gọi port ghi
+opt sửa recipe hiện có
+ S -> R : lockRecipe(tx,admin,recipeId)
+end
+S -> L : validateRecipeDraft(draft,tx)
+alt không admin / version lệch / food hoặc unit đã ngừng / draft sai
+ S -> T : rollback(tx)
+ S --> C : 403/409/422; không tạo revision
+else đủ guard
+ S -> R : insertRevision(tx,admin,recipeId,expectedVersion,validated)
+ ref over S,R : Audit cùng TX; bản cũ bất biến
+ alt ghi/audit lỗi
+  S -> T : rollback(tx)
+  S --> C : 409/503
+ else thành công
+  S -> T : commit(tx)
+  S --> C : 201 RecipeVersionView
+ end
+end
+C --> U : tải revision hoặc sửa dữ liệu
+@enduml

@@ -1,0 +1,1528 @@
+{
+  "group": {
+    "groupId": "20000000-0000-4000-8000-000000000001",
+    "name": "Gia đình A",
+    "description": null,
+    "status": "ACTIVE",
+    "version": 3,
+    "currentUserIsLeader": true
+  },
+  "members": {
+    "items": [
+      {
+        "accountId": "20000000-0000-4000-8000-000000000002",
+        "displayName": "Thành viên A",
+        "joinedAt": "2026-11-18T01:00:00Z",
+        "isLeader": true,
+        "membershipStatus": "ACTIVE",
+        "version": 1
+      }
+    ],
+    "page": 1,
+    "pageSize": 20,
+    "total": 1,
+    "capturedAt": "2026-11-18T01:01:00Z"
+  },
+  "invitations": {
+    "items": [
+      {
+        "invitationId": "20000000-0000-4000-8000-000000000003",
+        "groupId": "20000000-0000-4000-8000-000000000001",
+        "groupName": "Gia đình A",
+        "recipientId": "20000000-0000-4000-8000-000000000004",
+        "status": "PENDING",
+        "expiresAt": "2026-11-25T01:00:00Z",
+        "version": 1
+      }
+    ],
+    "page": 1,
+    "pageSize": 20,
+    "total": 1,
+    "capturedAt": "2026-11-18T01:01:00Z"
+  },
+  "grant": {
+    "scopeId": "20000000-0000-4000-8000-000000000001",
+    "granted": true,
+    "grantVersion": 1,
+    "profileVersion": 5,
+    "grantedAt": "2026-11-18T01:02:00Z",
+    "revokedAt": null
+  },
+  "rateLimited": {
+    "code": "RATE_LIMITED",
+    "message": "Đã thử quá nhiều lần. Vui lòng chờ trước khi thử lại.",
+    "correlationId": "demo-login"
+  },
+  "request": {
+    "dinerIds": [
+      "20000000-0000-4000-8000-000000000002"
+    ],
+    "servings": "2",
+    "cookDate": "2026-11-20",
+    "prioritizeExpiry": true
+  },
+  "response": {
+    "requestId": "30000000-0000-4000-8000-000000000001",
+    "sourceKind": "FALLBACK",
+    "usedFallback": true,
+    "resultCode": "OK",
+    "inventoryVersion": 5,
+    "capturedAt": "2026-11-20T03:04:00Z",
+    "cookDate": "2026-11-20",
+    "candidates": [
+      {
+        "candidateId": "30000000-0000-4000-8000-000000000002",
+        "sourceKind": "FALLBACK",
+        "title": "Cà chua nướng",
+        "baseServings": "2",
+        "servings": "2",
+        "steps": [
+          "Rửa, cắt và nướng cà chua."
+        ],
+        "ingredients": [
+          {
+            "foodId": "30000000-0000-4000-8000-000000000003",
+            "standardUnitId": "30000000-0000-4000-8000-000000000004",
+            "foodName": "Cà chua",
+            "unitLabel": "g",
+            "requiredQuantity": "500",
+            "availableQuantity": "200",
+            "missingQuantity": "300",
+            "availability": "INSUFFICIENT"
+          }
+        ],
+        "reason": "Dùng 200 g cà chua sắp hết hạn",
+        "checkedAt": "2026-11-20T03:04:00Z"
+      }
+    ],
+    "warnings": [
+      "Chế độ dự phòng"
+    ]
+  },
+  "error": {
+    "code": "EVIDENCE_REQUIRED",
+    "message": "Nhập bằng chứng kiểm tra trước khi đánh dấu đã giải quyết.",
+    "fieldErrors": [
+      {
+        "field": "verificationEvidence",
+        "code": "REQUIRED",
+        "message": "Bắt buộc khi giải quyết cảnh báo."
+      }
+    ],
+    "correlationId": "demo-admin"
+  },
+  "save": {
+    "candidateId": "30000000-0000-4000-8000-000000000002",
+    "confirmed": true
+  },
+  "markPopular": {
+    "marked": true,
+    "expectedVersion": null
+  },
+  "confirm": {
+    "target": {
+      "mode": "MERGE",
+      "targetListId": "40000000-0000-4000-8000-000000000002"
+    },
+    "snapshot": {
+      "planVersion": 2,
+      "inventoryVersion": 19,
+      "businessDate": "2026-11-20",
+      "targetListVersion": 3,
+      "sourceListVersions": [
+        {
+          "listId": "40000000-0000-4000-8000-000000000002",
+          "version": 3
+        }
+      ]
+    },
+    "previewFingerprint": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "confirmed": true
+  },
+  "receipt": {
+    "generationId": "40000000-0000-4000-8000-000000000003",
+    "resultCode": "NO_SHORTAGE",
+    "listId": null,
+    "committedAt": "2026-11-20T03:05:00Z"
+  },
+  "ReportExample": {
+    "scopeId": "40000000-0000-4000-8000-000000000001",
+    "fromDate": "2026-11-01",
+    "toDate": "2026-11-30",
+    "asOf": "2026-11-22T03:00:00Z",
+    "hasPeriodData": true,
+    "purchases": [
+      {
+        "foodId": "30000000-0000-4000-8000-000000000003",
+        "name": "Cà chua",
+        "categoryId": "40000000-0000-4000-8000-000000000004",
+        "standardUnitId": "30000000-0000-4000-8000-000000000004",
+        "unitId": "30000000-0000-4000-8000-000000000004",
+        "quantity": "500",
+        "periodStart": "2026-11-01"
+      }
+    ],
+    "used": [
+      {
+        "foodId": "30000000-0000-4000-8000-000000000003",
+        "name": "Cà chua",
+        "categoryId": "40000000-0000-4000-8000-000000000004",
+        "standardUnitId": "30000000-0000-4000-8000-000000000004",
+        "unitId": "30000000-0000-4000-8000-000000000004",
+        "quantity": "200",
+        "periodStart": "2026-11-01"
+      }
+    ],
+    "expiredDiscard": [
+      {
+        "foodId": "30000000-0000-4000-8000-000000000003",
+        "name": "Cà chua",
+        "categoryId": "40000000-0000-4000-8000-000000000004",
+        "standardUnitId": "30000000-0000-4000-8000-000000000004",
+        "unitId": "30000000-0000-4000-8000-000000000004",
+        "quantity": "100",
+        "periodStart": "2026-11-01"
+      }
+    ],
+    "overdueStillInStock": [
+      {
+        "lotId": "40000000-0000-4000-8000-000000000005",
+        "foodId": "30000000-0000-4000-8000-000000000003",
+        "categoryId": "40000000-0000-4000-8000-000000000004",
+        "expiryDate": "2026-11-21",
+        "standardUnitId": "30000000-0000-4000-8000-000000000004",
+        "unitId": "30000000-0000-4000-8000-000000000004",
+        "remainingQuantity": "250"
+      }
+    ],
+    "otherMovements": [
+      {
+        "type": "CORRECTION",
+        "foodId": "30000000-0000-4000-8000-000000000003",
+        "name": "Cà chua",
+        "categoryId": "40000000-0000-4000-8000-000000000004",
+        "standardUnitId": "30000000-0000-4000-8000-000000000004",
+        "unitId": "30000000-0000-4000-8000-000000000004",
+        "quantity": "50",
+        "periodStart": "2026-11-01"
+      }
+    ],
+    "warnings": []
+  },
+  "libraryEntry": {
+    "recipeId": "50000000-0000-4000-8000-000000000001",
+    "title": "Cà chua nướng",
+    "currentRevisionId": "50000000-0000-4000-8000-000000000002",
+    "revisionNo": 1,
+    "status": "ACTIVE",
+    "version": 1
+  },
+  "libraryDetail": {
+    "recipeId": "50000000-0000-4000-8000-000000000001",
+    "title": "Cà chua nướng",
+    "currentRevisionId": "50000000-0000-4000-8000-000000000002",
+    "revisionNo": 1,
+    "status": "ACTIVE",
+    "version": 1,
+    "createdAt": "2026-11-18T01:00:00Z",
+    "baseServings": "2",
+    "ingredients": [
+      {
+        "foodId": "30000000-0000-4000-8000-000000000003",
+        "quantity": "500",
+        "conversionId": "50000000-0000-4000-8000-000000000003"
+      }
+    ],
+    "steps": [
+      {
+        "stepNo": 1,
+        "instruction": "Rửa, cắt và nướng cà chua."
+      }
+    ],
+    "ruleTags": [],
+    "referenceCount": 1,
+    "revisions": [
+      {
+        "recipeVersionId": "50000000-0000-4000-8000-000000000002",
+        "revisionNo": 1,
+        "createdAt": "2026-11-18T01:00:00Z"
+      }
+    ]
+  },
+  "recordNote": {
+    "expectedVersion": 2,
+    "note": "Đã đối chiếu lượt chạy, tiếp tục theo dõi.",
+    "newStatus": null
+  },
+  "missingAiStats": {
+    "status": "MISSING",
+    "requests": null,
+    "fallbackRequests": null,
+    "rate": null,
+    "lastCollectedAt": "2026-11-19T12:00:00Z"
+  },
+  "CreateList": {
+    "name": "Chợ hôm nay",
+    "periodType": "DAY",
+    "startDate": "2026-11-18",
+    "endDate": "2026-11-18",
+    "items": [
+      {
+        "foodId": null,
+        "enteredName": "Rau nhà trồng",
+        "categoryOverrideId": null,
+        "quantity": "500",
+        "conversionId": "10000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "EditList": {
+    "expectedListVersion": 1,
+    "name": "Chợ chiều",
+    "periodType": "DAY",
+    "startDate": "2026-11-18",
+    "endDate": "2026-11-18"
+  },
+  "ListVersion": {
+    "expectedListVersion": 1,
+    "confirmed": true
+  },
+  "ItemVersion": {
+    "expectedListVersion": 1,
+    "expectedItemVersion": 1,
+    "confirmed": true
+  },
+  "AddItem": {
+    "expectedListVersion": 1,
+    "foodId": null,
+    "enteredName": "Rau nhà trồng",
+    "categoryOverrideId": null,
+    "quantity": "500",
+    "conversionId": "10000000-0000-4000-8000-000000000001"
+  },
+  "EditItem": {
+    "expectedListVersion": 1,
+    "expectedItemVersion": 1,
+    "foodId": null,
+    "enteredName": "Rau nhà trồng",
+    "categoryOverrideId": null,
+    "quantity": "600",
+    "conversionId": "10000000-0000-4000-8000-000000000001"
+  },
+  "ChangeScope": {
+    "expectedListVersion": 1,
+    "targetScopeId": "10000000-0000-4000-8000-000000000002",
+    "confirmDetachPlanSources": true
+  },
+  "AssignItem": {
+    "expectedListVersion": 1,
+    "expectedItemVersion": 1,
+    "assigneeId": "10000000-0000-4000-8000-000000000003"
+  },
+  "PurchaseCommand": {
+    "expectedListVersion": 1,
+    "itemId": "10000000-0000-4000-8000-000000000004",
+    "expectedItemVersion": 1,
+    "actualQuantity": "300",
+    "conversionId": "10000000-0000-4000-8000-000000000001",
+    "expiryDate": "2026-11-20",
+    "storageLocation": "Ngăn mát",
+    "confirmExcess": false,
+    "confirmed": true
+  },
+  "ManualLot": {
+    "foodId": "10000000-0000-4000-8000-000000000005",
+    "enteredName": "Cà chua",
+    "categoryOverrideId": null,
+    "quantity": "500",
+    "conversionId": "10000000-0000-4000-8000-000000000001",
+    "expiryDate": "2026-11-20",
+    "storageLocation": "Ngăn mát",
+    "confirmExpired": false,
+    "reasonNote": null
+  },
+  "EditLot": {
+    "expiryDate": "2026-11-21",
+    "storageLocation": "Ngăn mát",
+    "confirmExpired": false,
+    "reasonNote": null,
+    "expectedVersion": 1
+  },
+  "UseNeed": {
+    "needs": [
+      {
+        "foodId": "10000000-0000-4000-8000-000000000005",
+        "quantity": "200",
+        "conversionId": "10000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "UseCommand": {
+    "allocations": [
+      {
+        "lotId": "10000000-0000-4000-8000-000000000006",
+        "expectedLotVersion": 1,
+        "quantity": "200"
+      }
+    ],
+    "expectedInventoryVersion": 1,
+    "confirmed": true
+  },
+  "DiscardCommand": {
+    "allocations": [
+      {
+        "lotId": "10000000-0000-4000-8000-000000000006",
+        "expectedLotVersion": 2,
+        "quantity": "100"
+      }
+    ],
+    "reason": "EXPIRED_DISCARD",
+    "reasonNote": "Đã quá hạn ghi trên lô",
+    "confirmed": true
+  },
+  "CorrectionCommand": {
+    "lotId": "10000000-0000-4000-8000-000000000006",
+    "targetBalance": "250",
+    "reasonNote": "Đối soát lượng nhập thiếu 50 g",
+    "confirmed": true,
+    "expectedVersion": 3
+  },
+  "EmptyPage": {
+    "items": [],
+    "page": 1,
+    "pageSize": 20,
+    "total": 0,
+    "capturedAt": "2026-11-18T01:00:00Z"
+  },
+  "ListWriteResult": {
+    "listId": "10000000-0000-4000-8000-000000000007",
+    "version": 2
+  },
+  "CreatedListResult": {
+    "listId": "10000000-0000-4000-8000-000000000007",
+    "version": 1
+  },
+  "ItemWriteResult": {
+    "listId": "10000000-0000-4000-8000-000000000007",
+    "version": 2,
+    "itemId": "10000000-0000-4000-8000-000000000004"
+  },
+  "ScopeWriteResult": {
+    "listId": "10000000-0000-4000-8000-000000000007",
+    "version": 2,
+    "scopeId": "10000000-0000-4000-8000-000000000002",
+    "detachedItemIds": [
+      "10000000-0000-4000-8000-000000000004"
+    ]
+  },
+  "HiddenResult": {
+    "listId": "10000000-0000-4000-8000-000000000007",
+    "version": 2,
+    "isHidden": true
+  },
+  "ShoppingListView": {
+    "listId": "10000000-0000-4000-8000-000000000007",
+    "scopeId": "10000000-0000-4000-8000-000000000002",
+    "name": "Chợ hôm nay",
+    "periodType": "DAY",
+    "startDate": "2026-11-18",
+    "endDate": "2026-11-18",
+    "status": "DRAFT",
+    "version": 1,
+    "capturedAt": "2026-11-18T01:00:00Z",
+    "items": [
+      {
+        "itemId": "10000000-0000-4000-8000-000000000004",
+        "foodId": null,
+        "enteredName": "Rau nhà trồng",
+        "categoryId": "10000000-0000-4000-8000-000000000008",
+        "quantity": "500.000000",
+        "conversionId": "10000000-0000-4000-8000-000000000001",
+        "unitId": "10000000-0000-4000-8000-000000000009",
+        "purchaseState": "UNPURCHASED",
+        "sourcePlanId": null,
+        "needDate": null,
+        "assignedTo": null,
+        "version": 1,
+        "lotId": null
+      }
+    ]
+  },
+  "LotView": {
+    "lotId": "10000000-0000-4000-8000-000000000006",
+    "foodId": null,
+    "enteredName": "Rau nhà trồng",
+    "categoryId": "10000000-0000-4000-8000-000000000008",
+    "quantity": "300.000000",
+    "unitId": "10000000-0000-4000-8000-000000000009",
+    "standardQuantity": "300.000000",
+    "standardUnitId": "10000000-0000-4000-8000-000000000009",
+    "conversionId": "10000000-0000-4000-8000-000000000001",
+    "expiryDate": "2026-11-21",
+    "storageLocation": "Ngăn mát",
+    "version": 2,
+    "state": "EXPIRING",
+    "lastChangeType": "PURCHASE_IN",
+    "createdAt": "2026-11-18T01:00:00Z",
+    "capturedAt": "2026-11-18T01:05:00Z",
+    "businessDate": "2026-11-18"
+  },
+  "ChangeReceipt": {
+    "changeId": "10000000-0000-4000-8000-000000000010",
+    "scopeId": "10000000-0000-4000-8000-000000000002",
+    "type": "PURCHASE_IN",
+    "committedAt": "2026-11-18T01:00:00Z",
+    "lines": [
+      {
+        "lotId": "10000000-0000-4000-8000-000000000006",
+        "itemId": "10000000-0000-4000-8000-000000000011",
+        "quantityDelta": "300.000000",
+        "unitId": "10000000-0000-4000-8000-000000000009",
+        "lotVersionAfter": 1
+      }
+    ]
+  },
+  "UseProposal": {
+    "inventoryVersion": 1,
+    "capturedAt": "2026-11-18T01:00:00Z",
+    "businessDate": "2026-11-18",
+    "allocations": [],
+    "lots": [],
+    "shortages": [
+      {
+        "foodId": "10000000-0000-4000-8000-000000000005",
+        "quantity": "200.000000",
+        "unitId": "10000000-0000-4000-8000-000000000009"
+      }
+    ]
+  },
+  "StorageGuide": {
+    "text": null,
+    "source": "NONE",
+    "referenceOnly": true
+  },
+  "ReadResult": {
+    "notificationId": "10000000-0000-4000-8000-000000000012",
+    "readAt": "2026-11-18T01:05:00Z"
+  },
+  "NotificationTarget": {
+    "kind": "LOT",
+    "objectId": "10000000-0000-4000-8000-000000000006",
+    "scopeId": "10000000-0000-4000-8000-000000000002",
+    "listId": null
+  },
+  "Register": {
+    "displayName": "Thành viên A",
+    "username": "thanhvien-a",
+    "email": "a@example.invalid",
+    "password": "fixture-pass-1",
+    "confirmPassword": "fixture-pass-1"
+  },
+  "Registered": {
+    "accountId": "60000000-0000-4000-8000-000000000001",
+    "status": "ACTIVE",
+    "personalScopeId": "60000000-0000-4000-8000-000000000002",
+    "nextAction": "LOGIN"
+  },
+  "Login": {
+    "identifier": "thanhvien-a",
+    "password": "fixture-pass-1"
+  },
+  "Session": {
+    "account": {
+      "accountId": "60000000-0000-4000-8000-000000000001",
+      "displayName": "Thành viên A",
+      "role": "USER",
+      "status": "ACTIVE"
+    },
+    "expiresAt": "2026-11-20T06:04:00Z",
+    "csrfToken": "fixture-csrf",
+    "currentScopeId": "60000000-0000-4000-8000-000000000002",
+    "scopes": [
+      {
+        "scopeId": "60000000-0000-4000-8000-000000000002",
+        "type": "PERSONAL",
+        "label": "Cá nhân"
+      },
+      {
+        "scopeId": "60000000-0000-4000-8000-000000000003",
+        "type": "GROUP",
+        "label": "Gia đình A"
+      }
+    ]
+  },
+  "Account": {
+    "accountId": "60000000-0000-4000-8000-000000000001",
+    "displayName": "Thành viên A",
+    "username": "thanhvien-a",
+    "email": "a@example.invalid",
+    "role": "USER",
+    "status": "ACTIVE",
+    "version": 1,
+    "profileVersion": 1
+  },
+  "AccountDetail": {
+    "accountId": "60000000-0000-4000-8000-000000000001",
+    "displayName": "Thành viên A",
+    "username": "thanhvien-a",
+    "email": "a@example.invalid",
+    "role": "USER",
+    "status": "ACTIVE",
+    "version": 1,
+    "profileVersion": 1,
+    "activeSessionCount": 0
+  },
+  "AccountPage": {
+    "items": [
+      {
+        "accountId": "60000000-0000-4000-8000-000000000001",
+        "displayName": "Thành viên A",
+        "username": "thanhvien-a",
+        "email": "a@example.invalid",
+        "role": "USER",
+        "status": "ACTIVE",
+        "version": 1,
+        "profileVersion": 1
+      }
+    ],
+    "page": 1,
+    "pageSize": 20,
+    "total": 1,
+    "capturedAt": "2026-11-20T03:04:00Z"
+  },
+  "ProfileWrite": {
+    "expectedVersion": 1,
+    "displayName": "Thành viên A",
+    "constraints": [],
+    "confirmConstraints": true
+  },
+  "Profile": {
+    "accountId": "60000000-0000-4000-8000-000000000001",
+    "displayName": "Thành viên A",
+    "constraints": [],
+    "constraintsConfirmedAt": "2026-11-20T03:04:00Z",
+    "version": 2,
+    "grants": []
+  },
+  "ScopeSelection": {
+    "currentScopeId": "60000000-0000-4000-8000-000000000003",
+    "scopes": [
+      {
+        "scopeId": "60000000-0000-4000-8000-000000000002",
+        "type": "PERSONAL",
+        "label": "Cá nhân"
+      },
+      {
+        "scopeId": "60000000-0000-4000-8000-000000000003",
+        "type": "GROUP",
+        "label": "Gia đình A"
+      }
+    ],
+    "profileVersion": 2
+  },
+  "ScopeSwitch": {
+    "scopeId": "60000000-0000-4000-8000-000000000003",
+    "expectedVersion": 1
+  },
+  "Group": {
+    "groupId": "60000000-0000-4000-8000-000000000003",
+    "name": "Gia đình A",
+    "description": null,
+    "status": "ACTIVE",
+    "version": 1,
+    "currentUserIsLeader": true
+  },
+  "GroupWrite": {
+    "name": "Gia đình A"
+  },
+  "GroupResult": {
+    "groupId": "60000000-0000-4000-8000-000000000003",
+    "version": 2,
+    "groupStatus": "ACTIVE",
+    "leaderAccountId": "60000000-0000-4000-8000-000000000021",
+    "affectedLists": [],
+    "nextScopeId": null
+  },
+  "Removed": {
+    "groupId": "60000000-0000-4000-8000-000000000003",
+    "version": 2,
+    "groupStatus": "ACTIVE",
+    "leaderAccountId": "60000000-0000-4000-8000-000000000021",
+    "affectedLists": [],
+    "nextScopeId": null,
+    "memberStatus": "REMOVED"
+  },
+  "Left": {
+    "groupId": "60000000-0000-4000-8000-000000000003",
+    "version": 2,
+    "groupStatus": "ACTIVE",
+    "leaderAccountId": "60000000-0000-4000-8000-000000000021",
+    "affectedLists": [],
+    "nextScopeId": "60000000-0000-4000-8000-000000000002",
+    "memberStatus": "LEFT"
+  },
+  "Invitation": {
+    "invitationId": "60000000-0000-4000-8000-000000000013",
+    "groupId": "60000000-0000-4000-8000-000000000003",
+    "groupName": "Gia đình A",
+    "recipientId": "60000000-0000-4000-8000-000000000001",
+    "status": "PENDING",
+    "expiresAt": "2026-11-25T03:04:00Z",
+    "version": 1
+  },
+  "Accepted": {
+    "invitationId": "60000000-0000-4000-8000-000000000013",
+    "groupId": "60000000-0000-4000-8000-000000000003",
+    "groupName": "Gia đình A",
+    "recipientId": "60000000-0000-4000-8000-000000000001",
+    "status": "ACCEPTED",
+    "expiresAt": "2026-11-25T03:04:00Z",
+    "version": 2
+  },
+  "Cancelled": {
+    "invitationId": "60000000-0000-4000-8000-000000000013",
+    "groupId": "60000000-0000-4000-8000-000000000003",
+    "groupName": "Gia đình A",
+    "recipientId": "60000000-0000-4000-8000-000000000001",
+    "status": "CANCELLED",
+    "expiresAt": "2026-11-25T03:04:00Z",
+    "version": 2
+  },
+  "Impact": {
+    "groupActions": [
+      {
+        "groupId": "60000000-0000-4000-8000-000000000003",
+        "action": "TRANSFER_LEADER",
+        "successorAccountId": "60000000-0000-4000-8000-000000000021"
+      }
+    ],
+    "impactFingerprint": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "Deactivated": {
+    "accountId": "60000000-0000-4000-8000-000000000001",
+    "status": "DEACTIVATED",
+    "version": 2
+  },
+  "Locked": {
+    "accountId": "60000000-0000-4000-8000-000000000001",
+    "status": "LOCKED",
+    "version": 2
+  },
+  "Unlocked": {
+    "accountId": "60000000-0000-4000-8000-000000000001",
+    "status": "ACTIVE",
+    "version": 3
+  },
+  "Recipe": {
+    "recipeId": "60000000-0000-4000-8000-000000000007",
+    "recipeVersionId": "60000000-0000-4000-8000-000000000008",
+    "title": "Cà chua nướng",
+    "baseServings": "2",
+    "status": "ACTIVE",
+    "sourceKind": "CURATED",
+    "coverageRatio": "0.4",
+    "canCookNow": false,
+    "ingredients": [
+      {
+        "foodId": "60000000-0000-4000-8000-000000000004",
+        "standardUnitId": "60000000-0000-4000-8000-000000000005",
+        "foodName": "Cà chua",
+        "unitLabel": "g",
+        "requiredQuantity": "500",
+        "availableQuantity": "200",
+        "missingQuantity": "300",
+        "availability": "INSUFFICIENT"
+      }
+    ]
+  },
+  "RecipeView": {
+    "recipeId": "60000000-0000-4000-8000-000000000007",
+    "recipeVersionId": "60000000-0000-4000-8000-000000000008",
+    "title": "Cà chua nướng",
+    "baseServings": "2",
+    "status": "ACTIVE",
+    "sourceKind": "CURATED",
+    "coverageRatio": "0.4",
+    "canCookNow": false,
+    "ingredients": [
+      {
+        "foodId": "60000000-0000-4000-8000-000000000004",
+        "standardUnitId": "60000000-0000-4000-8000-000000000005",
+        "foodName": "Cà chua",
+        "unitLabel": "g",
+        "requiredQuantity": "500",
+        "availableQuantity": "200",
+        "missingQuantity": "300",
+        "availability": "INSUFFICIENT"
+      }
+    ],
+    "servings": "2",
+    "steps": [
+      "Rửa, cắt và nướng."
+    ],
+    "cookDate": "2026-11-20",
+    "inventoryCheckStatus": "COMPLETED",
+    "inventoryVersion": 18,
+    "capturedAt": "2026-11-20T03:04:00Z",
+    "warnings": []
+  },
+  "RecipeSearch": {
+    "items": [
+      {
+        "recipeId": "60000000-0000-4000-8000-000000000007",
+        "recipeVersionId": "60000000-0000-4000-8000-000000000008",
+        "title": "Cà chua nướng",
+        "baseServings": "2",
+        "status": "ACTIVE",
+        "sourceKind": "CURATED",
+        "coverageRatio": "0.4",
+        "canCookNow": false,
+        "ingredients": [
+          {
+            "foodId": "60000000-0000-4000-8000-000000000004",
+            "standardUnitId": "60000000-0000-4000-8000-000000000005",
+            "foodName": "Cà chua",
+            "unitLabel": "g",
+            "requiredQuantity": "500",
+            "availableQuantity": "200",
+            "missingQuantity": "300",
+            "availability": "INSUFFICIENT"
+          }
+        ]
+      }
+    ],
+    "page": 1,
+    "pageSize": 20,
+    "total": 1,
+    "capturedAt": "2026-11-20T03:04:00Z",
+    "inventoryCheckStatus": "COMPLETED",
+    "inventoryVersion": 18,
+    "warnings": []
+  },
+  "Saved": {
+    "recipeId": "60000000-0000-4000-8000-000000000007",
+    "recipeVersionId": "60000000-0000-4000-8000-000000000008",
+    "scopeId": "60000000-0000-4000-8000-000000000002",
+    "title": "Cà chua nướng"
+  },
+  "Favorite": {
+    "recipeId": "60000000-0000-4000-8000-000000000007",
+    "marked": true,
+    "version": 2
+  },
+  "Popular": {
+    "recipeId": "60000000-0000-4000-8000-000000000007",
+    "marked": true,
+    "version": 1
+  },
+  "Collection": {
+    "items": [
+      {
+        "recipeId": "60000000-0000-4000-8000-000000000007",
+        "recipeVersionId": "60000000-0000-4000-8000-000000000008",
+        "title": "Cà chua nướng",
+        "status": "ACTIVE",
+        "marked": true,
+        "version": 2
+      }
+    ],
+    "page": 1,
+    "pageSize": 20,
+    "total": 1,
+    "capturedAt": "2026-11-20T03:04:00Z"
+  },
+  "PlanWrite": {
+    "planType": "DAY",
+    "startDate": "2026-11-20",
+    "endDate": "2026-11-20",
+    "slots": [
+      {
+        "mealDate": "2026-11-20",
+        "mealType": "DINNER",
+        "dishes": [
+          {
+            "recipeVersionId": "60000000-0000-4000-8000-000000000008",
+            "candidateId": null,
+            "servings": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "PlanPage": {
+    "items": [
+      {
+        "planId": "60000000-0000-4000-8000-000000000009",
+        "scopeId": "60000000-0000-4000-8000-000000000003",
+        "planType": "DAY",
+        "startDate": "2026-11-20",
+        "endDate": "2026-11-20",
+        "status": "DRAFT",
+        "version": 1
+      }
+    ],
+    "page": 1,
+    "pageSize": 20,
+    "total": 1,
+    "capturedAt": "2026-11-20T03:04:00Z"
+  },
+  "PlanView": {
+    "planId": "60000000-0000-4000-8000-000000000009",
+    "scopeId": "60000000-0000-4000-8000-000000000003",
+    "planType": "DAY",
+    "startDate": "2026-11-20",
+    "endDate": "2026-11-20",
+    "status": "DRAFT",
+    "version": 1,
+    "isHidden": false,
+    "slots": [
+      {
+        "mealDate": "2026-11-20",
+        "mealType": "DINNER",
+        "dishes": [
+          {
+            "dishId": "60000000-0000-4000-8000-000000000022",
+            "title": "Cà chua nướng",
+            "recipeVersionId": "60000000-0000-4000-8000-000000000008",
+            "candidateId": null,
+            "servings": "2",
+            "usableForNew": true
+          }
+        ]
+      }
+    ]
+  },
+  "PlanConfirmed": {
+    "planId": "60000000-0000-4000-8000-000000000009",
+    "scopeId": "60000000-0000-4000-8000-000000000003",
+    "planType": "DAY",
+    "startDate": "2026-11-20",
+    "endDate": "2026-11-20",
+    "status": "CONFIRMED",
+    "version": 2,
+    "isHidden": false,
+    "slots": [
+      {
+        "mealDate": "2026-11-20",
+        "mealType": "DINNER",
+        "dishes": [
+          {
+            "dishId": "60000000-0000-4000-8000-000000000022",
+            "title": "Cà chua nướng",
+            "recipeVersionId": "60000000-0000-4000-8000-000000000008",
+            "candidateId": null,
+            "servings": "2",
+            "usableForNew": true
+          }
+        ]
+      }
+    ]
+  },
+  "PlanReplace": {
+    "planType": "DAY",
+    "startDate": "2026-11-20",
+    "endDate": "2026-11-20",
+    "slots": [
+      {
+        "mealDate": "2026-11-20",
+        "mealType": "DINNER",
+        "dishes": [
+          {
+            "recipeVersionId": "60000000-0000-4000-8000-000000000008",
+            "candidateId": null,
+            "servings": "2"
+          }
+        ]
+      }
+    ],
+    "status": "CONFIRMED",
+    "expectedVersion": 1
+  },
+  "Requirements": {
+    "planId": "60000000-0000-4000-8000-000000000009",
+    "planVersion": 2,
+    "inventoryVersion": 18,
+    "asOf": "2026-11-20T03:04:00Z",
+    "businessDate": "2026-11-20",
+    "lines": [
+      {
+        "foodId": "60000000-0000-4000-8000-000000000004",
+        "needDate": "2026-11-20",
+        "standardUnitId": "60000000-0000-4000-8000-000000000005",
+        "requiredQuantity": "500",
+        "allocatedQuantity": "300",
+        "missingQuantity": "200",
+        "proposedPurchaseQuantity": "200"
+      }
+    ],
+    "warnings": []
+  },
+  "Selection": {
+    "mode": "MERGE",
+    "targetListId": "60000000-0000-4000-8000-000000000010"
+  },
+  "Preview": {
+    "planId": "60000000-0000-4000-8000-000000000009",
+    "target": {
+      "mode": "MERGE",
+      "targetListId": "60000000-0000-4000-8000-000000000010"
+    },
+    "lines": [
+      {
+        "foodId": "60000000-0000-4000-8000-000000000004",
+        "needDate": "2026-11-20",
+        "standardUnitId": "60000000-0000-4000-8000-000000000005",
+        "requiredQuantity": "500",
+        "allocatedQuantity": "300",
+        "missingQuantity": "200",
+        "proposedPurchaseQuantity": "200"
+      }
+    ],
+    "changes": [
+      {
+        "action": "CREATE",
+        "listId": "60000000-0000-4000-8000-000000000010",
+        "itemId": null,
+        "foodId": "60000000-0000-4000-8000-000000000004",
+        "needDate": "2026-11-20",
+        "standardUnitId": "60000000-0000-4000-8000-000000000005",
+        "before": null,
+        "after": "200"
+      }
+    ],
+    "warnings": [],
+    "snapshot": {
+      "planVersion": 2,
+      "inventoryVersion": 18,
+      "businessDate": "2026-11-20",
+      "targetListVersion": 3,
+      "sourceListVersions": []
+    },
+    "previewFingerprint": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "Catalog": {
+    "ref": {
+      "type": "CATEGORY",
+      "id": "60000000-0000-4000-8000-000000000005"
+    },
+    "code": "VEGETABLE",
+    "name": "Rau củ",
+    "status": "ACTIVE",
+    "version": 1,
+    "referenceCount": 0,
+    "storageGuide": null
+  },
+  "CatalogPage": {
+    "items": [
+      {
+        "ref": {
+          "type": "CATEGORY",
+          "id": "60000000-0000-4000-8000-000000000005"
+        },
+        "code": "VEGETABLE",
+        "name": "Rau củ",
+        "status": "ACTIVE",
+        "version": 1,
+        "referenceCount": 0,
+        "storageGuide": null
+      }
+    ],
+    "page": 1,
+    "pageSize": 20,
+    "total": 1,
+    "capturedAt": "2026-11-20T03:04:00Z"
+  },
+  "CatalogInactive": {
+    "ref": {
+      "type": "CATEGORY",
+      "id": "60000000-0000-4000-8000-000000000005"
+    },
+    "code": "VEGETABLE",
+    "name": "Rau củ",
+    "status": "INACTIVE",
+    "version": 2,
+    "referenceCount": 0,
+    "storageGuide": null
+  },
+  "CatalogImpact": {
+    "referenceCount": 0,
+    "newRevision": false,
+    "canDelete": true,
+    "warnings": []
+  },
+  "LibraryDraft": {
+    "title": "Cà chua nướng",
+    "baseServings": "2",
+    "ingredients": [
+      {
+        "foodId": "60000000-0000-4000-8000-000000000004",
+        "quantity": "500",
+        "conversionId": "60000000-0000-4000-8000-000000000006"
+      }
+    ],
+    "steps": [
+      {
+        "stepNo": 1,
+        "instruction": "Rửa, cắt và nướng cà chua."
+      }
+    ],
+    "ruleTags": []
+  },
+  "LibraryVersion": {
+    "title": "Cà chua nướng",
+    "baseServings": "2",
+    "ingredients": [
+      {
+        "foodId": "60000000-0000-4000-8000-000000000004",
+        "quantity": "500",
+        "conversionId": "60000000-0000-4000-8000-000000000006"
+      }
+    ],
+    "steps": [
+      {
+        "stepNo": 1,
+        "instruction": "Rửa, cắt và nướng cà chua."
+      }
+    ],
+    "ruleTags": [],
+    "recipeId": "60000000-0000-4000-8000-000000000007",
+    "currentRevisionId": "60000000-0000-4000-8000-000000000008",
+    "revisionNo": 1,
+    "status": "ACTIVE",
+    "version": 1,
+    "createdAt": "2026-11-20T03:04:00Z"
+  },
+  "LibraryInactive": {
+    "recipeId": "60000000-0000-4000-8000-000000000007",
+    "title": "Cà chua nướng",
+    "currentRevisionId": "60000000-0000-4000-8000-000000000008",
+    "revisionNo": 1,
+    "status": "INACTIVE",
+    "version": 2
+  },
+  "Case": {
+    "caseId": "60000000-0000-4000-8000-000000000012",
+    "targetType": "SHOPPING_ITEM",
+    "targetVersion": 1,
+    "rawValue": "Cà chau",
+    "status": "PENDING",
+    "submittedBy": "60000000-0000-4000-8000-000000000001",
+    "submittedAt": "2026-11-20T03:04:00Z",
+    "version": 1,
+    "snippet": "Cà chau",
+    "suggestions": []
+  },
+  "CasePage": {
+    "items": [
+      {
+        "caseId": "60000000-0000-4000-8000-000000000012",
+        "targetType": "SHOPPING_ITEM",
+        "rawValue": "Cà chau",
+        "status": "PENDING",
+        "submittedAt": "2026-11-20T03:04:00Z",
+        "version": 1
+      }
+    ],
+    "page": 1,
+    "pageSize": 20,
+    "total": 1,
+    "capturedAt": "2026-11-20T03:04:00Z"
+  },
+  "CaseResolved": {
+    "caseId": "60000000-0000-4000-8000-000000000012",
+    "targetType": "SHOPPING_ITEM",
+    "targetVersion": 1,
+    "rawValue": "Cà chau",
+    "status": "STANDARDIZED",
+    "submittedBy": "60000000-0000-4000-8000-000000000001",
+    "submittedAt": "2026-11-20T03:04:00Z",
+    "version": 2,
+    "snippet": "Cà chau",
+    "suggestions": []
+  },
+  "Alert": {
+    "alert": {
+      "alertId": "60000000-0000-4000-8000-000000000011",
+      "subsystem": "REMINDER",
+      "severity": "WARNING",
+      "summary": "Một lượt nhắc chưa xử lý hết",
+      "status": "OPEN",
+      "version": 2,
+      "occurredAt": "2026-11-20T03:04:00Z"
+    },
+    "actions": [],
+    "affected": {
+      "runId": "60000000-0000-4000-8000-000000000016",
+      "lotCount": 1,
+      "retryStatus": "PENDING"
+    }
+  },
+  "AlertNote": {
+    "alert": {
+      "alertId": "60000000-0000-4000-8000-000000000011",
+      "subsystem": "REMINDER",
+      "severity": "WARNING",
+      "summary": "Một lượt nhắc chưa xử lý hết",
+      "status": "OPEN",
+      "version": 3,
+      "occurredAt": "2026-11-20T03:04:00Z"
+    },
+    "actions": [
+      {
+        "actionId": "60000000-0000-4000-8000-000000000014",
+        "note": "Đã đối chiếu lượt chạy, tiếp tục theo dõi.",
+        "verificationEvidence": null,
+        "createdAt": "2026-11-20T03:04:00Z"
+      }
+    ],
+    "affected": {
+      "runId": "60000000-0000-4000-8000-000000000016",
+      "lotCount": 1,
+      "retryStatus": "PENDING"
+    }
+  },
+  "Dashboard": {
+    "generatedAt": "2026-11-20T03:04:00Z",
+    "metrics": [
+      {
+        "code": "API_P95",
+        "value": null,
+        "unit": "ms",
+        "status": "EMPTY",
+        "lastCollectedAt": null,
+        "source": "OPERATION_SAMPLE"
+      }
+    ],
+    "ai": {
+      "status": "MISSING",
+      "requests": null,
+      "fallbackRequests": null,
+      "rate": null,
+      "lastCollectedAt": null
+    },
+    "reminder": {
+      "status": "EMPTY",
+      "runs": {
+        "items": [],
+        "page": 1,
+        "pageSize": 20,
+        "total": 0,
+        "capturedAt": "2026-11-20T03:04:00Z"
+      },
+      "lastCollectedAt": null,
+      "pendingTaskCount": 0
+    },
+    "alerts": {
+      "items": [
+        {
+          "alertId": "60000000-0000-4000-8000-000000000011",
+          "subsystem": "REMINDER",
+          "severity": "WARNING",
+          "summary": "Một lượt nhắc chưa xử lý hết",
+          "status": "OPEN",
+          "version": 2,
+          "occurredAt": "2026-11-20T03:04:00Z"
+        }
+      ],
+      "page": 1,
+      "pageSize": 20,
+      "total": 1,
+      "capturedAt": "2026-11-20T03:04:00Z"
+    }
+  },
+  "demo-invite": {
+    "recipientIdentifier": "a@example.invalid",
+    "expectedVersion": 1
+  },
+  "demo-accept": {
+    "decision": "ACCEPT",
+    "expectedVersion": 1
+  },
+  "demo-leave": {
+    "expectedVersion": 1
+  },
+  "demo-leader": {
+    "expectedVersion": 1,
+    "successorAccountId": "60000000-0000-4000-8000-000000000021",
+    "confirmed": true
+  },
+  "demo-account": {
+    "displayName": "Thành viên A",
+    "username": "thanhvien-a",
+    "email": "a@example.invalid",
+    "initialPassword": "fixture-pass-1"
+  },
+  "demo-edit": {
+    "expectedVersion": 1,
+    "displayName": "Thành viên A mới",
+    "expectedProfileVersion": 1
+  },
+  "demo-edited": {
+    "accountId": "60000000-0000-4000-8000-000000000001",
+    "displayName": "Thành viên A mới",
+    "username": "thanhvien-a",
+    "email": "a@example.invalid",
+    "role": "USER",
+    "status": "ACTIVE",
+    "version": 1,
+    "profileVersion": 2
+  },
+  "demo-lock": {
+    "expectedVersion": 1,
+    "reason": "Yêu cầu của người dùng"
+  },
+  "demo-unlock": {
+    "expectedVersion": 2
+  },
+  "demo-deactivate": {
+    "expectedVersion": 1,
+    "reason": "Yêu cầu của người dùng",
+    "confirmGroupImpact": true,
+    "impactFingerprint": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "demo-grant": {
+    "granted": true,
+    "expectedVersion": 4
+  },
+  "demo-grants": {
+    "items": [],
+    "profileVersion": 2
+  },
+  "demo-options": {
+    "items": [
+      {
+        "id": "60000000-0000-4000-8000-000000000004",
+        "label": "Cà chua",
+        "categoryId": "60000000-0000-4000-8000-000000000005"
+      }
+    ],
+    "page": 1,
+    "pageSize": 20,
+    "total": 1,
+    "capturedAt": "2026-11-20T03:04:00Z"
+  },
+  "demo-previewScope": {
+    "targetScopeId": "60000000-0000-4000-8000-000000000003"
+  },
+  "demo-scopeImpact": {
+    "listId": "60000000-0000-4000-8000-000000000010",
+    "version": 1,
+    "targetScopeId": "60000000-0000-4000-8000-000000000003",
+    "detachItems": [
+      {
+        "itemId": "60000000-0000-4000-8000-000000000023",
+        "enteredName": "Cà chua",
+        "quantity": "200",
+        "unitId": "60000000-0000-4000-8000-000000000005"
+      }
+    ]
+  },
+  "demo-favorite": {
+    "marked": true,
+    "expectedVersion": 1
+  },
+  "demo-popular": {
+    "marked": true,
+    "expectedVersion": null
+  },
+  "demo-conversion": {
+    "fromUnitId": "60000000-0000-4000-8000-000000000032",
+    "toUnitId": "60000000-0000-4000-8000-000000000033",
+    "factor": "1000"
+  },
+  "demo-category": {
+    "code": "VEGETABLE",
+    "name": "Rau củ",
+    "storageGuide": null
+  },
+  "demo-categoryEdit": {
+    "name": "Rau củ theo mùa",
+    "expectedVersion": 1,
+    "code": "VEGETABLE",
+    "storageGuide": null
+  },
+  "demo-categoryEdited": {
+    "ref": {
+      "type": "CATEGORY",
+      "id": "60000000-0000-4000-8000-000000000005"
+    },
+    "code": "VEGETABLE",
+    "name": "Rau củ theo mùa",
+    "status": "ACTIVE",
+    "version": 2,
+    "referenceCount": 0,
+    "storageGuide": null
+  },
+  "demo-retire": {
+    "expectedVersion": 1,
+    "reason": "Không còn dùng cho dữ liệu mới"
+  },
+  "demo-libraryCheck": {
+    "valid": true,
+    "normalizedIngredients": [
+      {
+        "foodId": "60000000-0000-4000-8000-000000000004",
+        "quantity": "500",
+        "conversionId": "60000000-0000-4000-8000-000000000006",
+        "standardUnitId": "60000000-0000-4000-8000-000000000005"
+      }
+    ],
+    "warnings": []
+  },
+  "demo-revision": {
+    "title": "Cà chua nướng",
+    "baseServings": "2",
+    "ingredients": [
+      {
+        "foodId": "60000000-0000-4000-8000-000000000004",
+        "quantity": "500",
+        "conversionId": "60000000-0000-4000-8000-000000000006"
+      }
+    ],
+    "steps": [
+      {
+        "stepNo": 1,
+        "instruction": "Rửa, cắt và nướng cà chua."
+      }
+    ],
+    "ruleTags": [],
+    "expectedVersion": 1
+  },
+  "demo-published": {
+    "title": "Cà chua nướng",
+    "baseServings": "2",
+    "ingredients": [
+      {
+        "foodId": "60000000-0000-4000-8000-000000000004",
+        "quantity": "500",
+        "conversionId": "60000000-0000-4000-8000-000000000006"
+      }
+    ],
+    "steps": [
+      {
+        "stepNo": 1,
+        "instruction": "Rửa, cắt và nướng cà chua."
+      }
+    ],
+    "ruleTags": [],
+    "recipeId": "60000000-0000-4000-8000-000000000007",
+    "currentRevisionId": "60000000-0000-4000-8000-000000000024",
+    "revisionNo": 2,
+    "status": "ACTIVE",
+    "version": 2,
+    "createdAt": "2026-11-20T03:04:00Z"
+  },
+  "demo-moderate": {
+    "expectedVersion": 1,
+    "decision": "STANDARDIZED",
+    "standard": {
+      "type": "FOOD",
+      "id": "60000000-0000-4000-8000-000000000004"
+    }
+  },
+  "demo-manual": {
+    "changeId": "60000000-0000-4000-8000-000000000048",
+    "scopeId": "10000000-0000-4000-8000-000000000002",
+    "type": "MANUAL_IN",
+    "committedAt": "2026-11-18T01:00:00Z",
+    "lines": [
+      {
+        "lotId": "10000000-0000-4000-8000-000000000006",
+        "itemId": null,
+        "quantityDelta": "500.000000",
+        "unitId": "10000000-0000-4000-8000-000000000009",
+        "lotVersionAfter": 1
+      }
+    ]
+  },
+  "demo-used": {
+    "changeId": "60000000-0000-4000-8000-000000000049",
+    "scopeId": "10000000-0000-4000-8000-000000000002",
+    "type": "USE",
+    "committedAt": "2026-11-18T01:10:00Z",
+    "lines": [
+      {
+        "lotId": "10000000-0000-4000-8000-000000000006",
+        "itemId": null,
+        "quantityDelta": "-200.000000",
+        "unitId": "10000000-0000-4000-8000-000000000009",
+        "lotVersionAfter": 2
+      }
+    ]
+  },
+  "demo-discard": {
+    "changeId": "60000000-0000-4000-8000-000000000050",
+    "scopeId": "10000000-0000-4000-8000-000000000002",
+    "type": "EXPIRED_DISCARD",
+    "committedAt": "2026-11-22T01:00:00Z",
+    "lines": [
+      {
+        "lotId": "10000000-0000-4000-8000-000000000006",
+        "itemId": null,
+        "quantityDelta": "-100.000000",
+        "unitId": "10000000-0000-4000-8000-000000000009",
+        "lotVersionAfter": 3
+      }
+    ]
+  },
+  "demo-correct": {
+    "changeId": "60000000-0000-4000-8000-000000000051",
+    "scopeId": "10000000-0000-4000-8000-000000000002",
+    "type": "CORRECTION",
+    "committedAt": "2026-11-22T01:10:00Z",
+    "lines": [
+      {
+        "lotId": "10000000-0000-4000-8000-000000000006",
+        "itemId": null,
+        "quantityDelta": "50.000000",
+        "unitId": "10000000-0000-4000-8000-000000000009",
+        "lotVersionAfter": 4
+      }
+    ]
+  },
+  "demo-changes": {
+    "items": [
+      {
+        "changeId": "10000000-0000-4000-8000-000000000010",
+        "scopeId": "10000000-0000-4000-8000-000000000002",
+        "type": "PURCHASE_IN",
+        "committedAt": "2026-11-18T01:00:00Z",
+        "lines": [
+          {
+            "lotId": "10000000-0000-4000-8000-000000000006",
+            "itemId": "10000000-0000-4000-8000-000000000011",
+            "quantityDelta": "300.000000",
+            "unitId": "10000000-0000-4000-8000-000000000009",
+            "lotVersionAfter": 1
+          }
+        ]
+      }
+    ],
+    "page": 1,
+    "pageSize": 20,
+    "total": 1,
+    "capturedAt": "2026-11-18T01:05:00Z"
+  },
+  "demo-libraries": {
+    "items": [
+      {
+        "recipeId": "50000000-0000-4000-8000-000000000001",
+        "title": "Cà chua nướng",
+        "currentRevisionId": "50000000-0000-4000-8000-000000000002",
+        "revisionNo": 1,
+        "status": "ACTIVE",
+        "version": 1
+      }
+    ],
+    "page": 1,
+    "pageSize": 20,
+    "total": 1,
+    "capturedAt": "2026-11-20T03:04:00Z"
+  },
+  "demo-conversionImpact": {
+    "referenceCount": 128,
+    "newRevision": true,
+    "canDelete": false,
+    "warnings": []
+  }
+}

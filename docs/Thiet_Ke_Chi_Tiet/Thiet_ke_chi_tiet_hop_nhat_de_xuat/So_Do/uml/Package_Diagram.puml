@@ -1,0 +1,24 @@
+@startuml
+skinparam packageStyle rectangle
+skinparam defaultFontName Arial
+package "presentation.web" as Web
+package "application\nidentity · shopping · inventory\nmeal · recipes · reports · admin · reminders" as App
+package "domain\nentity + quy tắc thuần" as Dom
+package "contracts\naccess · inventory · shopping\ncatalog · recipes · monitoring · tx" as Ports
+package "adapters.sql" as SQL
+package "adapters.ai" as AI
+package "adapters.schedule" as Jobs
+package "bootstrap" as Boot
+Web ..> App
+Jobs ..> App : kích hoạt nội bộ
+App ..> Dom
+App ..> Ports
+Dom ..> Ports : kiểu giá trị / port đọc thuần
+SQL ..> Ports : hiện thực
+AI ..> Ports : hiện thực provider
+Boot ..> Web
+Boot ..> App
+Boot ..> SQL
+Boot ..> AI
+Boot ..> Jobs
+@enduml

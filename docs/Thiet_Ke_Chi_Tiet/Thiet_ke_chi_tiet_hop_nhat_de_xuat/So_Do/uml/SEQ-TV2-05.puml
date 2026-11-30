@@ -1,0 +1,36 @@
+@startuml
+skinparam defaultFontName Arial
+actor "Người dùng" as U
+boundary "InventoryController" as B
+control "InventoryService" as S
+participant "IAccessGuard" as A
+participant "FoodInventoryRepository" as R
+participant "TransactionManager" as T
+U -> B : discard / correct / getChange / listLotChanges
+B -> S : gọi operation tương ứng
+alt đối soát đã commit
+ S -> A : authorize(caller, scopeId, READ)
+ S -> R : đọc chứng từ thuộc scope nếu được phép
+ S --> B : 200 hoặc 404; không ghi
+else xác nhận ghi
+ S -> T : begin()
+ ref over S,R : Quyền hiện tại → key/hash → khóa tất cả lô và đọc balances
+ alt replay hợp lệ
+  S -> T : commit(tx đọc)
+  S --> B : 200 receipt cũ
+ else input/version/key/phân quyền sai hoặc lý do không phù hợp
+  S -> T : rollback(tx)
+  S --> B : 401/404/409/422
+ else ghi biến động hợp lệ
+  S -> R : appendChange(tx,change,movements)
+  alt append/audit lỗi
+   S -> T : rollback(tx)
+   S --> B : 409/503
+  else ghi đủ
+   S -> T : commit(tx)
+   S --> B : 201 ChangeReceipt
+  end
+ end
+end
+B --> U : đối soát hoặc sửa lượng/lý do
+@enduml

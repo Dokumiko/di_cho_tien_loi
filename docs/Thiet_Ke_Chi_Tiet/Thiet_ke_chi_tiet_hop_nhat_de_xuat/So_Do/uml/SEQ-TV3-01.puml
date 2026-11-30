@@ -1,0 +1,57 @@
+@startuml
+actor "Người nội trợ" as U
+boundary RecipeController as C
+control AIRecipeFacade as S
+control AIRecipeContextService as X
+participant IAccessGuard as A
+participant AiRateLimiter as L
+participant AIRecipeProvider as P
+participant TransactionManager as T
+participant RecipeRepository as R
+control RecipeValidationService as V
+participant AiRequestRepository as Q
+U -> C : suggestRecipes(input)
+C -> S : suggestRecipes(caller,scopeId,input)
+S -> A : authorize(caller,scopeId,AI_SUGGEST)
+S -> L : check(caller,scopeId)
+alt từ chối quyền hoặc vượt ngưỡng
+ S --> C : 401/404 hoặc 429; dừng, không gọi ngoài
+else qua guard
+ S -> X : buildContext(caller,scopeId,input)
+ ref over X : readForDiners + snapshot + catalog (H1/H2)
+ alt thiếu quyền/hồ sơ/kho hoặc lỗi nguồn
+  S --> C : 4xx/503 hoặc 200 EMPTY_INVENTORY; không gửi ra ngoài
+ else context hợp lệ
+  S -> Q : start(safeAiRequest)
+  S -> P : suggest(payload,10000)
+  P --> S : ứng viên thô hoặc lỗi/timeout
+  S -> T : begin()
+  S -> X : refreshContext(caller,scopeId,input,before,tx)
+  alt quyền mất hoặc grant/membership đổi; context không đọc được
+   S -> T : rollback(tx)
+   S -> Q : fail(requestId,errorCode,false)
+   S --> C : 401/404/422/503; không hiển thị kết quả
+  else context hiện tại hợp lệ
+   opt provider trả cấu trúc hợp lệ
+    S -> V : validateCandidates(raw,currentContext,tx)
+   end
+   opt lỗi provider hoặc không có món qua hậu kiểm
+    S -> R : findFallback(access,currentContext,tx)
+    S -> V : validateCandidates(fallback,currentContext,tx)
+   end
+   opt đọc/hậu kiểm xong (có thể rỗng)
+    S -> Q : finish(tx,requestId,batch,currentContext,usedFallback)
+   end
+   alt đọc/hậu kiểm hoặc finish lỗi
+    S -> T : rollback(tx)
+    S -> Q : fail(requestId,errorCode,usedFallback)
+    S --> C : 503, không trả món chưa chốt
+   else finish ghi được metadata
+    S -> T : commit(tx)
+    S --> C : 200 SuggestionView + checkedAt/source
+   end
+  end
+ end
+end
+C --> U : kết quả / dự phòng / hướng khôi phục
+@enduml

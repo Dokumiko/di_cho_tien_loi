@@ -1,0 +1,41 @@
+@startuml
+actor "Quản trị" as U
+boundary ModerationController as C
+control ModerationService as S
+participant TransactionManager as T
+participant IAccessGuard as A
+participant ModerationRepository as R
+participant CatalogLookup as L
+participant ModerationTargetHandler as H
+U -> C : decideModerationCase(cmd)
+C -> S : decide(admin,caseId,cmd)
+S -> T : begin()
+S -> A : requireAdmin(admin,tx)
+ref over S,R : Nếu đủ quyền, lockCase và validateTarget
+alt không quyền hoặc stale/đã xử lý
+ S -> T : rollback(tx)
+ S --> C : 401/403/404/409
+else đúng quyền/phiên bản
+ opt STANDARDIZED
+  S -> L : validateStandard(standard,tx)
+  opt active và đúng đại lượng
+   S -> H : applyStandardization(tx,ref,standard,targetVersion)
+  end
+ end
+ alt đích không hợp lệ / applied=false / thiếu lý do từ chối
+  S -> T : rollback(tx)
+  S --> C : 422/409; giữ vụ mở
+ else guard hợp lệ
+  S -> R : updateDecision(tx,decision,expectedVersion)
+  ref over S,R : Chỉ append audit sau updated=true
+  alt updated=false hoặc lỗi ghi
+   S -> T : rollback(tx)
+   S --> C : 409/503; rollback cả đích
+  else tất cả được ghi
+   S -> T : commit(tx)
+   S --> C : 200 ModerationCaseDetail
+  end
+ end
+end
+C --> U : kết quả hoặc phục hồi theo mã lỗi
+@enduml

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="920" viewBox="0 0 1360 920" role="img" aria-labelledby="title desc">
+<title id="title">UI-07 — Xác nhận mua và nhập kho, desktop và màn hình nhỏ</title><desc id="desc">Mockup tĩnh. Mua 300 g trên nhu cầu 500 g, người dùng xác nhận hạn 20 tháng 11 và vị trí ngăn mát, kho Gia đình cố định. Một lần xác nhận cho cả mua và nhập.</desc>
+<style>text{font-family:'Segoe UI',Arial,sans-serif;fill:#22352d;font-size:16px}.h{font-size:28px;font-weight:700}.s{font-size:14px;fill:#51655a}.b{font-weight:600}.w{fill:white}.line{stroke:#d3dcd6}.paper{fill:white;stroke:#becac2}.field{fill:white;stroke:#8a9d90}.btn{fill:#276547}.tag{fill:#edf4ef}</style>
+<rect width="1360" height="920" fill="#f2f4f1"/><text x="30" y="39" class="h">UI-07 · Một lần xác nhận mua–nhập kho</text><text x="30" y="66" class="s">Thiết kế tĩnh TV2 · Hạn gợi ý không tự trở thành hạn thực tế · Không có bước nhập kho thứ hai</text>
+<rect x="30" y="100" width="900" height="700" rx="8" class="paper"/><text x="60" y="146" class="s">← Quay lại danh sách · Chợ hôm nay</text><text x="60" y="190" class="h">Xác nhận mua và nhập kho</text><text x="60" y="227" class="b">Cà chua · Nhu cầu 500 g</text>
+<rect x="60" y="250" width="840" height="53" rx="5" class="tag"/><text x="80" y="283">Kho đích: Gia đình — cố định theo danh sách</text>
+<text x="60" y="339" class="b">Lượng thực mua *</text><rect x="60" y="352" width="360" height="48" rx="4" class="field"/><text x="77" y="383">300</text><rect x="438" y="352" width="100" height="48" rx="4" class="field"/><text x="457" y="383">g ▾</text>
+<text x="60" y="436" class="b">Hạn dùng *</text><rect x="60" y="450" width="360" height="48" rx="4" class="field"/><text x="77" y="481">20/11/2026</text>
+<text x="468" y="436" class="b">Vị trí lưu trữ *</text><rect x="468" y="450" width="432" height="48" rx="4" class="field"/><text x="485" y="481">Ngăn mát</text>
+<text x="60" y="528" class="s">Kiểm tra hạn trên thực phẩm. Giá trị gợi ý chỉ để tham khảo.</text>
+<rect x="60" y="551" width="840" height="83" rx="5" class="tag"/><text x="80" y="582" class="b">Kết quả sau xác nhận</text><text x="80" y="612">Nhập một lô 300 g · Giữ 200 g Chưa mua trong danh sách</text>
+<rect x="60" y="664" width="100" height="48" rx="5" class="field"/><text x="95" y="694">Hủy</text><rect x="600" y="664" width="300" height="48" rx="5" class="btn"/><text x="634" y="694" class="w">Xác nhận mua và nhập kho</text><text x="60" y="755" class="s">Chỉ thông báo thành công sau khi giao dịch đã lưu đầy đủ.</text>
+<rect x="970" y="100" width="360" height="786" rx="12" class="paper"/><text x="990" y="137" class="s">← Danh sách · Gia đình</text><text x="990" y="178" class="h">Xác nhận mua</text><text x="990" y="210">và nhập kho</text><text x="990" y="246" class="b">Cà chua · Cần 500 g</text>
+<rect x="990" y="264" width="320" height="49" rx="5" class="tag"/><text x="1004" y="295">Kho đích: Gia đình (cố định)</text>
+<text x="990" y="349" class="b">Lượng thực mua *</text><rect x="990" y="364" width="228" height="48" rx="4" class="field"/><text x="1007" y="395">300</text><rect x="1230" y="364" width="80" height="48" rx="4" class="field"/><text x="1249" y="395">g ▾</text>
+<text x="990" y="449" class="b">Hạn dùng *</text><rect x="990" y="464" width="320" height="48" rx="4" class="field"/><text x="1007" y="495">20/11/2026</text>
+<text x="990" y="548" class="b">Vị trí *</text><rect x="990" y="563" width="320" height="48" rx="4" class="field"/><text x="1007" y="594">Ngăn mát</text>
+<text x="990" y="641" class="s">Kiểm tra và xác nhận hạn thực tế.</text><text x="990" y="670" class="b">Nhập 300 g · Còn cần mua 200 g</text>
+<rect x="990" y="697" width="320" height="49" rx="5" class="btn"/><text x="1033" y="728" class="w">Xác nhận mua và nhập kho</text><rect x="990" y="762" width="320" height="44" rx="5" class="field"/><text x="1137" y="790">Hủy</text>
+<text x="990" y="842" class="s">Hủy trước gửi: không thay đổi kho.</text>
+<text x="30" y="842" class="s">Nếu mất phản hồi: giữ cùng khóa và nội dung, hiện “Thử lại cùng yêu cầu”.</text><text x="30" y="869" class="s">Không cấp khóa mới chỉ để thử lại; không tự coi giao dịch đã thất bại.</text>
+</svg>

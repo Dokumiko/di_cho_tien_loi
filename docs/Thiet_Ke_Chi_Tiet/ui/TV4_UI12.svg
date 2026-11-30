@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="820" viewBox="0 0 1360 820" role="img" aria-label="UI-12 — Preview nguyên liệu còn thiếu, desktop và màn hình nhỏ">
+<title>UI-12 — Preview nguyên liệu còn thiếu, desktop và màn hình nhỏ</title><desc>Mockup tĩnh TV4, tách preview và confirm, giữ dòng tay/dòng đã mua</desc>
+<style>text{font-family:Segoe UI,Arial,sans-serif;fill:#203b30;font-size:16px}.h{font-size:28px;font-weight:700}.s{font-size:14px;fill:#567063}.b{font-weight:700}.w{fill:#ffffff}.line{stroke:#cfdcd3;stroke-width:1}.paper{fill:#fff;stroke:#b8cabf;stroke-width:1}.primary{fill:#286447}.light{fill:#edf4ef}.border{fill:#fff;stroke:#91aa9a;stroke-width:1}</style>
+<rect width="1360" height="820" fill="#f4f6f3"/>
+<text x="30" y="39" class="h">UI-12 · Nguyên liệu thiếu</text>
+<text x="30" y="66" class="s">Mockup TV4 · Preview chỉ đọc; xác nhận mới ghi danh sách</text>
+<rect x="30" y="100" width="900" height="570" rx="5" class="paper"/>
+<rect x="970" y="100" width="360" height="690" rx="12" class="paper"/>
+<text x="52" y="136" class="b">Đi chợ tiện lợi</text>
+<text x="425" y="136" class="">Danh sách</text>
+<text x="533" y="136" class="">Kho</text>
+<text x="598" y="136" class="">Kế hoạch</text>
+<text x="711" y="136" class="">Báo cáo</text>
+<text x="820" y="136" class="s">Gia đình ▾</text>
+<line x1="30" y1="155" x2="930" y2="155" class="line"/>
+<text x="990" y="136" class="b">Kế hoạch · Gia đình ▾</text>
+<line x1="970" y1="155" x2="1330" y2="155" class="line"/>
+<text x="52" y="195" class="h">Tạo danh sách từ kế hoạch</text>
+<text x="52" y="222" class="s">Kế hoạch 20/11/2026 · Plan v2 · Kho v18</text>
+<rect x="52" y="248" width="240" height="42" rx="5" class="light"/>
+<text x="70" y="275" class="b">● Tạo danh sách mới</text>
+<rect x="302" y="248" width="253" height="42" rx="5" class="border"/>
+<text x="324" y="275" class="">○ Gộp danh sách có sẵn</text>
+<text x="52" y="326" class="">Tên danh sách:  Đi chợ cho thực đơn 20/11</text>
+<rect x="722" y="298" width="183" height="41" rx="5" class="border"/>
+<text x="741" y="325" class="">Tính lại bản xem trước</text>
+<rect x="52" y="353" width="853" height="45" rx="5" class="light"/>
+<text x="70" y="383" class="b">Nguyên liệu</text>
+<text x="329" y="383" class="b">Cần</text>
+<text x="457" y="383" class="b">Tồn phân bổ</text>
+<text x="643" y="383" class="b">Thiếu</text>
+<text x="753" y="383" class="b">Ngày nấu</text>
+<text x="70" y="443" class="b">Cà chua</text>
+<text x="329" y="443" class="">500 g</text>
+<text x="457" y="443" class="">300 g</text>
+<text x="643" y="443" class="b">200 g</text>
+<text x="753" y="443" class="">20/11</text>
+<line x1="52" y1="462" x2="905" y2="462" class="line"/>
+<text x="52" y="505" class="">Dự kiến: tạo dòng Chưa mua 200 g từ kế hoạch; giữ dòng tay/đã mua.</text>
+<text x="52" y="538" class="s">Phiên bản dữ liệu được kiểm lại khi xác nhận, lỗi 409 yêu cầu xem trước lại.</text>
+<rect x="52" y="579" width="205" height="45" rx="5" class="border"/>
+<text x="80" y="609" class="">Quay lại kế hoạch</text>
+<rect x="579" y="579" width="326" height="45" rx="5" class="primary"/>
+<text x="620" y="609" class="w">Xác nhận tạo / cập nhật danh sách</text>
+<text x="52" y="650" class="s">Hủy trước xác nhận: không ghi list, không trừ kho.</text>
+<text x="990" y="190" class="h" style="font-size:24px">Nguyên liệu thiếu</text>
+<text x="990" y="218" class="s">Plan v2 · Kho v18</text>
+<rect x="990" y="242" width="320" height="38" rx="5" class="light"/>
+<text x="1006" y="267" class="">● Tạo mới    ○ Gộp danh sách</text>
+<text x="990" y="319" class="">Tên: Đi chợ cho 20/11</text>
+<rect x="990" y="333" width="320" height="43" rx="5" class="border"/>
+<text x="1068" y="361" class="">Tính lại preview</text>
+<line x1="990" y1="396" x2="1310" y2="396" class="line"/>
+<text x="990" y="427" class="b">Cà chua</text>
+<text x="990" y="458" class="">Cần 500 g · Tồn 300 g</text>
+<text x="990" y="489" class="b">Thiếu 200 g</text>
+<line x1="990" y1="510" x2="1310" y2="510" class="line"/>
+<text x="990" y="545" class="">+ Dòng chưa mua 200 g</text>
+<text x="990" y="576" class="s">Giữ dòng tay và đã mua</text>
+<rect x="990" y="603" width="320" height="47" rx="5" class="primary"/>
+<text x="1031" y="633" class="w">Xác nhận sinh danh sách</text>
+<rect x="990" y="666" width="320" height="43" rx="5" class="border"/>
+<text x="1101" y="694" class="">Quay lại</text>
+<text x="990" y="738" class="s">Mất phản hồi: retry cùng khóa.</text>
+</svg>

@@ -1,0 +1,55 @@
+@startuml
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+hide empty members
+class RecipeController <<boundary>>
+class RecipeService <<control>> {
+ +search(caller, scopeId: Id, query): RecipeSearchView
+ +getDetail(caller, scopeId: Id, recipeId: Id, query): RecipeView
+}
+class AIRecipeFacade <<control>> {
+ +suggestRecipes(caller, scopeId: Id, input: SuggestCommand): SuggestionView
+}
+class AIRecipeContextService <<control>>
+class RecipeValidationService <<control>>
+class RecipeCollectionService <<control>>
+class RecipeSourceReader
+interface RecipeSourcePort
+interface InventoryReadRepository
+interface IProfileConstraintReader
+interface AIRecipeProvider {
+ +suggest(payload: ProviderPayload, deadlineMs: Int): ProviderResult
+}
+interface RecipeRepository
+class Recipe <<entity>>
+class RecipeVersion <<entity>>
+class AiRequest <<entity>>
+class AiCandidate <<entity>>
+class AiRequestDiner <<entity>> {
+ -profileVersion: V
+ -grantVersion: V?
+ -membershipVersion: V?
+}
+class AiRequestRule <<entity>> {
+ -strength: Strength
+}
+class AiRequestExcludedFood <<entity>>
+RecipeController --> RecipeService
+RecipeController --> AIRecipeFacade
+RecipeController --> RecipeCollectionService
+AIRecipeFacade ..> AIRecipeContextService
+AIRecipeFacade ..> RecipeValidationService
+AIRecipeFacade ..> AIRecipeProvider
+AIRecipeFacade ..> RecipeRepository : dự phòng thư viện
+AIRecipeContextService ..> InventoryReadRepository
+AIRecipeContextService ..> IProfileConstraintReader
+RecipeService ..> RecipeRepository
+RecipeSourceReader ..|> RecipeSourcePort
+RecipeSourceReader ..> RecipeValidationService
+RecipeCollectionService ..> RecipeSourcePort
+Recipe "1" -- "1..*" RecipeVersion
+AiRequest "1" -- "0..*" AiCandidate
+AiRequest "1" -- "1..*" AiRequestDiner
+AiRequest "1" -- "0..*" AiRequestRule
+AiRequest "1" -- "0..*" AiRequestExcludedFood
+@enduml

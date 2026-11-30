@@ -1,0 +1,41 @@
+@startuml
+skinparam defaultFontName Arial
+participant "ReminderScheduler" as U
+control "ExpiryReminderService" as S
+participant "InventoryReadRepository" as A
+participant "ReminderRepository" as R
+participant "TransactionManager" as T
+participant "NotificationRepository" as I
+U -> S : run(trigger,now,lotId?)
+S -> R : startRun(trigger,date,correlationId)
+ref over S,R : Chọn scanLotIds / lotId / due theo trigger, không trộn
+loop mỗi lô
+ S -> T : begin()
+ ref over S,R : Khóa scope rồi lô rồi task, lấy ngày nghiệp vụ sau khóa
+ S -> A : getLot(access,lotId,tx)
+ S -> R : readTask(tx,lotId)
+ alt đủ điều kiện, chưa có cặp lotId/expiry, có recipient
+  S -> I : insertExpiry(tx, lô, expiry, recipients)
+  S -> R : markDone(tx,lotId,requestedVersion,taskVersion)
+  alt ghi đồng bộ thành công
+   S -> T : commit(tx)
+  else lỗi lưu hoặc UQ đua
+   S -> T : rollback(tx)
+   S -> R : recordFailure hoặc đối soát dedup, tùy lỗi
+  end
+ else không đủ điều kiện hoặc đã dedup
+  ref over S,R : Xét task hiện hành theo CAS, không thêm sự kiện
+  alt đọc/ghi task lỗi
+   S -> T : rollback(tx)
+   S -> R : recordFailure trong TX riêng
+  else ổn
+   S -> T : commit(tx)
+  end
+ else lỗi nguồn/thiếu người nhận
+  S -> T : rollback(tx)
+  S -> R : recordFailure theo CAS
+ end
+end
+S -> R : finishRun(runId,summary)
+S --> U : RunSummary nội bộ
+@enduml

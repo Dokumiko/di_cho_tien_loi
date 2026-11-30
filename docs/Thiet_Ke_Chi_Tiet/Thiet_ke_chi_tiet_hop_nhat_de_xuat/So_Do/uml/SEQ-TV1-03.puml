@@ -1,0 +1,38 @@
+@startuml
+actor "Thành viên" as U
+boundary GroupController as C
+control GroupService as S
+participant TransactionManager as T
+participant GroupRepository as R
+participant InboxService as I
+U -> C : createGroup / invite / respondInvitation / cancelInvitation
+C -> S : cùng operation(caller,path,input)
+S -> T : begin()
+ref over S,R : Guard account + scope + vai trò/recipient + version
+alt guard sai, lời mời hết hạn hoặc không được thấy
+ S -> T : rollback(tx)
+ S --> C : 404 / 403 / 409
+else đủ quyền
+ alt tạo nhóm
+  S -> R : insertScope(tx,groupId)
+  S -> R : insertGroup(tx,group)
+  S -> R : activateMember(tx,groupId,creator,true)
+ else mời mới
+  S -> R : saveInvitation(tx,invitation,null)
+  S -> I : notifyInvitation(tx,invitation)
+ else chấp nhận / từ chối / hủy
+  opt chỉ khi ACCEPT và còn hạn
+   S -> R : activateMember(tx,groupId,recipient,false)
+  end
+  S -> R : saveInvitation(tx,invitation,expectedVersion)
+ end
+ alt bất kỳ write hoặc audit lỗi
+  S -> T : rollback(tx)
+  S --> C : lỗi, không cấp quyền
+ else ghi thành công
+  S -> T : commit(tx)
+  S --> C : 200 / 201 theo A09-A15
+ end
+end
+C --> U : dữ liệu mới hoặc sửa lỗi
+@enduml

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="820" viewBox="0 0 1360 820" role="img" aria-labelledby="title desc">
+<title id="title">UI-06 — Chi tiết danh sách mua sắm, desktop và màn hình nhỏ</title>
+<desc id="desc">Mockup tĩnh TV2. Cà chua đã mua 300 g, còn 200 g chưa mua; phạm vi Gia đình và phiên bản hiển thị rõ. Không phải giao diện đã triển khai.</desc>
+<style>text{font-family:'Segoe UI',Arial,sans-serif;fill:#22352d;font-size:16px}.h{font-size:28px;font-weight:700}.s{font-size:14px;fill:#51655a}.b{font-weight:600}.w{fill:#fff}.line{stroke:#d3dcd6;stroke-width:1}.paper{fill:#fff;stroke:#becac2}.btn{fill:#276547}.ghost{fill:#fff;stroke:#8a9d90}.tag{fill:#edf4ef}</style>
+<rect width="1360" height="820" fill="#f2f4f1"/>
+<text x="30" y="39" class="h">UI-06 · Chi tiết danh sách</text><text x="30" y="66" class="s">Thiết kế tĩnh TV2 · Desktop 900 px / màn hình nhỏ 360 px · Nguồn vector có thể chỉnh sửa</text>
+<rect x="30" y="100" width="900" height="560" class="paper" rx="8"/>
+<path d="M30 156H930" class="line"/><text x="54" y="136" class="b">Đi chợ tiện lợi</text><text x="465" y="136">Danh sách</text><text x="585" y="136">Kho</text><text x="664" y="136">Thông báo</text><text x="804" y="136" class="s">Gia đình ▾</text>
+<text x="54" y="192" class="s">← Danh sách mua sắm</text><text x="54" y="232" class="h">Chợ hôm nay</text>
+<rect x="750" y="198" width="155" height="44" rx="5" class="ghost"/><text x="772" y="226">Sửa tên / ngày</text>
+<text x="54" y="264">18/11/2026 · Phạm vi: Gia đình</text><text x="54" y="292" class="s">Đang mua · Cập nhật lúc 08:00 · Phiên bản 2</text>
+<rect x="54" y="316" width="852" height="40" class="tag"/><text x="70" y="342" class="b">Rau củ</text><text x="380" y="342">Lượng</text><text x="485" y="342">Phụ trách</text><text x="620" y="342">Trạng thái</text>
+<text x="70" y="393" class="b">Cà chua</text><text x="380" y="393">200 g</text><text x="485" y="393">Vinh</text><text x="620" y="393">○ Chưa mua</text>
+<rect x="755" y="368" width="136" height="44" rx="5" class="btn"/><text x="773" y="396" class="w">Xác nhận mua</text><path d="M54 428H906" class="line"/>
+<text x="70" y="465">Cà chua</text><text x="380" y="465">300 g</text><text x="485" y="465">Vinh</text><text x="620" y="465">✓ Đã mua</text>
+<rect x="755" y="440" width="136" height="44" rx="5" class="ghost"/><text x="797" y="468">Xem lô</text><path d="M54 502H906" class="line"/>
+<rect x="54" y="523" width="170" height="44" rx="5" class="ghost"/><text x="71" y="551">+ Thêm mặt hàng</text><text x="250" y="550">Phân công dòng chưa mua</text>
+<text x="54" y="608" class="s">Đã có giao dịch mua: không đổi phạm vi hoặc bỏ đánh dấu mua.</text><text x="54" y="633" class="s">Nhập sai? Mở lô để đối soát. Lịch sử mua luôn được giữ.</text>
+<rect x="970" y="100" width="360" height="690" class="paper" rx="12"/><text x="990" y="136" class="b">Danh sách · Gia đình ▾</text><path d="M970 155H1330" class="line"/>
+<text x="990" y="188" class="s">← Danh sách mua sắm</text><text x="990" y="224" class="h">Chợ hôm nay</text><text x="990" y="254">18/11/2026 · Đang mua</text><text x="990" y="280" class="s">Cập nhật 08:00 · Phiên bản 2</text>
+<rect x="990" y="300" width="320" height="38" class="tag"/><text x="1004" y="325" class="b">Rau củ</text>
+<text x="990" y="369" class="b">Cà chua</text><text x="1200" y="369" class="b">200 g</text><text x="990" y="398">○ Chưa mua · Vinh phụ trách</text>
+<rect x="990" y="417" width="320" height="46" rx="5" class="btn"/><text x="1092" y="446" class="w">Xác nhận mua</text><path d="M990 484H1310" class="line"/>
+<text x="990" y="516" class="b">Cà chua</text><text x="1200" y="516">300 g</text><text x="990" y="546">✓ Đã mua · Vinh</text><rect x="990" y="565" width="320" height="44" rx="5" class="ghost"/><text x="1123" y="593">Xem lô</text>
+<rect x="990" y="631" width="320" height="44" rx="5" class="ghost"/><text x="1081" y="659">+ Thêm mặt hàng</text>
+<text x="990" y="710" class="s">Đã mua nên không đổi phạm vi.</text><text x="990" y="735" class="s">Đối soát qua lô, không bỏ cờ mua.</text>
+<text x="30" y="704" class="s">Bố cục cục bộ để TV5 chuẩn hóa; không thiết kế shell toàn nhóm.</text><text x="30" y="730" class="s">Hành động trên dòng Chưa mua mở UI-07. Không ghi tồn bằng checkbox.</text>
+</svg>

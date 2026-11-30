@@ -1,0 +1,27 @@
+@startuml
+skinparam defaultFontName Arial
+start
+:UI-03 người ăn tự cấp quyền nếu cần;
+:UI-14 R3 chọn tất cả người ăn;
+if (Có kết quả hậu kiểm?) then (AI hoặc thư viện)
+  :Xem chi tiết candidate tại UI-14 hoặc R2 nếu có recipe;
+  :UI-11 D2/D4 lưu plan;
+  :UI-12 E1 chọn đích và xem tác động;
+  if (Xác nhận?) then (Có)
+    :E2 kiểm snapshot, quyền và key;
+    if (409 dữ liệu đổi?) then (Có)
+      :Gọi E1, tô chênh lệch và chờ xác nhận mới;
+    elseif (201 hoặc 200?) then (Có)
+      :UPDATED mở UI-06; NO_SHORTAGE báo đủ và tải dòng nguồn;
+    else (Lỗi)
+      :401/404 dọn scope; 422 sửa điều kiện; lỗi kết quả chưa rõ đối soát cùng key/body;
+    endif
+  else (Hủy)
+    :Bỏ preview; không đổi list cũ/mới;
+  endif
+else (Rỗng hoặc lỗi)
+  :Thông báo phù hợp; không tự loại người ăn;
+  :Chủ động sửa yêu cầu hoặc tra UI-13;
+endif
+stop
+@enduml

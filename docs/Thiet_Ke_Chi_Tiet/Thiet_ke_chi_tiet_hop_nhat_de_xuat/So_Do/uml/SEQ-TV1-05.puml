@@ -1,0 +1,35 @@
+@startuml
+skinparam defaultFontName Arial
+actor "Người dùng" as U
+boundary "ProfileController" as B
+control "ProfileService" as S
+participant "IAccessGuard" as A
+participant "ProfileRepository" as R
+participant "TransactionManager" as T
+U -> B : getProfile / updateProfile / setProfileGrant
+B -> S : getProfile / updateProfile / setGrant
+alt đọc Hồ sơ/phạm vi/quyền
+ ref over S,A : Xác thực USER chính chủ, chặn trước truy repo nếu không hợp lệ
+ S -> R : loadOwned(caller.accountId)
+ S --> B : 200 projection chính chủ hoặc 401
+else xác nhận chỉnh/lưu grant
+ S -> T : begin()
+ ref over S,A : Kiểm Caller/whoami ở cùng TX, kiểm version hồ sơ khi ghi
+ ref over S,A : Grant cần scope nhóm hiện có tư cách; không cấp hộ
+ alt sai quyền, phiên bản hoặc chưa xác nhận xóa
+  S -> T : rollback(tx)
+  S --> B : 401/404/409/422
+ else quyền và input hợp lệ
+  S -> R : replaceConstraints hoặc upsertGrant trong tx
+  alt ghi bất kỳ phần nào lỗi
+   S -> T : rollback(tx)
+   S --> B : 409/503
+  else thành công
+   S -> T : commit(tx)
+   S --> B : 200 ProfileView hoặc GrantView
+  end
+ end
+end
+ref over B,S : A07/A08 do WorkspaceScopeService xử lý theo bảng ngay trên
+B --> U : hiển thị hồ sơ hoặc hướng xử lý
+@enduml

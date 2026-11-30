@@ -1,0 +1,54 @@
+@startuml
+actor "Người nấu" as U
+boundary InventoryController as C
+control InventoryService as S
+participant IAccessGuard as A
+participant InventoryReadRepository as R
+participant FefoAllocator as F
+participant FoodInventoryRepository as W
+participant TransactionManager as T
+U -> C : previewUse(needs)
+C -> S : previewUse(caller,scopeId,needs)
+S -> A : authorize(caller,scopeId,READ)
+S -> R : snapshot(access,filter)
+S -> F : allocate(needs,lots,businessDate)
+S --> C : UseProposal hoặc lỗi; không ghi
+C --> U : chỉnh lượng/lô, hoặc hủy
+opt người dùng bấm xác nhận
+ U -> C : confirmUse(cmd,key)
+ C -> S : confirmUse(caller,scopeId,cmd,key)
+ S -> T : begin()
+ S -> A : authorize(caller,scopeId,WRITE,tx)
+ alt không quyền
+  S -> T : rollback(tx)
+  S --> C : 401/404
+ else có quyền
+  S -> W : findChange(tx,actorId,key)
+  alt khác hash
+   S -> T : rollback(tx)
+   S --> C : 409
+  else cùng hash đã commit
+   S -> T : commit(tx)
+   S --> C : 200 receipt cũ
+  else lệnh mới
+   S -> W : lockLots(tx,scopeId,lotIds)
+   S -> R : balances(tx,access,lotIds)
+   alt ít nhất một version sai / lô sai quyền / thiếu lượng hoặc hết hạn
+    S -> T : rollback(tx)
+    S --> C : 409 / 404 / 422; không trừ lô nào
+   else tất cả hợp lệ
+    S -> W : appendChange(tx,change:StockChange,movements)
+    ref over S,W : Một header USE; tất cả delta âm, bumpInventoryVersion và audit
+    alt lỗi bất kỳ ghi nào
+     S -> T : rollback(tx)
+     S --> C : 409/503, không commit một phần
+    else toàn bộ ghi được
+     S -> T : commit(tx)
+     S --> C : 201 ChangeReceipt
+    end
+   end
+  end
+ end
+ C --> U : tải kho hoặc sửa theo mã lỗi
+end
+@enduml

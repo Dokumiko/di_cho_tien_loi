@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="820" viewBox="0 0 1360 820" role="img" aria-label="UI-11 — Kế hoạch bữa ăn, desktop và màn hình nhỏ">
+<title>UI-11 — Kế hoạch bữa ăn, desktop và màn hình nhỏ</title><desc>Mockup tĩnh TV4, kế hoạch không tự trừ kho hoặc tạo danh sách</desc>
+<style>text{font-family:Segoe UI,Arial,sans-serif;fill:#203b30;font-size:16px}.h{font-size:28px;font-weight:700}.s{font-size:14px;fill:#567063}.b{font-weight:700}.w{fill:#ffffff}.line{stroke:#cfdcd3;stroke-width:1}.paper{fill:#fff;stroke:#b8cabf;stroke-width:1}.primary{fill:#286447}.light{fill:#edf4ef}.border{fill:#fff;stroke:#91aa9a;stroke-width:1}</style>
+<rect width="1360" height="820" fill="#f4f6f3"/>
+<text x="30" y="39" class="h">UI-11 · Kế hoạch bữa ăn</text>
+<text x="30" y="66" class="s">Mockup TV4 · Desktop 900 px / màn hình nhỏ 360 px</text>
+<rect x="30" y="100" width="900" height="570" rx="5" class="paper"/>
+<rect x="970" y="100" width="360" height="690" rx="12" class="paper"/>
+<text x="52" y="136" class="b">Đi chợ tiện lợi</text>
+<text x="425" y="136" class="">Danh sách</text>
+<text x="533" y="136" class="">Kho</text>
+<text x="598" y="136" class="">Kế hoạch</text>
+<text x="711" y="136" class="">Báo cáo</text>
+<text x="820" y="136" class="s">Gia đình ▾</text>
+<line x1="30" y1="155" x2="930" y2="155" class="line"/>
+<text x="990" y="136" class="b">Kế hoạch · Gia đình ▾</text>
+<line x1="970" y1="155" x2="1330" y2="155" class="line"/>
+<text x="52" y="198" class="h">Kế hoạch theo ngày / tuần</text>
+<text x="52" y="228" class="s">Phạm vi: Gia đình · Trạng thái Nháp · Phiên bản 2</text>
+<rect x="52" y="247" width="130" height="40" rx="5" class="light"/>
+<text x="67" y="273" class="b">● Theo ngày</text>
+<rect x="190" y="247" width="130" height="40" rx="5" class="border"/>
+<text x="208" y="273" class="">○ Theo tuần</text>
+<text x="350" y="273" class="">Từ ngày 20/11/2026    Đến ngày 20/11/2026</text>
+<rect x="52" y="307" width="853" height="42" rx="5" class="light"/>
+<text x="70" y="334" class="b">Ngày</text>
+<text x="204" y="334" class="b">Bữa</text>
+<text x="370" y="334" class="b">Món / Khẩu phần</text>
+<text x="70" y="392" class="">20/11</text>
+<text x="204" y="392" class="">Sáng</text>
+<text x="370" y="392" class="">+ Chọn món</text>
+<line x1="52" y1="411" x2="905" y2="411" class="line"/>
+<text x="70" y="448" class="">20/11</text>
+<text x="204" y="448" class="">Trưa</text>
+<text x="370" y="448" class="">+ Chọn món</text>
+<line x1="52" y1="467" x2="905" y2="467" class="line"/>
+<text x="70" y="504" class="">20/11</text>
+<text x="204" y="504" class="">Tối</text>
+<text x="370" y="504" class="b">Cà chua xào · 2 khẩu phần</text>
+<line x1="52" y1="523" x2="905" y2="523" class="line"/>
+<text x="52" y="555" class="">Bảng nhu cầu (chỉ đọc): Cà chua cần 500 g · tồn 300 g · thiếu 200 g</text>
+<rect x="52" y="578" width="140" height="44" rx="5" class="border"/>
+<text x="80" y="606" class="">Lưu nháp</text>
+<rect x="206" y="578" width="191" height="44" rx="5" class="primary"/>
+<text x="225" y="606" class="w">Xác nhận kế hoạch</text>
+<rect x="412" y="578" width="236" height="44" rx="5" class="border"/>
+<text x="430" y="606" class="">Xem trước nguyên liệu thiếu</text>
+<text x="52" y="648" class="s">Lưu kế hoạch không ghi biến động kho và không tự tạo danh sách mua.</text>
+<text x="990" y="188" class="h" style="font-size:24px">Kế hoạch bữa ăn</text>
+<text x="990" y="219" class="s">Nháp · v2</text>
+<rect x="990" y="237" width="152" height="38" rx="5" class="light"/>
+<text x="1008" y="262" class="">● Ngày</text>
+<rect x="1150" y="237" width="160" height="38" rx="5" class="border"/>
+<text x="1168" y="262" class="">○ Tuần</text>
+<text x="990" y="305" class="b">20/11/2026</text>
+<line x1="990" y1="325" x2="1310" y2="325" class="line"/>
+<text x="990" y="357" class="b">Sáng</text>
+<text x="990" y="382" class="">+ Chọn món</text>
+<line x1="990" y1="400" x2="1310" y2="400" class="line"/>
+<text x="990" y="433" class="b">Trưa</text>
+<text x="990" y="458" class="">+ Chọn món</text>
+<line x1="990" y1="476" x2="1310" y2="476" class="line"/>
+<text x="990" y="509" class="b">Tối</text>
+<text x="990" y="534" class="">Cà chua xào · 2 khẩu phần</text>
+<line x1="990" y1="552" x2="1310" y2="552" class="line"/>
+<text x="990" y="575" class="s">Cần 500 g · tồn 300 g · thiếu 200 g</text>
+<rect x="990" y="597" width="320" height="45" rx="5" class="primary"/>
+<text x="1071" y="626" class="w">Xác nhận kế hoạch</text>
+<rect x="990" y="655" width="320" height="45" rx="5" class="border"/>
+<text x="1051" y="684" class="">Xem trước danh sách thiếu</text>
+<text x="990" y="737" class="s">Chỉ xem trước, chưa ghi danh sách.</text>
+</svg>

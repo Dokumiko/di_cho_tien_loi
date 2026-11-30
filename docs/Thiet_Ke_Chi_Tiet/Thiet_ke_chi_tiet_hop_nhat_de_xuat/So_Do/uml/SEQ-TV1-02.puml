@@ -1,0 +1,24 @@
+@startuml
+actor "Người dùng" as U
+boundary AccountController as C
+control AuthenticationService as S
+participant LoginLimiter as L
+participant IdentityRepository as R
+U -> C : login(input)
+C -> S : login(input)
+S -> L : check(loginKey)
+alt vượt giới hạn
+ S --> C : 429 + Retry-After
+else trong giới hạn
+ S -> R : lookupCredential(identifier)
+ S -> S : verifyAndCreateSession(credential,password)
+ alt sai / không hoạt động
+  S --> C : 401 INVALID_CREDENTIALS
+ else lỗi lưu phiên
+  S --> C : 503; TX phiên rollback
+ else phiên đã commit
+  S --> C : 200 SessionView + Set-Cookie
+ end
+end
+C --> U : đăng nhập hoặc sửa lỗi
+@enduml

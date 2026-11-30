@@ -1,0 +1,47 @@
+@startuml
+actor "Người lập kế hoạch" as U
+boundary MissingGenerationController as C
+control MissingGenerationService as S
+participant TransactionManager as T
+participant IAccessGuard as A
+participant MissingGenerationRepository as G
+participant InventoryReadRepository as I
+participant ShoppingListWritePort as W
+U -> C : confirmMissingGeneration(cmd,key)
+C -> S : confirm(caller,scopeId,planId,cmd,key)
+S -> T : begin()
+S -> A : authorize(caller,scopeId,WRITE,tx)
+ref over S,A : Kiểm quyền plan/đích trước replay (H3)
+alt mất quyền hoặc ngoài scope
+ S -> T : rollback(tx)
+ S --> C : 401/403/404; không có receipt cũ
+else đủ quyền
+ S -> G : findCommitted(tx,actorId,key)
+ alt hash khác
+  S -> T : rollback(tx)
+  S --> C : 409 IDEMPOTENCY_MISMATCH
+ else đã commit cùng hash, đích lưu vẫn thuộc quyền
+  S -> T : commit(tx)
+  S --> C : 200 receipt cũ
+ else lệnh mới
+  S -> W : getTargetSnapshot(access,planId,target,tx)
+  S -> I : snapshot(access,filter,tx)
+  ref over S,W : Khóa plan/list theo H3, đọc lại; resolveForPlan + calculate + fingerprint
+  alt version / fingerprint lệch hoặc không tính được
+   S -> T : rollback(tx)
+   S --> C : 409 PREVIEW_CHANGED / 422 hoặc lỗi nguồn
+  else xem trước còn đúng
+   S -> W : applyPlanShortagesInTx(tx,access,planId,target,desiredLines,checked)
+   ref over S,G : Kể cả desiredLines rỗng; insertCommitted + audit chỉ khi apply OK
+   alt lỗi ghi dòng hoặc receipt/audit
+    S -> T : rollback(tx)
+    S --> C : 409/503; giữ kế hoạch
+   else ghi thành công
+    S -> T : commit(tx)
+    S --> C : 201 UPDATED hoặc 200 NO_SHORTAGE
+   end
+  end
+ end
+end
+C --> U : cập nhật list hoặc preview/xác nhận mới
+@enduml

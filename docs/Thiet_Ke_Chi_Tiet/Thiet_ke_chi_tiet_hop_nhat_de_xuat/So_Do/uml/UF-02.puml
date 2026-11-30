@@ -1,0 +1,21 @@
+@startuml
+skinparam defaultFontName Arial
+start
+partition "Tác vụ nội bộ" {
+  :INT-01 quét/dò task, khóa lô;
+  if (Lô còn lượng, 0–3 ngày, chưa dedup?) then (Có)
+    :Commit sự kiện + recipient + dedup;
+    note right: Lỗi inbox rollback, task retry
+  else (Không)
+    :Không có thông báo mới;
+  endif
+}
+:UI-02 đăng nhập → UI-10 N01;
+:Đánh dấu đã đọc N02 tại chỗ hoặc mở N03;
+if (Đích còn quyền?) then (Có)
+  :UI-08 I02 lấy lô và hạn hiện tại;
+else (Không)
+  :Dọn mục/chi tiết cũ; tải lại inbox;
+endif
+stop
+@enduml

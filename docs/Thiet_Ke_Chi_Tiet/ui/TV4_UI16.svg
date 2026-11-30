@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="820" viewBox="0 0 1360 820" role="img" aria-label="UI-16 — Báo cáo tiêu thụ, desktop và màn hình nhỏ">
+<title>UI-16 — Báo cáo tiêu thụ, desktop và màn hình nhỏ</title><desc>Mockup tĩnh TV4, tách mua/sử dụng/loại bỏ và quá hạn còn tồn</desc>
+<style>text{font-family:Segoe UI,Arial,sans-serif;fill:#203b30;font-size:16px}.h{font-size:28px;font-weight:700}.s{font-size:14px;fill:#567063}.b{font-weight:700}.w{fill:#ffffff}.line{stroke:#cfdcd3;stroke-width:1}.paper{fill:#fff;stroke:#b8cabf;stroke-width:1}.primary{fill:#286447}.light{fill:#edf4ef}.border{fill:#fff;stroke:#91aa9a;stroke-width:1}</style>
+<rect width="1360" height="820" fill="#f4f6f3"/>
+<text x="30" y="39" class="h">UI-16 · Báo cáo thực phẩm</text>
+<text x="30" y="66" class="s">Mockup TV4 · Không cộng số liệu khác đơn vị và không tính tồn quá hạn thành lãng phí</text>
+<rect x="30" y="100" width="900" height="570" rx="5" class="paper"/>
+<rect x="970" y="100" width="360" height="690" rx="12" class="paper"/>
+<text x="52" y="136" class="b">Đi chợ tiện lợi</text>
+<text x="425" y="136" class="">Danh sách</text>
+<text x="533" y="136" class="">Kho</text>
+<text x="598" y="136" class="">Kế hoạch</text>
+<text x="711" y="136" class="">Báo cáo</text>
+<text x="820" y="136" class="s">Gia đình ▾</text>
+<line x1="30" y1="155" x2="930" y2="155" class="line"/>
+<text x="990" y="136" class="b">Báo cáo · Gia đình ▾</text>
+<line x1="970" y1="155" x2="1330" y2="155" class="line"/>
+<text x="52" y="198" class="h">Báo cáo mua và sử dụng</text>
+<text x="52" y="227" class="s">Phạm vi: Gia đình · Cập nhật lúc 19/11/2026 11:00</text>
+<rect x="52" y="250" width="853" height="55" rx="5" class="light"/>
+<text x="70" y="282" class="">Từ: 01/11/2026     Đến: 30/11/2026     Danh mục: Tất cả     [Xem]</text>
+<rect x="52" y="328" width="275" height="109" rx="5" class="paper"/>
+<text x="70" y="363" class="b">Đã mua</text>
+<text x="70" y="401" class="" style="font-size:23px">Cà chua: 500 g</text>
+<rect x="341" y="328" width="275" height="109" rx="5" class="paper"/>
+<text x="359" y="363" class="b">Đã sử dụng</text>
+<text x="359" y="401" class="" style="font-size:23px">Cà chua: 200 g</text>
+<rect x="630" y="328" width="275" height="109" rx="5" class="paper"/>
+<text x="648" y="363" class="b">Bỏ do hết hạn</text>
+<text x="648" y="401" class="" style="font-size:23px">Cà chua: 100 g</text>
+<text x="52" y="479" class="b">Xu hướng sử dụng theo kỳ</text>
+<rect x="52" y="495" width="853" height="76" rx="5" class="light"/>
+<text x="72" y="529" class="">Cà chua           Tuần 1: 80 g         Tuần 2: 120 g         (dữ liệu minh họa)</text>
+<text x="72" y="555" class="s">Đơn vị không quy đổi được: hiển thị nhóm riêng, không cộng đại.</text>
+<rect x="52" y="592" width="853" height="54" rx="5" class="border"/>
+<text x="70" y="622" class="b">⚠ Quá hạn vẫn còn trong kho: 50 g — CHƯA được tính là lãng phí</text>
+<text x="990" y="189" class="h" style="font-size:24px">Báo cáo</text>
+<text x="990" y="222" class="s">01/11 – 30/11/2026</text>
+<rect x="990" y="241" width="320" height="46" rx="5" class="light"/>
+<text x="1013" y="270" class="">Danh mục: Tất cả    [Xem]</text>
+<rect x="990" y="304" width="320" height="79" rx="5" class="paper"/>
+<text x="1006" y="330" class="b">Đã mua</text>
+<text x="1006" y="362" class="" style="font-size:21px">Cà chua · 500 g</text>
+<rect x="990" y="401" width="320" height="79" rx="5" class="paper"/>
+<text x="1006" y="427" class="b">Đã sử dụng</text>
+<text x="1006" y="459" class="" style="font-size:21px">Cà chua · 200 g</text>
+<rect x="990" y="498" width="320" height="79" rx="5" class="paper"/>
+<text x="1006" y="524" class="b">Bỏ do hết hạn</text>
+<text x="1006" y="556" class="" style="font-size:21px">Cà chua · 100 g</text>
+<rect x="990" y="607" width="320" height="74" rx="5" class="light"/>
+<text x="1006" y="634" class="b">Quá hạn còn tồn: 50 g</text>
+<text x="1006" y="660" class="s">Không tính vào lãng phí</text>
+<text x="990" y="716" class="s">Lỗi dữ liệu ≠ báo cáo số 0.</text>
+</svg>

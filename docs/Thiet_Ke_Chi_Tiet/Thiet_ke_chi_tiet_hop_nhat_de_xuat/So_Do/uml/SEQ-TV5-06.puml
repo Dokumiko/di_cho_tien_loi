@@ -1,0 +1,29 @@
+@startuml
+skinparam defaultFontName Arial
+actor "Quản trị" as U
+boundary "MonitoringController" as B
+control "MonitoringService" as S
+participant "IAccessGuard" as A
+participant "MonitoringRepository" as R
+participant "ReminderRunReader" as T
+participant "AiUsageReader" as I
+U -> B : getMonitoringDashboard / getMonitoringAlert
+B -> S : getDashboard / getAlertDetail
+S -> A : requireAdmin(admin)
+alt không đủ quyền hoặc khoảng sai
+ S --> B : 401/403/422
+else xem chi tiết
+ S -> R : getAlertDetail(alertId)
+ S --> B : 200 hoặc 404, không đổi trạng thái
+else xem dashboard
+ S -> R : readSamples / findAlerts
+ S -> T : readRuns(from,to,page)
+ S -> I : fallbackStats(from,to)
+ alt lỗi toàn bộ / không đọc được quyền
+  S --> B : 503 nguồn thiết yếu (hoặc lỗi quyền tương ứng)
+ else có kết quả nguồn tách biệt
+  S --> B : 200 AVAILABLE / EMPTY / MISSING; null nếu không mẫu
+ end
+end
+B --> U : trạng thái và mốc; không có nút chạy INT-01
+@enduml

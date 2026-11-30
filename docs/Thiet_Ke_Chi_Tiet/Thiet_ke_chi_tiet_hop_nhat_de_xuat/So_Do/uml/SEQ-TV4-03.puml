@@ -1,0 +1,25 @@
+@startuml
+skinparam defaultFontName Arial
+actor "Người dùng" as U
+boundary "ReportController" as B
+control "ReportQueryService" as S
+participant "IAccessGuard" as A
+participant "FoodReportReadRepository" as R
+participant "Clock" as T
+U -> B : getFoodReport(query)
+B -> S : get(caller,scopeId,filter)
+S -> A : authorize(caller,scopeId,READ)
+alt ngoài quyền hoặc kỳ sai
+ S --> B : 401/404/422
+else hợp lệ
+ S -> T : now()
+ S -> R : read(access,filter,asOf)
+ alt QUERY_FAILED
+  S --> B : 503 REPORT_SOURCE_UNAVAILABLE
+ else nguồn đọc được
+  ref over S,R : Tách mua/USE/EXPIRED_DISCARD và khác; quá hạn tại asOf
+  S --> B : 200 ReportView, rỗng hợp lệ khác lỗi nguồn
+ end
+end
+B --> U : hiển thị đúng đơn vị/loại số, hoặc Thử tải lại
+@enduml

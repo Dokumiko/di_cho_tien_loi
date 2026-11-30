@@ -1,0 +1,54 @@
+@startuml
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+hide empty members
+class MealPlanController <<boundary>>
+class MissingGenerationController <<boundary>>
+class ReportController <<boundary>>
+class MealPlanningService <<control>> {
+ +create(caller, scopeId: Id, cmd: MealPlanWrite): MealPlanView
+ +replace(caller, scopeId: Id, planId: Id, cmd): MealPlanView
+}
+class MissingGenerationService <<control>> {
+ +preview(caller, scopeId: Id, planId: Id, target: TargetSelection): ShortagePreview
+ +confirm(caller, scopeId: Id, planId: Id, cmd, key: String): GenerationReceipt
+}
+class ReportQueryService <<control>> {
+ +get(caller, scopeId: Id, filter: ReportFilter): ReportView
+}
+class ShortageCalculator
+interface RecipeSourcePort
+interface InventoryReadRepository
+interface ShoppingListWritePort
+interface FoodReportReadRepository
+class MealPlan <<entity>> {
+ -id: Id
+ -status: PlanStatus
+ -version: V
+ -isHidden: Boolean
+}
+class MealSlot <<entity>> {
+ -mealDate: Date
+ -mealType: MealType
+}
+class MealDish <<entity>> {
+ -servings: D
+ -recipeVersionId: Id?
+ -candidateId: Id?
+}
+class MissingGeneration <<entity>>
+MealPlanController --> MealPlanningService
+MissingGenerationController --> MissingGenerationService
+ReportController --> ReportQueryService
+MealPlanningService ..> RecipeSourcePort
+MissingGenerationService ..> RecipeSourcePort
+MissingGenerationService ..> ShortageCalculator
+MissingGenerationService ..> InventoryReadRepository
+MissingGenerationService ..> ShoppingListWritePort
+MissingGenerationService ..> MissingGeneration
+ReportQueryService ..> FoodReportReadRepository
+MealPlan "1" -- "1..*" MealSlot
+MealSlot "1" -- "1..*" MealDish
+MealPlan "1" -- "0..*" MissingGeneration
+note bottom of MealDish : Đúng một recipeVersionId hoặc candidateId.
+@enduml

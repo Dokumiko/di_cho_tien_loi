@@ -1,0 +1,33 @@
+@startuml
+skinparam defaultFontName Arial
+actor "Người dùng" as U
+boundary "ShoppingController" as B
+control "ShoppingService" as S
+participant "IAccessGuard" as A
+participant "ShoppingRepository" as R
+participant "TransactionManager" as T
+U -> B : chọn danh sách / sửa / chuyển scope / phân công
+B -> S : getList / previewListScopeChange / lệnh ghi tương ứng
+alt đọc hoặc xem trước S00
+ S -> A : authorize(caller, scopeId, mục đích)
+ S -> R : load danh sách thuộc scope nếu đủ quyền
+ S --> B : 200 view/preview hoặc 404/409
+else lệnh ghi đã xác nhận
+ S -> T : begin()
+ ref over S,R : Guard H1/H3, khóa list/dòng, kiểm version và scope đích nếu chuyển
+ alt phiên bản đổi / đã mua / ngoài quyền / chưa xác nhận tách
+  S -> T : rollback(tx)
+  S --> B : 404/409/422
+ else hợp lệ
+  ref over S,R : saveList/saveItems và audit; thông báo phân công cùng tx
+  alt lỗi ghi
+   S -> T : rollback(tx)
+   S --> B : 409/503
+  else lưu đủ phần
+   S -> T : commit(tx)
+   S --> B : 200/201 kết quả mới
+  end
+ end
+end
+B --> U : đọc lại hoặc đối soát
+@enduml

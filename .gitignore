@@ -1,0 +1,38 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# UI upgrade drafts & local working/review notes (excluded from GitHub publish)
+.impeccable/
+PRODUCT.md
+ui_upgrade_plan.md
+AGENTS.md
+backend_audit_report.md
+final_review_*.md
+h_ng_d_n_ch_n_model_theo_task_v_phase.md
+implementation_plan.md
+
+# Course slides, exercises, and archived personal/review documents (kept locally only)
+slide/
+practice/
+*.docx
+docs/Phan_Cong_Cong_Viec_Thiet_Ke_Chi_Tiet.md
+docs/Thiet_Ke_Chi_Tiet/Ke_Hoach_Hoan_Tat_Thiet_Ke_Chi_Tiet.md
+docs/Thiet_Ke_Chi_Tiet/Review_*.md
+docs/Thiet_Ke_Chi_Tiet/review_*.md
+docs/Thiet_Ke_Chi_Tiet/TV2_Dang_The_Vinh.md
+docs/Thiet_Ke_Chi_Tiet/TV3_Le Van Huy.md
+docs/Thiet_Ke_Chi_Tiet/TV4_Vu_Hoang_Tung.md
+docs/Thiet_Ke_Chi_Tiet/NguyenManhHiep_ThietKeChiTiet/
+docs/Thiet_Ke_Chi_Tiet/VuTueHaiDang_ThietKeChiTiet/

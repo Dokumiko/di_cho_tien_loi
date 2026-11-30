@@ -1,0 +1,53 @@
+@startuml
+skinparam classAttributeIconSize 0
+skinparam defaultFontName Arial
+class Account <<entity>> {
+ -id : UUID
+ -status : AccountStatus
+ -version : Int
+}
+class UserProfile <<entity>> {
+ -displayName : String
+ -version : Int
+}
+class DataScope <<entity>> {
+ -id : UUID
+ -inventoryVersion : Int
+}
+class ShoppingList <<entity>> {
+ -version : Int
+ -hidden : Boolean
+}
+class ShoppingItem <<entity>> {
+ -quantity : Decimal
+ -version : Int
+}
+class InventoryLot <<entity>> {
+ -expiryDate : LocalDate
+ -version : Int
+}
+class InventoryMovement <<entity>> {
+ -quantityDelta : Decimal
+}
+class MealPlan <<entity>> {
+ -status : PlanStatus
+ -version : Int
+}
+class MealDish <<entity>> {
+ -servings : Decimal
+}
+class Recipe <<entity>>
+class RecipeVersion <<entity>>
+class AiCandidate <<entity>>
+Account "1" -- "1" UserProfile
+DataScope "1" -- "0..*" ShoppingList
+ShoppingList "1" -- "0..*" ShoppingItem
+DataScope "1" -- "0..*" InventoryLot
+InventoryLot "1" -- "1..*" InventoryMovement
+DataScope "1" -- "0..*" MealPlan
+MealPlan "1" -- "1..*" MealDish : qua MealSlot
+Recipe "1" -- "1..*" RecipeVersion
+MealDish "0..*" --> "0..1" RecipeVersion
+MealDish "0..*" --> "0..1" AiCandidate
+note bottom of MealDish : đúng một nguồn (XOR)
+@enduml

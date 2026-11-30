@@ -1,0 +1,49 @@
+@startuml
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+hide empty members
+class CatalogController <<boundary>>
+class RecipeLibraryController <<boundary>>
+class ModerationController <<boundary>>
+class MonitoringController <<boundary>>
+class CatalogAdminService <<control>>
+class RecipeLibraryService <<control>>
+class ModerationService <<control>> {
+ +decide(admin, caseId: Id, cmd: ModerationDecision): ModerationCaseDetail
+}
+class MonitoringService <<control>> {
+ +getDashboard(admin, filter: MonitoringFilter): MonitoringSnapshot
+ +recordAction(admin, alertId: Id, cmd: AlertActionCommand): AlertDetail
+}
+interface CatalogLookup
+interface RecipeLibraryWritePort
+interface ModerationTargetHandler
+interface ReminderRunReader
+interface AiUsageReader
+class MeasurementUnit <<entity>> {
+ -id: Id
+ -dimensionCode: DimensionCode
+}
+class UnitConversion <<entity>> {
+ -factor: D
+ -revisionNo: Int
+}
+class SystemAlert <<entity>>
+class AlertAction <<entity>>
+class ModerationCase <<entity>>
+CatalogController --> CatalogAdminService
+RecipeLibraryController --> RecipeLibraryService
+ModerationController --> ModerationService
+MonitoringController --> MonitoringService
+RecipeLibraryService ..> RecipeLibraryWritePort
+RecipeLibraryService ..> CatalogLookup
+ModerationService ..> CatalogLookup
+ModerationService ..> ModerationTargetHandler
+MonitoringService ..> ReminderRunReader
+MonitoringService ..> AiUsageReader
+ModerationService ..> ModerationCase
+MonitoringService ..> SystemAlert
+UnitConversion "0..*" --> "1" MeasurementUnit : from
+UnitConversion "0..*" --> "1" MeasurementUnit : to
+SystemAlert "1" -- "0..*" AlertAction
+@enduml

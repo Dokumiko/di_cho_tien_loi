@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Đi chợ tiện lợi</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="app" class="app-root">
+    <main class="boot-screen">
+      <div class="boot-card">
+        <div class="boot-brand">Đi chợ tiện lợi</div>
+        <div class="loading-placeholder" role="status" aria-live="polite">
+          <span class="loading-placeholder__text">Đang tải ứng dụng…</span>
+        </div>
+      </div>
+    </main>
+  </div>
+  <noscript>
+    <main class="boot-screen">
+      <div class="boot-card">
+        <div class="boot-brand">Đi chợ tiện lợi</div>
+        <div class="banner banner--error" role="alert">
+          Trình duyệt cần bật JavaScript để sử dụng Đi chợ tiện lợi.
+        </div>
+      </div>
+    </main>
+  </noscript>
+  <script defer src="/client-config.js"></script>
+  <script type="module" src="/client/shell.js"></script>
+</body>
+</html>

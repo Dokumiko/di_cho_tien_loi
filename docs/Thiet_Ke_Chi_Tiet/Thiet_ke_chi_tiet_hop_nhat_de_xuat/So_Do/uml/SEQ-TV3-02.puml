@@ -1,0 +1,39 @@
+@startuml
+actor "Người dùng" as U
+boundary RecipeController as C
+control RecipeCollectionService as S
+participant IAccessGuard as A
+participant RecipeSourcePort as P
+participant RecipeRepository as R
+participant CollectionRepository as F
+participant TransactionManager as T
+U -> C : saveCandidate / setFavorite / setPopular
+C -> S : cùng operation(caller,scopeId,input)
+S -> T : begin()
+S -> A : authorize(caller,scopeId,permission,tx)
+ref over S,R : Quyền recipe/candidate, guard version, tra bản AI đã lưu
+alt đã mất quyền / stale / candidate không hợp lệ
+ S -> T : rollback(tx)
+ S --> C : 401/404/409/422
+else cùng nguồn đã lưu, còn quyền
+ S -> T : commit(tx)
+ S --> C : 200 SavedRecipe hiện có
+else lệnh hợp lệ
+ alt lưu AI mới đã xác nhận
+  S -> P : resolveForPlan(access,source,NEW_USE,tx,usage)
+  S -> R : insertPersonalRecipe(tx,candidate,ownerScopeId)
+ else yêu thích cá nhân
+  S -> F : setFavorite(tx,accountId,recipeId,desired)
+ else cờ phổ biến scope
+  S -> F : setPopular(tx,scopeId,recipeId,desired,expectedVersion)
+ end
+ alt guard lúc hậu kiểm hoặc ghi/audit lỗi
+  S -> T : rollback(tx)
+  S --> C : lỗi; không có bản ghi nửa chừng
+ else thành công
+  S -> T : commit(tx)
+  S --> C : 201 bản riêng mới hoặc 200 FlagView
+ end
+end
+C --> U : tải bộ sưu tập theo scope
+@enduml

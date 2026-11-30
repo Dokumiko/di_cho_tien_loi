@@ -1,0 +1,22 @@
+@startuml
+skinparam defaultFontName Arial
+start
+:UI-13 Công thức hoặc UI-11 kế hoạch;
+:UI-09 I06 xem phân bổ FEFO;
+if (Xác nhận lượng thực?) then (Có)
+  :I07 kiểm từng lô và đường replay;
+  if (409/422?) then (Có)
+    :Tải lại FEFO hoặc sửa lượng; không báo đã dùng;
+  elseif (201 hoặc 200?) then (Có)
+    :UI-08 I02 hiển thị số dư hiện tại;
+    :UI-09 I08 loại bỏ nếu cần, chọn đúng nguyên nhân;
+    :UI-16 F1 đọc mua / dùng / bỏ / quá hạn tại asOf;
+    note right: 503 báo chưa tải, không hiển thị số 0 giả
+  else (Lỗi quyền/mạng/server)
+    :401/404 dọn dữ liệu; mất phản hồi giữ key/body để đối soát;
+  endif
+else (Hủy)
+  :Quay lại không ghi;
+endif
+stop
+@enduml

@@ -1,0 +1,18 @@
+@startuml
+skinparam defaultFontName Arial
+start
+:UI-04 A16/A17 đã commit ở tab khác;
+:Tab cũ gọi S02/S11 hoặc N03 + I02;
+if (401?) then (Có)
+  :Dọn dữ liệu và về UI-02;
+else (403/404)
+  :Hủy trạng thái cũ, không hiện receipt cache;
+  :A07 đọc phạm vi còn hợp lệ;
+  if (Scope còn quyền?) then (Có)
+    :Quay danh sách/inbox an toàn;
+  else (Không)
+    :A08 về Cá nhân;
+  endif
+endif
+stop
+@enduml

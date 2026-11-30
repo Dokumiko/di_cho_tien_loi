@@ -1,0 +1,24 @@
+@startuml
+actor "Khách" as U
+boundary AccountController as C
+control RegistrationService as S
+participant TransactionManager as T
+participant IdentityRepository as R
+U -> C : register(input)
+C -> S : register(input)
+alt định dạng / xác nhận mật khẩu sai
+ S --> C : 422 fieldErrors (chưa mở TX)
+else input hợp lệ
+ S -> T : begin()
+ S -> R : insertUser(tx,user)
+ ref over S,R : Nếu bước trước thành công: insertPersonalScope rồi insertProfile
+ alt trùng định danh hoặc lỗi bất kỳ bước ghi nào
+  S -> T : rollback(tx)
+  S --> C : 409 DUPLICATE_IDENTITY hoặc 503
+ else cả ba bản ghi hợp lệ
+  S -> T : commit(tx)
+  S --> C : 201 RegistrationView; không phiên
+ end
+end
+C --> U : hiện lỗi hoặc liên kết đăng nhập
+@enduml

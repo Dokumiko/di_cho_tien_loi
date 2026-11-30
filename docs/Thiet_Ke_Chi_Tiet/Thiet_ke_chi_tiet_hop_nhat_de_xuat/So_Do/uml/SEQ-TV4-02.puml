@@ -1,0 +1,35 @@
+@startuml
+skinparam defaultFontName Arial
+actor "Người dùng" as U
+boundary "MealPlanController" as B
+control "MealPlanningService" as S
+participant "IAccessGuard" as A
+participant "MealPlanRepository" as R
+participant "TransactionManager" as T
+participant "RecipeSourcePort" as I
+U -> B : createMealPlan / replaceMealPlan
+B -> S : create / replace(caller,scopeId,...,cmd)
+S -> T : begin()
+S -> A : authorize(caller,scopeId,WRITE,tx)
+ref over S,R : PUT khóa plan, kiểm expectedVersion và chống lùi từ CONFIRMED
+alt lỗi quyền/version/kỳ hoặc nguồn
+ S -> T : rollback(tx)
+ S --> B : 401/404/409/422
+else hợp lệ
+ loop món mới hoặc đã đổi
+  S -> I : resolveForPlan(access,source,NEW_USE,tx,usage)
+ end
+ opt mọi nguồn hợp lệ
+  S -> R : save(tx, plan/slot/dish)
+  ref over S,R : audit cùng tx, không có writer kho
+ end
+ alt lỗi resolve/ghi
+  S -> T : rollback(tx)
+  S --> B : 422/503
+ else lưu thành công
+  S -> T : commit(tx)
+  S --> B : 201/200 MealPlanView
+ end
+end
+B --> U : hiển thị bản plan, chưa sinh danh sách
+@enduml

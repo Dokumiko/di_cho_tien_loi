@@ -1,0 +1,41 @@
+@startuml
+skinparam classAttributeIconSize 0
+skinparam defaultFontName Arial
+class ProfileController <<boundary>>
+class ProfileService <<control>>
+interface IAccessGuard
+interface IProfileConstraintReader
+class ProfileConstraintReader
+class UserProfile <<entity>> {
+ -accountId : UUID
+ -displayName : String
+ -lastScopeId : UUID
+ -constraintsConfirmedAt : Instant
+ -version : Int
+}
+class UserConstraint <<entity>> {
+ -ruleId : UUID
+ -rawText : String
+ -strength : Strength
+}
+class ProfileScopeGrant <<entity>> {
+ -scopeId : UUID
+ -revokedAt : Instant
+ -version : Int
+}
+class AccessSession <<entity>> {
+ -tokenHash : String
+ -expiresAt : Instant
+ -revokedAt : Instant
+}
+class Account <<entity>>
+ProfileController --> ProfileService
+ProfileService ..> IAccessGuard
+ProfileConstraintReader ..|> IProfileConstraintReader
+ProfileConstraintReader ..> IAccessGuard
+ProfileConstraintReader --> UserProfile
+Account "1" -- "0..*" AccessSession
+Account "1" -- "1" UserProfile
+UserProfile "1" -- "0..*" UserConstraint
+UserProfile "1" -- "0..*" ProfileScopeGrant
+@enduml

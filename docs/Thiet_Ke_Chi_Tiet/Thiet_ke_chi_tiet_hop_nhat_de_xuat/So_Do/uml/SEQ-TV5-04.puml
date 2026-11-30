@@ -1,0 +1,35 @@
+@startuml
+skinparam defaultFontName Arial
+actor "Quản trị" as U
+boundary "CatalogController" as B
+control "CatalogAdminService" as S
+participant "IAccessGuard" as A
+participant "CatalogUnitRepository" as R
+participant "TransactionManager" as T
+participant "CatalogLookup" as I
+U -> B : previewCatalogChange / createCatalogRecord / updateCatalogRecord
+B -> S : previewChange / createRecord / updateRecord
+alt xem trước C03
+ S -> A : requireAdmin(admin)
+ ref over S,I : Validate loại, active và đại lượng; countReferences, không ghi
+ S --> B : 200 tác động hoặc 403/409/422
+else xác nhận tạo/sửa
+ S -> T : begin()
+ S -> A : requireAdmin(admin,tx)
+ ref over S,R : Khóa catalog, đọc lại version/tham chiếu/đại lượng
+ alt guard lỗi
+  S -> T : rollback(tx)
+  S --> B : 403/404/409/422
+ else hợp lệ
+  ref over S,R : Insert/update loại thường; quy đổi: ngừng bản cũ + chèn revision mới; audit
+  alt ghi lỗi
+   S -> T : rollback(tx)
+   S --> B : 409/503
+  else ghi đủ
+   S -> T : commit(tx)
+   S --> B : 201/200 CatalogRecordDetail
+  end
+ end
+end
+B --> U : hiển thị tác động hoặc kết quả thực
+@enduml

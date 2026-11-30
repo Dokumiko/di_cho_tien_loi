@@ -1,0 +1,21 @@
+@startuml
+class InventoryService
+class AIRecipeFacade
+class MissingGenerationService
+interface InventoryReadRepository
+interface FoodInventoryRepository
+class PostgresFoodInventoryRepository
+interface AIRecipeProvider
+class HttpJsonAIProvider
+class DeterministicMockAIProvider
+class RecipeValidationService
+InventoryService ..> FoodInventoryRepository : ghi trong tx
+AIRecipeFacade ..> InventoryReadRepository : snapshot qua ContextService
+MissingGenerationService ..> InventoryReadRepository
+PostgresFoodInventoryRepository ..|> InventoryReadRepository
+PostgresFoodInventoryRepository ..|> FoodInventoryRepository
+AIRecipeFacade ..> AIRecipeProvider
+AIRecipeFacade ..> RecipeValidationService : luôn hậu kiểm
+HttpJsonAIProvider ..|> AIRecipeProvider
+DeterministicMockAIProvider ..|> AIRecipeProvider
+@enduml

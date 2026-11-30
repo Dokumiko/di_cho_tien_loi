@@ -1,0 +1,29 @@
+@startuml
+skinparam defaultFontName Arial
+rectangle "UI-01 Đăng ký" as R
+rectangle "UI-02 Phiên" as S
+rectangle "Shell người dùng\nUI-03 Hồ sơ · UI-04 Nhóm" as U
+rectangle "Danh sách\nUI-05 → UI-06 → UI-07 dialog" as L
+rectangle "Kho\nUI-08 → UI-09 dialog" as K
+rectangle "UI-10 Inbox" as N
+rectangle "Công thức\nUI-13 · UI-14 · UI-15" as D
+rectangle "Kế hoạch\nUI-11 → UI-12 panel" as P
+rectangle "UI-16 Báo cáo" as F
+rectangle "Shell quản trị\nUI-17 · UI-18 · UI-19 · UI-20" as A
+R --> S : 201 / đăng nhập
+S --> U : USER
+S --> A : ADMIN
+U --> L : mặc định / nav
+U --> K : nav
+U --> N : nav
+U --> D : nav
+U --> P : nav
+U --> F : nav
+L --> K : chứng từ mở lô
+N --> K : đích lô
+D --> P : chọn món
+D --> K : ghi đã dùng
+P --> L : kết quả có đích
+A --> S : logout / 401
+U --> S : logout / 401
+@enduml

@@ -1,0 +1,45 @@
+@startuml
+skinparam defaultFontName Arial
+actor "Người mua" as U
+boundary "ShoppingController" as B
+control "ShoppingService" as S
+participant "IAccessGuard" as A
+participant "FoodInventoryRepository" as R
+participant "TransactionManager" as T
+participant "InventoryService" as I
+participant "ReminderScheduler" as J
+U -> B : confirmPurchase(body, Idempotency-Key)
+B -> S : confirmPurchase(caller,scopeId,listId,body,key)
+S -> T : begin()
+S -> A : authorize và quyền list hiện tại
+alt không có quyền hiện tại
+ S -> T : rollback(tx)
+ S --> B : 401/404 không trả receipt
+else có quyền
+ S -> R : findChange(tx, caller.accountId, key)
+ alt cùng key và hash
+  S -> T : commit(tx đọc)
+  S --> B : 200 cùng ChangeReceipt
+ else cùng key nhưng khác hash
+  S -> T : rollback(tx)
+  S --> B : 409 IDEMPOTENCY_MISMATCH
+ else lệnh mới
+  ref over S,I : Khóa list/item, kiểm version, lượng/hạn/vị trí và xác nhận mua vượt
+  opt qua guard (ví dụ 300 g / 500 g)
+   S -> I : receivePurchase(tx,access,purchased)
+   I -> R : appendChange(tx,change,movements)
+   ref over S,I : Cùng tx: tách phần mở 200 g, lưu chứng từ, lô, task và audit
+  end
+  alt guard hoặc ghi lỗi
+   S -> T : rollback(tx)
+   S --> B : 409/422/503
+  else ghi thành công
+   S -> T : commit(tx)
+   S -> J : wake(lotId) sau commit
+   note right of J : Thức tiến trình lỗi thì task còn, không đảo mua
+   S --> B : 201 ChangeReceipt
+  end
+ end
+end
+B --> U : nhận receipt hoặc thử lại cùng key/body nếu mất phản hồi
+@enduml

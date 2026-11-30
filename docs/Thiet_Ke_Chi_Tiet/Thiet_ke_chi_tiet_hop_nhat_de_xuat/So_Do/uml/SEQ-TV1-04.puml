@@ -1,0 +1,37 @@
+@startuml
+actor "Thành viên / trưởng nhóm" as U
+boundary GroupController as C
+control MembershipService as S
+participant TransactionManager as T
+participant IAccessGuard as G
+participant GroupRepository as R
+participant IOpenAssignmentPort as P
+participant ProfileService as PS
+alt hủy trước gửi
+ note over U : Không request, không ghi
+else đã xác nhận
+ U -> C : transferLeader / leaveGroup / removeMember
+ C -> S : cùng operation(caller,groupId,input)
+ S -> T : begin()
+ S -> G : authorize(caller,groupId,permission,tx)
+ alt mất quyền/version hoặc trưởng còn người nhưng chưa chuyển
+  S -> T : rollback(tx)
+  S --> C : 404/403/409 hoặc 422 LEADER_TRANSFER_REQUIRED
+ else quyết định hợp lệ
+  ref over S,R : Trưởng duy nhất + confirmDeactivateGroup thì ngừng nhóm
+  S -> R : applyMembershipDecision(tx,decision)
+  opt rời, bị loại hoặc ngừng nhóm
+   S -> P : clearOpenAssignments(tx,groupId,memberId)
+   S -> PS : revokeForScopeInTx(tx,memberId,groupId,at)
+  end
+  alt một ghi hoặc audit lỗi
+   S -> T : rollback(tx)
+   S --> C : lỗi, giữ nguyên quyền và phân công
+  else tất cả ghi được
+   S -> T : commit(tx)
+   S --> C : 200 GroupResult
+  end
+ end
+ C --> U : màn hình nhóm hoặc về Cá nhân
+end
+@enduml

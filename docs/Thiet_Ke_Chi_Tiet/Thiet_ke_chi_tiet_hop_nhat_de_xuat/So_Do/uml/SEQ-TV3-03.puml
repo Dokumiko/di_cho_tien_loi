@@ -1,0 +1,33 @@
+@startuml
+skinparam defaultFontName Arial
+actor "Người dùng" as U
+boundary "RecipeController" as B
+control "RecipeService" as S
+participant "IAccessGuard" as A
+participant "RecipeRepository" as R
+participant "InventoryReadRepository" as T
+participant "FefoAllocator" as I
+U -> B : searchRecipes / getRecipe
+B -> S : search / getDetail(caller,scopeId,query)
+S -> A : authorize(caller,scopeId,READ)
+alt ngoài quyền hoặc recipe không dùng mới được
+ S --> B : 401/404 (lịch sử riêng qua D3)
+else hợp lệ
+ S -> R : searchInScope / findReference
+ opt có kết quả cần đối chiếu
+  S -> T : snapshot(access)
+  alt snapshot lỗi, tìm dựa vào kho
+   S --> B : 503 nguồn
+  else có nguồn tính được
+   S -> I : allocate(lô,nhu cầu theo khẩu phần,ngày nấu)
+   S --> B : 200 view có có/thiếu
+  else snapshot lỗi, xem công thức không phụ thuộc kho
+   S --> B : 200 công thức với UNKNOWN và cảnh báo
+  end
+ end
+ opt tìm không có kết quả
+  S --> B : 200 tập rỗng E1
+ end
+end
+B --> U : xem hoặc đổi lọc, không ngầm gọi AI
+@enduml

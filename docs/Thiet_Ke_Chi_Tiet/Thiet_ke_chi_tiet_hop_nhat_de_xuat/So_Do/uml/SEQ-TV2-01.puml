@@ -1,0 +1,66 @@
+@startuml
+actor "Người dùng" as U
+boundary InventoryController as C
+boundary InboxController as B
+control InventoryService as S
+control InboxService as I
+participant IAccessGuard as A
+participant InventoryReadRepository as R
+participant FoodInventoryRepository as W
+participant NotificationRepository as N
+participant TransactionManager as T
+alt mở thông báo N03
+ U -> B : openNotification(id)
+ B -> I : openNotification(caller,id)
+ I -> N : findOwned(caller,id)
+ I -> A : authorizeNotification(caller,target,tx)
+ alt không phải recipient hoặc mất quyền
+  I --> B : 404 chung, không lộ nội dung
+  B --> U : dọn nội dung cũ
+ else target hợp lệ
+  I --> B : 200 NotificationTarget
+  B --> U : mở đích từ response
+  opt LOT: tải bản hiện tại, lại kiểm quyền
+   U -> C : getLot(lotId)
+   C -> S : getLot(caller,scopeId,lotId)
+   S -> A : authorize(caller,scopeId,READ,tx)
+   S -> R : getLot(access,lotId,tx)
+   S --> C : LotView hiện tại hoặc lỗi quyền
+   C --> U : không dùng body cũ
+  end
+ end
+else đọc kho I01-I03/I11
+ U -> C : listLots / getLot / getStorageGuide / listLotChanges
+ C -> S : cùng operation(caller,scopeId,input)
+ ref over S,R : Guard hiện tại -> đọc nhất quán; rỗng khác lỗi
+else thêm hoặc sửa lô I04/I05
+ U -> C : addLot / editLot
+ C -> S : cùng operation(caller,scopeId,input)
+ S -> T : begin()
+ S -> A : authorize(caller,scopeId,WRITE,tx)
+ ref over S,W : MANUAL_IN xét key/hash trước guard; sửa metadata so version
+ alt sai quyền, key sai, field/hạn/version lỗi
+  S -> T : rollback(tx)
+  S --> C : 4xx
+ else cùng key/hash và quyền hiện tại
+  S -> T : commit(tx)
+  S --> C : 200 receipt cũ; không ghi mới
+ else lệnh mới hợp lệ
+  alt thêm lô
+   S -> W : insertLot(tx,lot)
+   S -> W : appendChange(tx,change:StockChange,movements)
+  else sửa metadata
+   S -> W : updateMetadata(tx,lot,expectedVersion)
+  end
+  ref over S,W : bumpInventoryVersion; enqueue nếu thêm/đổi hạn; audit trong TX
+  alt lỗi ở bất kỳ bước ghi
+   S -> T : rollback(tx)
+   S --> C : 409/503
+  else toàn bộ ghi được
+   S -> T : commit(tx)
+   S --> C : 201 ChangeReceipt hoặc 200 LotView
+  end
+ end
+ C --> U : kết quả; chỉ sau commit mới wake
+end
+@enduml

@@ -1,0 +1,28 @@
+@startuml
+skinparam defaultFontName Arial
+actor "Quản trị" as U
+boundary "CatalogController" as B
+control "CatalogAdminService" as S
+participant "IAccessGuard" as A
+participant "CatalogUnitRepository" as R
+participant "TransactionManager" as T
+U -> B : deleteCatalogRecord hoặc deactivateCatalogRecord
+B -> S : deleteUnreferenced hoặc deactivate
+S -> T : begin()
+S -> A : requireAdmin(admin,tx)
+ref over S,R : Khóa catalog, kiểm version, tham chiếu và vụ mở
+alt ngoài quyền/stale hoặc xóa bản đã tham chiếu
+ S -> T : rollback(tx)
+ S --> B : 403/404/409 REFERENCED nếu còn tham chiếu
+else được xóa hoặc đã xác nhận ngừng
+ ref over S,R : Ghi lệnh đã chọn và audit, không tự đổi sang lệnh khác
+ alt ghi hoặc FK lỗi
+  S -> T : rollback(tx)
+  S --> B : 409/503
+ else thành công
+  S -> T : commit(tx)
+  S --> B : 204 xóa hoặc 200 ngừng
+ end
+end
+B --> U : nếu REFERENCED mời chủ động chọn Ngừng sử dụng
+@enduml
