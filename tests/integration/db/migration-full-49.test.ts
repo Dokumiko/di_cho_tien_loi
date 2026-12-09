@@ -284,7 +284,8 @@ describe('PostgreSQL Full Migration Part 1 + Part 2 (49 tables, 2 views, [BT-R02
     const first = await runMigrations(pool);
     expect(first.applied).toEqual([
       '001_identity_catalog_stock.sql',
-      '002_recipe_plan_ai_ops_views.sql'
+      '002_recipe_plan_ai_ops_views.sql',
+      '003_push_subscription.sql'
     ]);
     expect(first.skipped).toEqual([]);
 
@@ -292,13 +293,15 @@ describe('PostgreSQL Full Migration Part 1 + Part 2 (49 tables, 2 views, [BT-R02
     expect(second.applied).toEqual([]);
     expect(second.skipped).toEqual([
       '001_identity_catalog_stock.sql',
-      '002_recipe_plan_ai_ops_views.sql'
+      '002_recipe_plan_ai_ops_views.sql',
+      '003_push_subscription.sql'
     ]);
 
     const applied = await listAppliedMigrations(pool);
     expect(applied.map((m) => m.id)).toEqual([
       '001_identity_catalog_stock.sql',
-      '002_recipe_plan_ai_ops_views.sql'
+      '002_recipe_plan_ai_ops_views.sql',
+      '003_push_subscription.sql'
     ]);
 
     const tablesRes = await pool.query<{ table_name: string }>(
@@ -310,8 +313,9 @@ describe('PostgreSQL Full Migration Part 1 + Part 2 (49 tables, 2 views, [BT-R02
     for (const table of EXPECTED_49_TABLES) {
       expect(actualTables).toContain(table);
     }
-    // 49 domain tables + schema_migrations = 50 base tables
-    expect(actualTables).toHaveLength(50);
+    expect(actualTables).toContain('push_subscription');
+    // 49 domain tables + push_subscription (PWA) + schema_migrations = 51 base tables
+    expect(actualTables).toHaveLength(51);
 
     const viewsRes = await pool.query<{ table_name: string }>(
       `SELECT table_name

@@ -810,14 +810,14 @@ describe('T-30: Security Regression & Architecture Integrity (TKCT-BT-1.0)', () 
     );
     expect(createdItem?.enteredName).toBe(sqliItemName);
 
-    // Verify all 49 domain tables (+ schema_migrations = 50) remain intact
+    // Verify all 50 domain tables (49 + push_subscription, + schema_migrations = 51) remain intact
     const tableCountRes = await pool.query<{ cnt: number }>(
       `SELECT COUNT(*)::int AS cnt
        FROM information_schema.tables
        WHERE table_schema = 'public'
          AND table_type = 'BASE TABLE'`
     );
-    expect(tableCountRes.rows[0]?.cnt).toBe(50);
+    expect(tableCountRes.rows[0]?.cnt).toBe(51);
   });
 
   it('neutralizes XSS payloads across enteredName, rawValue, AI candidates, and note, and verifies safe client DOM utilities', async () => {
@@ -1185,7 +1185,7 @@ describe('T-30: Security Regression & Architecture Integrity (TKCT-BT-1.0)', () 
     expect(aiDump).not.toContain(SENTINEL_AI_API_KEY);
   });
 
-  it('verifies strict DIP package boundaries, 49 domain tables + 2 views, and 92 HTTP route registrations', async () => {
+  it('verifies strict DIP package boundaries, 50 domain tables + 2 views, and 95 HTTP route registrations', async () => {
     // 1. Strict DIP check: `domain`, `contracts`, and `application` never import `adapters`, `presentation`, `bootstrap`, or `pg`
     for (const layer of ['domain', 'contracts', 'application']) {
       const files = collectTsFilesRecursively(path.resolve(process.cwd(), 'src', layer));
@@ -1214,7 +1214,7 @@ describe('T-30: Security Regression & Architecture Integrity (TKCT-BT-1.0)', () 
       }
     }
 
-    // 2. Exact 92 HTTP operation registrations across controllers
+    // 2. Exact 95 HTTP operation registrations (92 + P01–P03 Web Push)
     const controllerFiles = collectTsFilesRecursively(
       path.resolve(process.cwd(), 'src/presentation/web/controllers')
     );
@@ -1224,9 +1224,9 @@ describe('T-30: Security Regression & Architecture Integrity (TKCT-BT-1.0)', () 
       const matches = content.match(/\brouter\.(?:get|post|put|patch|delete)\s*\(/g);
       routeCount += matches ? matches.length : 0;
     }
-    expect(routeCount).toBe(92);
+    expect(routeCount).toBe(95);
 
-    // 3. Exact 49 domain tables (+ schema_migrations) and 2 views (`v_lot_balance`, `v_lot_state`)
+    // 3. Exact 50 domain tables (+ schema_migrations) and 2 views (`v_lot_balance`, `v_lot_state`)
     const tablesRes = await pool.query<{ table_name: string }>(
       `SELECT table_name
        FROM information_schema.tables
@@ -1235,7 +1235,7 @@ describe('T-30: Security Regression & Architecture Integrity (TKCT-BT-1.0)', () 
          AND table_name <> 'schema_migrations'
        ORDER BY table_name`
     );
-    expect(tablesRes.rows.length).toBe(49);
+    expect(tablesRes.rows.length).toBe(50);
 
     const viewsRes = await pool.query<{ table_name: string }>(
       `SELECT table_name

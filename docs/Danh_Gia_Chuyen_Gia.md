@@ -1,6 +1,6 @@
 # Đánh giá chuyên gia: tài liệu, thiết kế và mã nguồn
 
-Đề tài: Chủ đề 04, "Hệ thống đi chợ tiện lợi". Ngày đánh giá: 09/12/2026.
+Đề tài: Chủ đề 04, "Hệ thống đi chợ tiện lợi". Ngày đánh giá: 09–10/12/2026.
 
 Phạm vi đánh giá gồm đề bài (`Topics-TK và XD phần mềm-20261.pdf`, mục D1–D6, Phần III và Chủ đề 04), toàn bộ `docs/`, báo cáo tuần 1 (.docx) và mã nguồn `src/`, `tests/` ở commit `862f38d`.
 
@@ -103,7 +103,7 @@ Còn lại, chưa sửa: hộp thoại xác nhận nuốt lỗi không phải l�
 
 ## 4d. Web hay app, PWA và thông báo đẩy
 
-**Hiện trạng:** web app (SPA TypeScript thuần, Express phục vụ cùng origin), giao diện responsive. **Chưa phải PWA:** không có `manifest.webmanifest`, không có service worker, không có icon cài đặt. **Chưa có thông báo đẩy:** nhắc hạn (INT-01) chỉ ghi vào hộp thư trong app, người dùng phải mở app mới thấy.
+**Trước update:** web app (SPA TypeScript thuần, Express phục vụ cùng origin), giao diện responsive, nhưng chưa phải PWA (không manifest, không service worker, không icon cài đặt) và chưa có thông báo đẩy; nhắc hạn chỉ nằm trong hộp thư. **Sau update (mục 4e):** đã là PWA cài được và có Web Push cho cả iPhone lẫn Android.
 
 **Điều kiện để thông báo đẩy về điện thoại:**
 
@@ -119,16 +119,25 @@ Còn lại, chưa sửa: hộp thoại xác nhận nuốt lỗi không phải l�
 
 Điều bạn nhớ là đúng: **iPhone cần web app được cài ra màn hình chính, có manifest `display: standalone`, chạy HTTPS và quyền thông báo được xin từ một lần chạm.** Nếu đi theo hướng app native (Capacitor/React Native) thì iPhone lại cần tài khoản Apple Developer (99 USD/năm) cùng khóa APNs, còn Android cần Firebase Cloud Messaging.
 
-**Đề xuất triển khai (nếu nhóm làm):**
-1. `public/manifest.webmanifest` (name, icons 192/512, `display: standalone`, `start_url`, `theme_color`), thẻ `<link rel="manifest">` và `apple-touch-icon` trong `index.html`.
-2. `public/sw.js`: xử lý sự kiện `push` (hiện thông báo) và `notificationclick` (mở `#/inbox`). Không cache API để tránh hiển thị dữ liệu cũ.
-3. Backend: bảng `push_subscription(account_id, endpoint UNIQUE, p256dh, auth, created_at)`, API đăng ký/hủy, thư viện `web-push`. Khóa `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` để trong `.env`, không commit.
-4. Gửi push **sau khi** giao dịch nhắc hạn commit, ngoài transaction. Gửi lỗi không ảnh hưởng hộp thư; gặp mã 404/410 thì xóa subscription.
-5. Demo trên điện thoại cần HTTPS: deploy (điểm thưởng D5) hoặc dùng tunnel như `cloudflared`.
+## 4e. Update: PWA và Web Push (đã triển khai)
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Manifest, icon | `public/manifest.webmanifest`, `public/icons/*.png`, thẻ meta trong `public/index.html` | `display: standalone`, icon 192/512 (có bản maskable) và `apple-touch-icon` 180 cho iPhone |
+| Service worker | `public/sw.js` | Chỉ xử lý `push` và `notificationclick`; cố ý không cache dữ liệu để không hiện tồn kho cũ |
+| Bảng CSDL | `src/adapters/sql/migrations/003_push_subscription.sql` | `PUSH_SUBSCRIPTION`, endpoint duy nhất, xóa theo tài khoản (CASCADE) |
+| API | `push-controller.ts` | P01 lấy khóa công khai, P02 đăng ký, P03 hủy ([API/push.md](Thiet_Ke_Chi_Tiet/Thiet_ke_chi_tiet_hop_nhat_de_xuat/API/push.md)) |
+| Gửi | `adapters/push/web-push-gateway.ts` (thư viện `web-push`) | Mã hóa RFC 8291, ký VAPID; 404/410 thì xóa đăng ký; lỗi khác chỉ ghi log |
+| Nối với nhắc hạn | `ExpiryReminderService` | Gửi **sau khi commit**; hộp thư vẫn là nguồn chính |
+| Giao diện | `client/push-client.ts`, thẻ "Thông báo trên điện thoại" ở trang Thông báo | Hướng dẫn "Thêm vào Màn hình chính" khi mở bằng Safari trên iPhone; tự hủy đăng ký khi đăng xuất |
+
+Bảo mật: máy chủ chỉ chấp nhận endpoint của dịch vụ đẩy thật (FCM, Apple, Mozilla, Windows), vì nếu nhận URL bất kỳ thì người dùng có thể khiến máy chủ gọi vào mạng nội bộ (SSRF). Khóa VAPID nằm trong `.env`, không commit. Thiếu khóa thì push tắt, ứng dụng vẫn chạy bình thường.
+
+Đã kiểm: 17 test mới (12 unit cho danh sách host, 5 integration cho API, gửi sau commit, xóa khi 410, chống xóa đăng ký của người khác, chế độ tắt). Trên Chrome desktop qua `localhost`: service worker kích hoạt và điều khiển trang, manifest hợp lệ, thẻ hiển thị đúng, không lỗi console. **Chưa thử nhận push trên iPhone/Android thật**, vì cần HTTPS; cách thử ở [Tài liệu hệ thống §9](Tai_Lieu_He_Thong.md#9-pwa-và-thông-báo-đẩy).
 
 ## 5. Kết quả kiểm chứng
 
 - `npm run typecheck`: sạch.
 - `npm run test:unit`: 250/250 pass, gồm 2 test mới.
-- `npm test`: toàn bộ unit + integration + E2E + blackbox + security, chạy trên PostgreSQL 16 trong Docker: **57/57 file, 417/417 test pass**.
+- `npm test`: toàn bộ unit + integration + E2E + blackbox + security, chạy trên PostgreSQL 16 trong Docker: **59/59 file, 434/434 test pass** (sau update PWA/Web Push).
 - Kiểm tra liên kết tương đối trong `docs/`: 0 liên kết hỏng.

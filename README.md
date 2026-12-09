@@ -13,13 +13,14 @@
 | Tài khoản, phiên & hồ sơ | `UC-01`–`UC-03` | Đăng ký, đăng nhập phiên cookie (`HttpOnly`/`SameSite`) + CSRF, hồ sơ ràng buộc ăn uống/dị ứng và quyền chia sẻ ràng buộc tối thiểu theo nhóm (`[BT-R01]`). |
 | Nhóm gia đình & quyền | `UC-04` | Tạo nhóm, mời thành viên (TTL 7 ngày), chấp nhận/từ chối lời mời, chuyển trưởng nhóm, rời/xóa thành viên có thu hồi quyền tức thời (`TX-05`). |
 | Danh sách mua sắm & mua–nhập kho | `UC-05`–`UC-06` | Tạo/chia sẻ danh sách theo phạm vi Cá nhân/Nhóm, phân công người mua, xác nhận mua (đủ/thiếu/vượt) đồng thời sinh lô kho nguyên tử (`TX-01`, `Idempotency-Key`). |
-| Tồn kho FEFO & nhắc hạn | `UC-07`, `INT-01` | Quản lý lô kho theo hạn sử dụng, ghi nhận sử dụng/loại bỏ theo FEFO (`TX-02`), tác vụ nền `INT-01` quét nhắc hạn hằng ngày (`08:00 Asia/Ho_Chi_Minh`) và gửi thông báo hộp thư (`TX-04`). |
+| Tồn kho FEFO & nhắc hạn | `UC-07`, `INT-01` | Quản lý lô kho theo hạn sử dụng, ghi nhận sử dụng/loại bỏ theo FEFO (`TX-02`), tác vụ nền `INT-01` quét nhắc hạn hằng ngày (`08:00 Asia/Ho_Chi_Minh`) và gửi thông báo hộp thư (`TX-04`), kèm **thông báo đẩy về điện thoại** (PWA Web Push, iPhone iOS 16.4+ và Android) khi người dùng bật. |
 | Kế hoạch bữa ăn & tính thiếu | `UC-08`–`UC-09` | Lập kế hoạch bữa ăn theo ngày/tuần, tính lượng nguyên liệu thiếu so với tồn kho khả dụng (không ghi `STOCK_CHANGE`) và sinh/gộp mục mua sắm (`TX-03`). |
-| Công thức, AI & bộ sưu tập | `UC-10`–`UC-12` | Tìm kiếm/xem công thức, gợi ý món bằng AI (`mock` offline hoặc `http` OpenAI-compatible) với bước **hậu kiểm bắt buộc ở server** (`[BT-R02]`), lưu yêu thích & xem phổ biến. |
+| Công thức, AI & bộ sưu tập | `UC-10`–`UC-12` | Tìm kiếm/xem công thức, gợi ý món bằng AI (`mock` offline hoặc `http` OpenAI-compatible) theo hai chế độ (*nấu với đồ có sẵn* hoặc *lên thực đơn, cho phép mua thêm tối đa 3 nguyên liệu/món*) với bước **hậu kiểm bắt buộc ở server** (`[BT-R02]`), lưu yêu thích & xem phổ biến. |
 | Báo cáo tiêu dùng | `UC-13` | Thống kê mua/dùng/lãng phí theo kỳ (giữ tách đơn vị đo) và danh sách lô quá hạn còn tồn tại thời điểm hiện tại (`asOf`). |
 | Quản trị & giám sát | `UC-14`–`UC-16` | Quản lý dữ liệu nền & thư viện công thức chuẩn, kiểm duyệt nội dung nhập tự do, quản trị tài khoản (khóa/ngừng hoạt động an toàn), bảng giám sát vận hành & cảnh báo. |
 
-- **Bề mặt triển khai:** **92** HTTP operations (`/api/v1`), **20** màn hình giao diện (`UI-01`–`UI-20`) phục vụ cùng origin, **49** bảng CSDL + **2** view (`V_LOT_BALANCE`, `V_LOT_STATE`).
+- **Bề mặt triển khai:** **95** HTTP operations (`/api/v1`: 92 theo TKCT-BT-1.0 + 3 Web Push), **20** màn hình giao diện (`UI-01`–`UI-20`) phục vụ cùng origin, cài được như app (PWA), **50** bảng CSDL (49 + `PUSH_SUBSCRIPTION`) + **2** view (`V_LOT_BALANCE`, `V_LOT_STATE`).
+- **Tài liệu hệ thống:** [`docs/Tai_Lieu_He_Thong.md`](docs/Tai_Lieu_He_Thong.md) (kiến trúc, luồng chính, cấu hình, triển khai, PWA/Web Push, vận hành, xử lý sự cố).
 
 ---
 
@@ -62,6 +63,7 @@ Hệ thống tuân thủ kiến trúc **3 lớp** kết hợp **Dependency Inver
 | `AI_API_URL`, `AI_API_KEY`, `AI_MODEL` | *(trống)* | Bắt buộc khi `AI_PROVIDER_MODE=http` (hỗ trợ Google AI Studio / OpenAI / Groq / Ollama). |
 | `AI_RATE_LIMIT_MAX` / `WINDOW_SEC` | `10` / `60` | Giới hạn tần suất gợi ý AI (`10` lần / `60` giây). |
 | `REMINDER_CRON` / `REMINDER_DRAIN_INTERVAL_MS` | `0 8 * * *` / `10000` | Lịch quét nhắc hạn `INT-01` và chu kỳ drain hàng đợi thông báo. |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | *(trống = tắt push)* | Khóa Web Push. Tạo bằng `npx web-push generate-vapid-keys`; `VAPID_SUBJECT` dạng `mailto:` hoặc `https://`. Điền đủ cả 3 hoặc để trống cả 3. Không commit khóa bí mật. |
 
 ---
 
@@ -137,14 +139,15 @@ npm test
 ├── docs/                                         # Tài liệu yêu cầu, kiến trúc, CSDL & thiết kế chi tiết chốt
 │   ├── De_Bai.md                                 # Đề bài môn học
 │   ├── Danh_Gia_Chuyen_Gia.md                    # Đánh giá tổng thể tài liệu + mã nguồn và các điểm đã sửa
+│   ├── Tai_Lieu_He_Thong.md                      # Tài liệu hệ thống: kiến trúc, vận hành, cấu hình, PWA/Web Push
 │   ├── # BÁO CÁO MÔ HÌNH HÓA YÊU CẦU.md          # Đặc tả yêu cầu SRS v2.1
 │   ├── Backlog_Tuan_1.xlsx                       # Product Backlog (ST-01..ST-42)
 │   ├── Thiet_Ke_Kien_Truc.md                     # Thiết kế kiến trúc 3 lớp
-│   ├── Thiet_Ke_Co_So_Du_Lieu.md                 # Thiết kế CSDL nền (47 bảng, TX-01..TX-05)
+│   ├── Thiet_Ke_Co_So_Du_Lieu.md                 # Thiết kế CSDL (49 bảng + PUSH_SUBSCRIPTION, TX-01..TX-05)
 │   └── Thiet_Ke_Chi_Tiet/
 │       ├── Thiet_Ke_Chi_Tiet_Hop_Nhat_De_Xuat.md # Bản hợp nhất thiết kế chi tiết TKCT-BT-1.0
 │       └── Thiet_ke_chi_tiet_hop_nhat_de_xuat/   # Tài liệu theo mô-đun (API, lớp, sequence, UI, truy vết, kiểm chứng)
-├── public/                                       # Tài nguyên tĩnh (index.html, styles.css)
+├── public/                                       # Tài nguyên tĩnh (index.html, styles.css, manifest.webmanifest, sw.js, icons/)
 ├── src/
 │   ├── adapters/                                 # PostgreSQL (SQL migrations, repositories, seed), AI providers, scheduler
 │   ├── application/                              # Application services điều phối giao dịch TX-01..TX-05
@@ -154,7 +157,7 @@ npm test
 │   └── presentation/web/                         # REST controllers (/api/v1), middlewares, SPA client (UI-01..UI-20)
 ├── tests/
 │   ├── unit/                                     # Unit test miền thuần & giao diện client
-│   ├── integration/                              # Kiểm thử CSDL 49 bảng, TX-01..TX-05, DB-T01..T20, AI-T01..T08
+│   ├── integration/                              # Kiểm thử CSDL 50 bảng, Web Push, TX-01..TX-05, DB-T01..T20, AI-T01..T08
 │   ├── e2e/                                      # Kiểm thử luồng đầu–cuối E2E-01..E2E-06
 │   ├── security/                                 # Kiểm thử hồi quy bảo mật (IDOR, CSRF, SQLi, XSS, DIP)
 │   ├── blackbox/                                 # Kiểm thử hộp đen hành trình & biên (BB-01..BB-04)
@@ -185,9 +188,9 @@ Kết quả chạy thực tế trên môi trường Node.js `v22.21.0` + Postgre
 |---|---:|---:|---|
 | TypeScript typecheck (`npm run typecheck`) | — | — | Đạt (`0` lỗi) |
 | Biên dịch sản phẩm (`npm run build`) | — | — | Đạt (`0` lỗi) |
-| Unit tests (`tests/unit/`) | 23 | 248 | 248/248 đạt |
-| Integration tests (`tests/integration/` — `DB-T01–T20`, `AI-T01–T08`, `TX-01–TX-05`) | 22 | 114 | 114/114 đạt |
+| Unit tests (`tests/unit/`) | 25 | 266 | 266/266 đạt |
+| Integration tests (`tests/integration/` — `DB-T01–T20`, `AI-T01–T08`, `TX-01–TX-05`, Web Push) | 23 | 120 | 120/120 đạt |
 | End-to-End tests (`tests/e2e/` — `E2E-01`–`E2E-06`) | 6 | 23 | 23/23 đạt |
 | Security & Architecture regression (`tests/security/`) | 1 | 6 | 6/6 đạt |
 | Black-box regression (`tests/blackbox/` — `BB-01`–`BB-04`) | 4 | 19 | 19/19 đạt |
-| **Tổng cộng (`npm test`)** | **56** | **410** | **410/410 đạt (100%)** |
+| **Tổng cộng (`npm test`)** | **59** | **434** | **434/434 đạt (100%)** |

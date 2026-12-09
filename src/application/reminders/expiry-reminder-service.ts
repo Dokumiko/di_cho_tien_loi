@@ -5,6 +5,7 @@ import type { BusinessDate, Clock, Id, Version } from '../../contracts/common.js
 import { AppError, isUniqueConstraintError } from '../../contracts/errors.js';
 import type { InventoryReadRepository } from '../../contracts/inventory.js';
 import type { MonitoringSink } from '../../contracts/monitoring.js';
+import type { PushNotifier } from '../../contracts/push.js';
 import type {
   ExpiryNotificationWriter,
   ReminderOutcome,
@@ -42,6 +43,8 @@ export interface ExpiryReminderServiceOptions {
   readonly batchLimit?: number;
   readonly backoffSeconds?: readonly number[];
   readonly timeZone?: string;
+  /** Optional Web Push copy of each committed reminder (PWA). Null/undefined = inbox only. */
+  readonly pushNotifier?: PushNotifier | null;
 }
 
 function extractErrorCode(error: unknown): string {
@@ -61,6 +64,7 @@ export class ExpiryReminderService {
   private readonly batchLimit: number;
   private readonly backoffSeconds: readonly number[];
   private readonly timeZone: string;
+  private readonly pushNotifier: PushNotifier | null;
 
   constructor(
     private readonly readRepo: InventoryReadRepository,
@@ -79,6 +83,7 @@ export class ExpiryReminderService {
     );
     this.backoffSeconds = options.backoffSeconds ?? DEFAULT_RETRY_BACKOFF_SECONDS;
     this.timeZone = options.timeZone ?? APP_TIMEZONE;
+    this.pushNotifier = options.pushNotifier ?? null;
   }
 
   /**
@@ -434,6 +439,16 @@ export class ExpiryReminderService {
 
       await this.txManager.commit(tx);
       committed = true;
+      // Push only after commit: a rolled-back reminder must never reach a phone.
+      // The notifier swallows its own errors, so the inbox result stays NOTIFIED.
+      if (this.pushNotifier) {
+        await this.pushNotifier.notifyAccounts(recipientIds, {
+          title: copy.title,
+          body: copy.body,
+          url: '#/notifications',
+          tag: lotId
+        });
+      }
       return { lotId, result: 'NOTIFIED' };
     } catch (error) {
       if (!committed) {

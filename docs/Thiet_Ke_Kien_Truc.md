@@ -89,10 +89,21 @@ Lựa chọn này thể hiện nguyên tắc “divide and conquer”, cohesion 
 | Business – điều phối UC | `application/*` | `ShoppingService`, `InventoryService`, `AIRecipeFacade` |
 | Business – quy tắc thuần | `domain/*` | `FefoAllocator`, `ShortageCalculator`, `ConversionPolicy`, `RecipeValidationService` |
 | Hợp đồng (port) | `contracts/*` | `FoodInventoryRepository`, `AIRecipeProvider`, `IAccessGuard`, DTO |
-| Data Access / Tích hợp (adapter) | `adapters/sql`, `adapters/ai`, `adapters/schedule` | `PostgresFoodInventoryRepository`, `HttpJsonAIProvider`, `ReminderScheduler` |
+| Data Access / Tích hợp (adapter) | `adapters/sql`, `adapters/ai`, `adapters/schedule`, `adapters/push` | `PostgresFoodInventoryRepository`, `HttpJsonAIProvider`, `ReminderScheduler`, `WebPushGateway` |
 | Lắp ghép | `bootstrap` | `container.ts`, `app.ts`, `server.ts` |
 
 Quy tắc được kiểm bằng grep import: `domain`, `application`, `contracts` không import `express`, `pg` hay `adapters`; `presentation` không import `adapters`.
+
+**Bổ sung 10/12/2026: PWA và Web Push.** Thông báo đẩy được thêm như một adapter tích hợp mới, không đổi kiến trúc:
+
+| Lớp | Thành phần |
+|---|---|
+| Presentation | `PushController` (P01–P03), `client/push-client.ts`, `public/sw.js`, `public/manifest.webmanifest` |
+| Business | `PushSubscriptionService` (kiểm tra đầu vào, chặn SSRF); `ExpiryReminderService` gọi `PushNotifier` **sau khi commit** TX-04 |
+| Hợp đồng | `contracts/push.ts`: `PushNotifier`, `PushSubscriptionStore`, `PushMessage` |
+| Adapter | `adapters/push/WebPushGateway` (thư viện `web-push`, bảng `PUSH_SUBSCRIPTION`) |
+
+Push là kênh phụ: hộp thư vẫn là nguồn sự thật, lỗi gửi không rollback nhắc hạn. Thiếu khóa VAPID thì container truyền `null` và hệ thống chạy như cũ. Chi tiết ở [Tài liệu hệ thống §9](Tai_Lieu_He_Thong.md#9-pwa-và-thông-báo-đẩy).
 
 ## 4. Các lớp và thành phần
 

@@ -217,6 +217,7 @@ Hệ thống được mô hình hóa là **một hệ thống web thống nhất
 | FR-24 | Quản trị | Kiểm soát nội dung người dùng nhập để bảo đảm chính xác, hợp lệ. | [ĐB] §2 | Should |
 | FR-25 | Quản trị | Theo dõi và tối ưu hiệu suất hệ thống. | [ĐB] §2 | Could |
 | FR-26 | Tài khoản | Đăng ký, đăng nhập, đăng xuất, quản lý hồ sơ (kèm khẩu vị, dị ứng, ràng buộc dinh dưỡng). | [GT-01], [GT-15] – chức năng nền hỗ trợ phân quyền, chia sẻ và AI | Must |
+| FR-27 | Thông báo | Gửi nhắc hạn sử dụng thành thông báo đẩy về điện thoại/máy tính khi người dùng bật trên thiết bị (PWA Web Push); hộp thư trong ứng dụng vẫn là nguồn chính. Bổ sung 10/12/2026. | [ĐB] §3.2 (nhắc hạn); [ĐX] | Could |
 
 ### 2.2.2. Yêu cầu phi chức năng (Non-functional Requirements)
 

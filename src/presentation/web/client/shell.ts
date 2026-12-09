@@ -48,6 +48,7 @@ import {
   type Ui09UseNeedPrefill
 } from './ui-09-stock-change.js';
 import { mountUi10Inbox } from './ui-10-inbox.js';
+import { disablePushOnThisDevice, registerServiceWorker } from './push-client.js';
 import { mountUi11MealPlan } from './ui-11-meal-plan.js';
 import { mountUi12Shortage } from './ui-12-shortage.js';
 import { mountUi13Recipes } from './ui-13-recipes.js';
@@ -528,6 +529,8 @@ export class AppShell {
     }
     this.loggingOut = true;
     try {
+      // Before logout (needs the session): stop pushing this account's reminders to this browser.
+      await disablePushOnThisDevice(this.api);
       await this.api.logout();
       this.clearSensitiveClientState();
       this.pendingNotice = { kind: 'info', message: 'Bạn đã đăng xuất khỏi hệ thống.' };
@@ -1415,6 +1418,7 @@ if (typeof document !== 'undefined') {
   const bootstrapShell = (): void => {
     const appRoot = document.getElementById('app');
     if (appRoot) {
+      registerServiceWorker();
       const shell = new AppShell(appRoot);
       void shell.start();
     }

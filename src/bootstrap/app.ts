@@ -9,6 +9,7 @@ import { createCatalogOptionsRouter } from '../presentation/web/controllers/cata
 import { createRecipeLibraryRouter } from '../presentation/web/controllers/recipe-library-controller.js';
 import { createGroupRouter } from '../presentation/web/controllers/group-controller.js';
 import { createInboxRouter } from '../presentation/web/controllers/inbox-controller.js';
+import { createPushRouter } from '../presentation/web/controllers/push-controller.js';
 import { createInventoryRouter } from '../presentation/web/controllers/inventory-controller.js';
 import { createMealPlanRouter } from '../presentation/web/controllers/meal-plan-controller.js';
 import { createMissingGenerationRouter } from '../presentation/web/controllers/missing-generation-controller.js';
@@ -138,6 +139,13 @@ export function createApp(container: AppContainer, options: CreateAppOptions = {
   apiRouter.use(
     createInboxRouter(
       container.inboxController,
+      container.accessGuard,
+      container.config.sessionCookieName
+    )
+  );
+  apiRouter.use(
+    createPushRouter(
+      container.pushController,
       container.accessGuard,
       container.config.sessionCookieName
     )

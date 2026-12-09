@@ -129,6 +129,10 @@ import { CatalogOptionsController } from '../presentation/web/controllers/catalo
 import { RecipeLibraryController } from '../presentation/web/controllers/recipe-library-controller.js';
 import { GroupController } from '../presentation/web/controllers/group-controller.js';
 import { InboxController } from '../presentation/web/controllers/inbox-controller.js';
+import { PushController } from '../presentation/web/controllers/push-controller.js';
+import { PushSubscriptionService } from '../application/reminders/push-subscription-service.js';
+import { WebPushGateway } from '../adapters/push/web-push-gateway.js';
+import type { PushNotifier, PushSubscriptionStore } from '../contracts/push.js';
 import { InventoryController } from '../presentation/web/controllers/inventory-controller.js';
 import { MealPlanController } from '../presentation/web/controllers/meal-plan-controller.js';
 import { MissingGenerationController } from '../presentation/web/controllers/missing-generation-controller.js';
@@ -193,6 +197,7 @@ export interface AppContainer {
   readonly notificationRepo: NotificationRepository;
   readonly inboxService: InboxService;
   readonly inboxController: InboxController;
+  readonly pushController: PushController;
   readonly recipeRepo: RecipeRepository;
   readonly recipeLibraryWritePort: RecipeLibraryWritePort;
   readonly recipeService: RecipeService;
@@ -275,6 +280,8 @@ export interface ContainerOverrides {
   readonly moderationHandlers?: ReadonlyMap<ModerationTargetType, ModerationTargetHandler>;
   readonly monitoringRepo?: MonitoringRepository;
   readonly onMonitoringError?: (error: unknown, operation: 'recordSample' | 'raiseAlert') => void;
+  /** Replaces the real Web Push gateway (tests); `null` forces push off. */
+  readonly pushGateway?: (PushNotifier & PushSubscriptionStore) | null;
 }
 
 export function createContainer(
@@ -408,6 +415,24 @@ export function createContainer(
   const reminderRunReader = overrides.reminderRunReader ?? pgReminderRepo;
   const expiryNotificationWriter =
     overrides.expiryNotificationWriter ?? new PostgresExpiryNotificationWriter();
+  // PWA Web Push: on only when all VAPID keys are configured (see .env.example)
+  const pushGateway =
+    overrides.pushGateway !== undefined
+      ? overrides.pushGateway
+      : config.vapidPublicKey && config.vapidPrivateKey && config.vapidSubject
+        ? new WebPushGateway(
+            pool,
+            {
+              publicKey: config.vapidPublicKey,
+              privateKey: config.vapidPrivateKey,
+              subject: config.vapidSubject
+            },
+            { onError: (error) => console.warn('[web-push] gửi thất bại:', error) }
+          )
+        : null;
+  const pushController = new PushController(
+    new PushSubscriptionService(pushGateway, config.vapidPublicKey)
+  );
   const expiryReminderService = new ExpiryReminderService(
     inventoryReadRepo,
     reminderRepo,
@@ -420,7 +445,8 @@ export function createContainer(
     {
       batchLimit: overrides.reminderBatchLimit,
       backoffSeconds: overrides.reminderBackoffSeconds,
-      timeZone: config.appTimeZone
+      timeZone: config.appTimeZone,
+      pushNotifier: pushGateway
     }
   );
   const reminderScheduler = new ReminderScheduler(
@@ -696,6 +722,7 @@ export function createContainer(
     notificationRepo,
     inboxService,
     inboxController,
+    pushController,
     recipeRepo,
     recipeLibraryWritePort,
     recipeService,

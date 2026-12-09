@@ -33,6 +33,10 @@ export interface AppConfig {
   readonly bootstrapAdminUsername: string;
   readonly bootstrapAdminEmail: string;
   readonly bootstrapAdminPassword: string | null;
+  /** Web Push (PWA). All three set = push on; all empty = push off (inbox only). */
+  readonly vapidPublicKey: string | null;
+  readonly vapidPrivateKey: string | null;
+  readonly vapidSubject: string | null;
 }
 
 function parsePositiveInt(
@@ -103,6 +107,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     validateUrl(aiApiUrl, 'AI_API_URL');
   }
 
+  const vapidPublicKey = env.VAPID_PUBLIC_KEY?.trim() || null;
+  const vapidPrivateKey = env.VAPID_PRIVATE_KEY?.trim() || null;
+  const vapidSubject = env.VAPID_SUBJECT?.trim() || null;
+  const vapidSetCount = [vapidPublicKey, vapidPrivateKey, vapidSubject].filter(Boolean).length;
+  if (vapidSetCount !== 0 && vapidSetCount !== 3) {
+    throw new Error(
+      'Web Push requires VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT together (or none).'
+    );
+  }
+  if (vapidSubject && !/^(mailto:|https:\/\/)/.test(vapidSubject)) {
+    throw new Error('VAPID_SUBJECT must start with "mailto:" or "https://".');
+  }
+
   return {
     port,
     appBaseUrl,
@@ -170,6 +187,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     bootstrapAdminPassword:
       env.BOOTSTRAP_ADMIN_PASSWORD !== undefined && env.BOOTSTRAP_ADMIN_PASSWORD.length > 0
         ? env.BOOTSTRAP_ADMIN_PASSWORD
-        : null
+        : null,
+    vapidPublicKey,
+    vapidPrivateKey,
+    vapidSubject
   };
 }
