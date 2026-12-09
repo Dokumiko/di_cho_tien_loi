@@ -323,7 +323,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
       createStatCard({
         label: 'Nhóm đã cấp quyền',
         value: `${grantedCount} / ${grants.length}`,
-        hint: 'Chỉ hệ thống dùng kiểm tra món ăn [BT-R01]',
+        hint: 'Chỉ hệ thống dùng kiểm tra món ăn',
         tone: 'info',
         icon: 'lock'
       })
@@ -935,7 +935,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
 
     const grantsCard = createCard({
       title: 'Quyền dùng ràng buộc theo nhóm',
-      subtitle: 'Chính chủ tự cấp hoặc thu hồi từng nhóm [BT-R01].',
+      subtitle: 'Chính chủ tự cấp hoặc thu hồi từng nhóm.',
       headerRight: createBadge('Riêng tư', 'info', 'lock'),
       body: [
         createBanner(

@@ -1169,13 +1169,14 @@ export class RecipeValidationService {
           const groupMeta = groupsMap.get(gKey);
           if (groupMeta) {
             const prev = expiringUsageByGroup.get(gKey);
+            // FEFO may over-take up to 1e-6 lot unit (ROUND_UP); never show more than the recipe needs.
             if (prev) {
-              prev.qty = prev.qty.plus(allocStd);
+              prev.qty = Decimal.min(prev.qty.plus(allocStd), groupMeta.requiredQty);
             } else {
               expiringUsageByGroup.set(gKey, {
                 foodName: groupMeta.foodName,
                 unitLabel: groupMeta.unitLabel,
-                qty: allocStd
+                qty: Decimal.min(allocStd, groupMeta.requiredQty)
               });
             }
           }

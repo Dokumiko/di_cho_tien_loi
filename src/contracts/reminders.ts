@@ -141,7 +141,14 @@ export interface ReminderRepository {
 
   finishRun(runId: Id, summary: FinishReminderRunInput): Promise<RunSummary>;
 
-  hasScheduledRunForDate(businessDate: BusinessDate): Promise<boolean>;
+  /**
+   * `includeRunning: false` ignores RUNNING rows: at startup any RUNNING row belongs to a
+   * process that died mid-scan, and must not block today's catch-up.
+   */
+  hasScheduledRunForDate(
+    businessDate: BusinessDate,
+    options?: { readonly includeRunning?: boolean }
+  ): Promise<boolean>;
 
   hasMissedWindowAudit(tx: TxContext, lotId: Id, expiryDate: BusinessDate): Promise<boolean>;
 }

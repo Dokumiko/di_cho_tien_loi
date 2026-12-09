@@ -57,6 +57,7 @@ import {
 
 const MAX_OPTION_ARRAY_ITEMS = 100;
 const MAX_PURCHASABLE_FOOD_NAMES = 200;
+const NON_ANONYMOUS_NAME = /@|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 export { assertAnonymizedProviderPayload };
 
@@ -623,7 +624,9 @@ export class AIRecipeContextService {
       const excluded = new Set(excludeFoodNames);
       purchasableFoodNames = options.items
         .map((o) => o.label)
-        .filter((name) => !inStock.has(name) && !excluded.has(name))
+        // Admin-entered names could contain '@' or a UUID; the anonymization guard would then
+        // throw for every request, so drop such names instead of sending them.
+        .filter((name) => !inStock.has(name) && !excluded.has(name) && !NON_ANONYMOUS_NAME.test(name))
         .sort((a, b) => a.localeCompare(b, 'vi'));
     }
 

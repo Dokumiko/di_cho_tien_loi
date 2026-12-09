@@ -1341,6 +1341,11 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
                     },
                     onOpenLot,
                     onConflictReload: () => {
+                      banner = {
+                        kind: 'warn',
+                        message:
+                          'Danh sách vừa được người khác cập nhật. Đã tải lại; hãy kiểm tra rồi bấm mua lại.'
+                      };
                       void loadListOnce();
                     }
                   });

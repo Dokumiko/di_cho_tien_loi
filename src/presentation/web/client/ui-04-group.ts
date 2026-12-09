@@ -761,7 +761,7 @@ export function mountUi04Group(options: Ui04MountOptions): () => void {
                                   attrs: { type: 'button' },
                                   on: { click: () => options.onNavigateProfile() }
                                 },
-                                'Mở Hồ sơ để cấp quyền (UI-03)'
+                                'Mở Hồ sơ để cấp quyền'
                               );
                               const banner = createBanner(
                                 'success',

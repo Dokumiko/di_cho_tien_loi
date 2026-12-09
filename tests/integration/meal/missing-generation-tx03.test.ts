@@ -744,7 +744,8 @@ describe('T-25 Missing Generation & ShoppingListWritePort (UC-09, E1–E2, TX-03
     const alice = await registerAndLogin(app, 'alice_dbt13', 'alice_dbt13@example.com');
     const bob = await registerAndLogin(app, 'bob_dbt13', 'bob_dbt13@example.com');
 
-    // Create plan needing 300g waterSpinach on 2026-11-20
+    // Create plan needing 300g waterSpinach on 2026-11-21 (still current after the midnight crossing below;
+    // past-dated meals are deliberately excluded from shortage generation)
     const planRes = await request(app)
       .post(`/api/v1/scopes/${alice.personalScopeId}/meal-plans`)
       .set('Origin', ALLOWED_ORIGIN)
@@ -753,11 +754,11 @@ describe('T-25 Missing Generation & ShoppingListWritePort (UC-09, E1–E2, TX-03
       .set('Content-Type', 'application/json')
       .send({
         planType: 'DAY',
-        startDate: '2026-11-20',
-        endDate: '2026-11-20',
+        startDate: '2026-11-21',
+        endDate: '2026-11-21',
         slots: [
           {
-            mealDate: '2026-11-20',
+            mealDate: '2026-11-21',
             mealType: 'DINNER',
             dishes: [{ recipeVersionId: SEED_IDS.recipes.stirFriedSpinachV1, servings: '2' }]
           }

@@ -893,7 +893,7 @@ export function mountUi08Inventory(options: Ui08InventoryOptions): () => void {
               on: { click: () => onOpenStockChange(lot.lotId, 'USE') }
             },
             createIcon('sliders', 'sm'),
-            'Ghi biến động (UI-09)'
+            'Ghi biến động'
           ),
           createEl(
             'button',

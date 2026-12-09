@@ -79,9 +79,56 @@ Phạm vi đánh giá gồm đề bài (`Topics-TK và XD phần mềm-20261.pdf
 9. **[Thấp] Thư mục tài liệu trên máy bị lồng ba cấp** `Thiet_ke_chi_tiet_hop_nhat_de_xuat/Thiet_ke_chi_tiet_hop_nhat_de_xuat/...`, mỗi cấp một phiên bản khác nhau. Bản mới nhất (27/11) là bản đã có trong repo. Hãy xóa các bản cũ để tránh nộp nhầm.
 10. **[Thấp] Bản .docx tuần 1 và bản .md của SRS đã lệch nhau.** Hãy chốt `.md` trong repo là bản gốc và xuất lại `.docx` từ đó.
 
+## 4b. Rà lỗi lượt 2 (10/12/2026)
+
+| # | Mức | Lỗi | Đã sửa |
+|---|---|---|---|
+| R1 | Cao | **Kế hoạch tuần tính cả ngày đã qua** (`shortage-calculator.ts`). Ví dụ: Thứ 5 bấm "tính nguyên liệu thiếu" cho kế hoạch Thứ 2–CN; bữa Thứ 2 đã nấu vẫn "giữ" 500 g gà trong kho, nên bữa Thứ 6 bị báo thiếu 500 g và hệ thống đề xuất mua thừa. Lô hết hạn hôm qua cũng vẫn được tính là còn cho bữa hôm qua. | Bỏ qua nhu cầu có ngày trước `businessDate`. Có unit test. Test DB-T13 dời bữa ăn sang 21/11 để vẫn kiểm đúng mục đích (preview cũ bị từ chối khi qua nửa đêm). |
+| R2 | Trung bình | **Server crash giữa lượt quét nhắc hạn thì cả ngày đó mất nhắc:** dòng `reminder_run` kẹt ở `RUNNING` khiến catch-up lúc khởi động coi như đã chạy. | Lúc khởi động bỏ qua dòng `RUNNING` cũ (chạy một instance). Có unit test. |
+| R3 | Trung bình | **Khởi động lại lúc 01:30 thì gửi nhắc hạn lúc nửa đêm** và làm mất lượt quét 08:00. | Catch-up chỉ quét khi đã quá 08:00; trước đó để lịch 08:00 tự chạy. Có unit test. |
+| R4 | Thấp | **Hộp thoại "Đã mua" kẹt version cũ sau lỗi 409:** người khác vừa mua món khác là mọi lần thử lại đều 409. | Đóng hộp thoại, tải lại danh sách, hiện thông báo "danh sách vừa được người khác cập nhật". |
+| R5 | Thấp | Chế độ lên thực đơn: tên thực phẩm do admin nhập có `@` hoặc chuỗi dạng UUID làm bộ kiểm ẩn danh ném lỗi 500 cho mọi yêu cầu. | Lọc các tên đó trước khi gửi. |
+| R6 | Rất thấp | Câu lý do hiện "Dùng 200.00004 g" do FEFO làm tròn lên. | Kẹp theo lượng công thức cần. |
+| R7 | Thấp (UX) | 27 chuỗi giao diện lộ mã tài liệu nội bộ ("(UI-14)", "(A23)", "[BT-R01]"). | Đã xóa khỏi chuỗi hiển thị. |
+| R8 | Trung bình | Kho trống thì không gọi AI kể cả khi lên thực đơn. | Chỉ dừng sớm ở chế độ "nấu với đồ có sẵn". Có test. |
+
+Còn lại, chưa sửa: hộp thoại xác nhận nuốt lỗi không phải lỗi API (`dom-safe.ts`); đơn vị hiển thị mã thô `piece`/`pack` thay vì "quả"/"gói" (nhãn lấy từ mã đơn vị phía server, nên sửa ở `pg-catalog-lookup.ts` cùng các test khớp chuỗi); nhãn "AI · Đã hậu kiểm" vẫn hiện khi đang chạy provider giả lập (`mock`).
+
+## 4c. Kiểm thử UI/UX trên app thật (tài khoản demo `minh_anh`)
+
+- **Desktop:** bố cục rõ, thẻ thống kê, bảng danh sách, tiến độ trực quan. Không có lỗi console. `lang="vi"`, mọi ô nhập đều có nhãn, không có nút chỉ có icon mà thiếu nhãn.
+- **Luồng AI:** chạy đúng. Món nấu được ngay xếp trước, món cần mua thêm có cột "Cần bổ sung", có nút "Đưa vào kế hoạch". Nút "Đã nấu – Ghi đã dùng…" bị cắt chữ ở khổ 3 cột.
+- **Điện thoại:** không thu nhỏ được cửa sổ trình duyệt để chụp; ứng dụng cũng chặn nhúng iframe (CSP `frame-ancestors 'none'`, đúng về bảo mật). Theo CSS: dưới 600px ẩn sidebar, có topbar và thanh điều hướng dưới, vùng chạm ≥ 44px, có `env(safe-area-inset-bottom)` cho iPhone có tai thỏ. Nên kiểm tra thêm trên máy thật.
+- Trang Công thức: khung bộ lọc có khoảng trống lớn bên dưới ô tìm tên món. Route không tồn tại (ví dụ `#/recipes/suggest`) giữ nguyên trang cũ, không báo "không tìm thấy".
+
+## 4d. Web hay app, PWA và thông báo đẩy
+
+**Hiện trạng:** web app (SPA TypeScript thuần, Express phục vụ cùng origin), giao diện responsive. **Chưa phải PWA:** không có `manifest.webmanifest`, không có service worker, không có icon cài đặt. **Chưa có thông báo đẩy:** nhắc hạn (INT-01) chỉ ghi vào hộp thư trong app, người dùng phải mở app mới thấy.
+
+**Điều kiện để thông báo đẩy về điện thoại:**
+
+| | Android (Chrome, Edge, Samsung Internet) | iPhone/iPad (Safari) |
+|---|---|---|
+| Phiên bản | Hầu hết máy đang dùng | **iOS/iPadOS 16.4 trở lên** |
+| Cài đặt | Không bắt buộc, nhận được cả khi chỉ mở bằng trình duyệt | **Bắt buộc "Thêm vào Màn hình chính"** (Share → Add to Home Screen) rồi mở app từ icon đó; mở trong tab Safari thì không có Push API |
+| Manifest | Nên có | **Bắt buộc**, `display` là `standalone` hoặc `fullscreen` |
+| Xin quyền | `Notification.requestPermission()` | Như Android, nhưng **phải gọi ngay trong một lần chạm của người dùng** (ví dụ bấm nút "Bật nhắc hạn"), không được tự bật khi tải trang |
+| HTTPS | Bắt buộc (riêng `localhost` được miễn) | Bắt buộc |
+| Khóa | VAPID (cặp khóa công khai/bí mật) | Cùng VAPID, không cần tài khoản Apple Developer |
+| Lưu ý | Chế độ tiết kiệm pin có thể làm thông báo đến trễ | Không có push im lặng; mỗi push phải hiện thông báo. Mỗi web app trên màn hình chính có quyền riêng. Người dùng ở EU từng bị Apple tắt web app ở iOS 17.4 rồi bật lại. |
+
+Điều bạn nhớ là đúng: **iPhone cần web app được cài ra màn hình chính, có manifest `display: standalone`, chạy HTTPS và quyền thông báo được xin từ một lần chạm.** Nếu đi theo hướng app native (Capacitor/React Native) thì iPhone lại cần tài khoản Apple Developer (99 USD/năm) cùng khóa APNs, còn Android cần Firebase Cloud Messaging.
+
+**Đề xuất triển khai (nếu nhóm làm):**
+1. `public/manifest.webmanifest` (name, icons 192/512, `display: standalone`, `start_url`, `theme_color`), thẻ `<link rel="manifest">` và `apple-touch-icon` trong `index.html`.
+2. `public/sw.js`: xử lý sự kiện `push` (hiện thông báo) và `notificationclick` (mở `#/inbox`). Không cache API để tránh hiển thị dữ liệu cũ.
+3. Backend: bảng `push_subscription(account_id, endpoint UNIQUE, p256dh, auth, created_at)`, API đăng ký/hủy, thư viện `web-push`. Khóa `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` để trong `.env`, không commit.
+4. Gửi push **sau khi** giao dịch nhắc hạn commit, ngoài transaction. Gửi lỗi không ảnh hưởng hộp thư; gặp mã 404/410 thì xóa subscription.
+5. Demo trên điện thoại cần HTTPS: deploy (điểm thưởng D5) hoặc dùng tunnel như `cloudflared`.
+
 ## 5. Kết quả kiểm chứng
 
 - `npm run typecheck`: sạch.
 - `npm run test:unit`: 250/250 pass, gồm 2 test mới.
-- `npm test`: toàn bộ unit + integration + E2E + blackbox + security, chạy trên PostgreSQL 16 trong Docker: **56/56 file, 413/413 test pass**.
+- `npm test`: toàn bộ unit + integration + E2E + blackbox + security, chạy trên PostgreSQL 16 trong Docker: **57/57 file, 417/417 test pass**.
 - Kiểm tra liên kết tương đối trong `docs/`: 0 liên kết hỏng.

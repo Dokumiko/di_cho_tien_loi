@@ -73,6 +73,20 @@ function makeNeed(overrides: Partial<DatedNeed> = {}): DatedNeed {
 describe('ShortageCalculator (H2, CSDL §6.2, slide/08)', () => {
   const calc = new ShortageCalculator();
 
+  it('ignores needs dated before businessDate so past meals do not consume stock for future ones', () => {
+    // Week plan: 500 g on Mon (already past) and 500 g on Fri; only 500 g left in stock on Thu.
+    const lines = calc.calculate(
+      [
+        makeNeed({ needDate: '2026-11-16', standardQuantity: '500' }),
+        makeNeed({ needDate: '2026-11-20', standardQuantity: '500' })
+      ],
+      { lots: [makeLot({ standardQuantity: '500', quantity: '500' })], businessDate: '2026-11-19' }
+    );
+    expect(lines.filter((l) => l.needDate === '2026-11-16')).toEqual([]);
+    const fri = lines.find((l) => l.needDate === '2026-11-20');
+    expect(fri?.missingQuantity ?? '0').toBe('0');
+  });
+
   it('allocates 200 g + 300 g across two days against 300 g stock -> total shortage 200 g without double-counting or mutating snapshot', () => {
     const lot = makeLot({ quantity: '300', standardQuantity: '300', expiryDate: '2026-11-25' });
     const snapshot = { lots: [lot] };

@@ -215,7 +215,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
           suggestion = null;
           expandedCandidateIds = new Set<string>();
           consentErrorMessage =
-            'Chưa thể kiểm tra đủ người ăn đã chọn. Người ăn cần tự xác nhận hồ sơ hoặc cấp quyền dùng ràng buộc theo nhóm tại Hồ sơ (UI-03).';
+            'Chưa thể kiểm tra đủ người ăn đã chọn. Người ăn cần tự xác nhận hồ sơ hoặc cấp quyền dùng ràng buộc theo nhóm tại Hồ sơ.';
         } else if (error.status === 429) {
           startRateLimitCountdown(error.retryAfterSec ?? 60);
           banner = {
@@ -347,13 +347,13 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
           'div',
           { className: 'meta-line' },
           createIcon('shield-check', 'md'),
-          createEl('strong', {}, 'Thiếu xác nhận hồ sơ hoặc quyền dùng ràng buộc ([BT-R01])')
+          createEl('strong', {}, 'Thiếu xác nhận hồ sơ hoặc quyền dùng ràng buộc')
         ),
         createEl('p', {}, consentErrorMessage),
         createEl(
           'p',
           { className: 'field-hint' },
-          'Hệ thống đã dọn sạch kết quả gợi ý cũ và không tự loại người ăn. Chính chủ có thể mở Hồ sơ (UI-03) để cấp quyền.'
+          'Hệ thống đã dọn sạch kết quả gợi ý cũ và không tự loại người ăn. Chính chủ có thể mở Hồ sơ để cấp quyền.'
         ),
         createEl(
           'div',
@@ -366,7 +366,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
               on: { click: onOpenProfile }
             },
             createIcon('user', 'sm'),
-            'Mở Hồ sơ & phạm vi (UI-03)'
+            'Mở Hồ sơ & phạm vi'
           )
         )
       );
@@ -455,7 +455,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
             icon: 'package',
             title: 'Chưa có nguyên liệu khả dụng trong kho',
             description:
-              'Không có lô thực phẩm còn hạn dùng cho ngày nấu đã chọn. Hãy bổ sung kho hoặc tra cứu công thức thủ công.',
+              'Không có lô thực phẩm còn hạn dùng cho ngày nấu đã chọn. Hãy bổ sung kho, tra cứu công thức thủ công, hoặc bật "Cho phép gợi ý món cần mua thêm nguyên liệu" để AI gợi ý thực đơn kèm danh sách cần mua.',
             action: createEl(
               'div',
               { className: 'actions' },
@@ -467,7 +467,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
                   on: { click: onOpenInventory }
                 },
                 createIcon('package', 'sm'),
-                'Mở Kho thực phẩm (UI-08)'
+                'Mở Kho thực phẩm'
               ),
               createEl(
                 'button',
@@ -477,7 +477,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
                   on: { click: onOpenRecipes }
                 },
                 createIcon('book-open', 'sm'),
-                'Tra cứu công thức (UI-13)'
+                'Tra cứu công thức'
               )
             )
           })
@@ -843,7 +843,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
 
     const formCard = createCard({
       title: 'Bước 1 · Chọn người ăn & Tham số',
-      subtitle: 'Danh sách thành viên hiển thị sạch (A11), không lộ thông tin dị ứng cá nhân.',
+      subtitle: 'Danh sách thành viên hiển thị sạch, không lộ thông tin dị ứng cá nhân.',
       headerRight: createBadge(`${selectedDinerIds.size} người ăn đã chọn`, 'family', 'users'),
       body: createEl(
         'form',

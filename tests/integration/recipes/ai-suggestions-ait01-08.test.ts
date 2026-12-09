@@ -702,6 +702,30 @@ describe('UC-11 AI Recipe Suggestions R3 (SQ-11, [BT-R01], [BT-R02], AI-T01–AI
       candidates: []
     });
 
+    // Menu planning on an empty fridge still calls the provider; everything is "need to buy".
+    const planRes = await request(app)
+      .post(`/api/v1/scopes/${userA.personalScopeId}/recipes/suggestions`)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Cookie', userA.cookie)
+      .set('X-CSRF-Token', userA.csrfToken)
+      .set('Content-Type', 'application/json')
+      .send({
+        dinerIds: [userA.accountId],
+        servings: '2',
+        cookDate: '2026-11-29',
+        allowMissingIngredients: true
+      });
+    expect(planRes.status).toBe(200);
+    const planBody = planRes.body as SuggestionView;
+    expect(planBody.resultCode).not.toBe('EMPTY_INVENTORY');
+    expect(planBody.requestId).not.toBeNull();
+    expect(planBody.candidates.length).toBeGreaterThan(0);
+    for (const cand of planBody.candidates) {
+      for (const ing of cand.ingredients) {
+        expect(ing.availableQuantity === null || ing.availableQuantity === '0').toBe(true);
+      }
+    }
+
     st31Sheets.push(
       buildSt31EvaluationSheet({
         caseId: 'AI-T04',

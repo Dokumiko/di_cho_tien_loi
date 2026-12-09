@@ -105,12 +105,17 @@ export class ReminderScheduler implements ReminderWakePort {
   ): Promise<{ readonly scheduledRun: RunSummary | null; readonly drainRun: RunSummary }> {
     const today = toBusinessDate(now, this.timeZone);
     let scheduledRun: RunSummary | null = null;
-    const alreadyRanToday = await this.reminderRepo.hasScheduledRunForDate(today);
-    if (!alreadyRanToday) {
-      scheduledRun = await this.scheduledTick(now);
-    } else {
+    // ponytail: single-instance assumption; with several instances a live peer's RUNNING row
+    // would be ignored here (duplicate sends are still blocked by UQ(lot_id, expiry_date)).
+    const alreadyRanToday = await this.reminderRepo.hasScheduledRunForDate(today, {
+      includeRunning: false
+    });
+    if (alreadyRanToday) {
       this.lastScheduledDate = today;
+    } else if (isAtOrAfterDailyTime(now, this.dailyTime, this.timeZone)) {
+      scheduledRun = await this.scheduledTick(now);
     }
+    // Before 08:00 we do nothing here; checkScheduledWindow runs the scan at 08:00 as usual.
 
     const drainRun = await this.drainDueTasks(now);
     return { scheduledRun, drainRun };

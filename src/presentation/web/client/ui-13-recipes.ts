@@ -955,7 +955,7 @@ export function mountUi13Recipes(options: Ui13RecipesOptions): () => void {
                 on: { click: onOpenSuggestions }
               },
               createIcon('sparkles', 'sm'),
-              'Mở Gợi ý AI (UI-14)'
+              'Mở Gợi ý AI'
             )
           )
         })

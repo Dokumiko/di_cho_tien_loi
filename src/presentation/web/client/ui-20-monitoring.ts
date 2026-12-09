@@ -482,7 +482,7 @@ export function mountUi20Monitoring(options: Ui20MountOptions): () => void {
       createPageHeader({
         title: 'Giám sát hệ thống',
         subtitle: 'Đọc trạng thái nguồn đo, theo dõi cảnh báo và ghi nhận xử lý sự cố.',
-        note: 'Chưa có mẫu hoặc thiếu nguồn không phải 0%. Đọc chi tiết không tự đổi trạng thái. Không có nút chạy tác vụ nhắc hạn (INT-01).',
+        note: 'Chưa có mẫu hoặc thiếu nguồn không phải 0%. Đọc chi tiết không tự đổi trạng thái. Không có nút chạy tác vụ nhắc hạn.',
         actions: headerActions
       }),
       statusSlot,
@@ -760,7 +760,7 @@ export function mountUi20Monitoring(options: Ui20MountOptions): () => void {
     );
 
     const reminderChart = createMetricStatusChart({
-      label: 'Lượt chạy nhắc hạn (INT-01)',
+      label: 'Lượt chạy nhắc hạn',
       status: runDisplay.chartStatus,
       value: runDisplay.chartValue,
       maxValue: runDisplay.chartMax,

@@ -348,7 +348,7 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
           on: { click: () => onOpenModeration() }
         },
         createIcon('shield-check', 'sm'),
-        'Mở Kiểm duyệt (UI-18)'
+        'Mở Kiểm duyệt'
       )
     );
   }

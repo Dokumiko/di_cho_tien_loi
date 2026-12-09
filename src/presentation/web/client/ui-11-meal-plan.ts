@@ -693,7 +693,7 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
           on: { click: () => options.onOpenRecipes() }
         },
         createIcon('book-open', 'sm'),
-        'Mở Thư viện (UI-13)'
+        'Mở Thư viện'
       ),
       createEl(
         'button',
@@ -703,7 +703,7 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
           on: { click: () => options.onOpenSuggestions() }
         },
         createIcon('sparkles', 'sm'),
-        'Gợi ý AI (UI-14)'
+        'Gợi ý AI'
       )
     );
 
@@ -847,7 +847,7 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
       dishesBuilder = createEmptyState({
         icon: 'utensils',
         title: 'Chưa có món ăn trong kế hoạch này',
-        description: 'Bấm "+ Thêm món từ thư viện" ngay phía trên, hoặc chọn từ UI-13 / Gợi ý AI (UI-14) để bắt đầu.'
+        description: 'Bấm "+ Thêm món từ thư viện" ngay phía trên, hoặc chọn từ Thư viện / Gợi ý AI để bắt đầu.'
       });
     } else {
       const dishCards = formDishes.map((dish, idx) => {
@@ -971,7 +971,7 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
             on: { click: () => options.onOpenShortage(selectedPlan!.planId) }
           },
           createIcon('shopping-bag', 'sm'),
-          'Tính nguyên liệu thiếu (UI-12)'
+          'Tính nguyên liệu thiếu'
         )
       );
       editorActions.appendChild(

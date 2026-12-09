@@ -263,6 +263,14 @@ export function openUi07PurchaseDialog(options: Ui07PurchaseDialogOptions): () =
         render();
         return;
       }
+      if (err.status === 409 && err.code !== 'IDEMPOTENCY_MISMATCH') {
+        // The dialog holds the list/item version captured when it opened; any other purchase in
+        // the list bumps that version, so every retry here would 409 again. Close and reload so
+        // the user reopens the dialog on fresh data.
+        modal.close(false);
+        onConflictReload();
+        return;
+      }
       if (err.status === 409) {
         banner = {
           kind: 'error',
