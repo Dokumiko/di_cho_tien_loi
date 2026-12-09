@@ -1,4 +1,4 @@
-import type { Pool, PoolClient } from 'pg';
+import type { Pool } from 'pg';
 import type { FoodRuleAssessment } from '../../contracts/catalog.js';
 import type {
   RecipeLibraryDetail,
@@ -16,7 +16,7 @@ import type {
 } from '../../contracts/recipes.js';
 import type { TxContext } from '../../contracts/tx.js';
 import { formatCanonicalDecimal } from '../../domain/shared/decimal.js';
-import { getPgClient } from './pg-tx-manager.js';
+import { resolveQueryable } from './pg-tx-manager.js';
 import { escapeLikePattern } from './sql-search-utils.js';
 
 /**
@@ -24,11 +24,6 @@ import { escapeLikePattern } from './sql-search-utils.js';
  * split out from PostgresCatalogUnitRepository (TKCT-BT-1.0, CD-05, B3-07).
  */
 
-type Queryable = Pick<Pool | PoolClient, 'query'>;
-
-function resolveQueryable(pool: Pool, tx?: TxContext): Queryable {
-  return tx ? getPgClient(tx) : pool;
-}
 
 function toIsoInstant(value: Date | string): Instant {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();

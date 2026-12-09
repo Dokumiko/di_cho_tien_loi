@@ -185,9 +185,11 @@ export class FefoAllocator {
           working.remainingOriginal = new ExactDecimal(0);
           working.remainingStandard = new ExactDecimal(0);
         } else {
-          // Partial consumption in lot's original unit, rounded HALF_UP to 6 storage decimals.
+          // Partial consumption in lot's original unit, rounded UP to 6 storage decimals.
+          // HALF_UP could round the take below the need (e.g. 200 g / 60 g-per-unit = 3.3333…)
+          // and leave a phantom shortage; ROUND_UP over-takes at most 1e-6 lot unit, still capped below.
           const rawOrig = remainingNeedStd.div(working.factor);
-          let roundedOrig = rawOrig.toDecimalPlaces(STORAGE_SCALE, Decimal.ROUND_HALF_UP);
+          let roundedOrig = rawOrig.toDecimalPlaces(STORAGE_SCALE, Decimal.ROUND_UP);
           if (roundedOrig.gt(working.remainingOriginal)) {
             roundedOrig = working.remainingOriginal;
           }

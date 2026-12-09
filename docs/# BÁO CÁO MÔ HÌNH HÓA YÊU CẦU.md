@@ -12,14 +12,8 @@
 | Nhãn | Ý nghĩa |
 |---|---|
 | **[ĐB]** | Yêu cầu có căn cứ trực tiếp trong `De_Bai.md` (dẫn chiếu theo mục, ví dụ [ĐB] §3.2). Đây là nguồn ưu tiên cao nhất. |
-| **[BT]** | Cấu trúc tham khảo từ `Bai tap 01_20215516_Đặng Thế Vinh.docx`: bảng tác nhân, bảng ca sử dụng, đặc tả theo "Thực hiện bởi – Hành động", dữ liệu vào/ra, Glossary, FURPS+. Không kế thừa nghiệp vụ tài liệu bài tập mẫu. |
-| **[TK]** | `Mẫu báo cáo.pdf`: chỉ tham khảo cách trình bày. Các nghiệp vụ đặt hàng/nhập khẩu/kho site trong tài liệu này **không** được đưa vào mô hình. |
 | **[GT-xx]** | Giả định mô hình hóa do người phân tích lựa chọn để làm rõ điểm đề bài chưa xác định; áp dụng nhất quán nhưng **không phải yêu cầu gốc**. |
 | **[ĐX]** | Chỉ tiêu chất lượng đề xuất, cần xác nhận trong giai đoạn phân tích chi tiết. |
-
-## Phạm vi chỉnh sửa phiên bản 2.0
-
-Bản này được chỉnh từ báo cáo gốc theo đề xuất `de_xuat_tai_cau_truc_use_case_16.md`, không lấy bản báo cáo đã chỉnh trước đó làm nền. Bộ mã chuẩn duy nhất trong nội dung hiện hành là UC-01–UC-16. Các thao tác trước đây được gộp thành nhánh trong UC quản lý; nhắc hạn là INT-01, không phải UC. Quan hệ UML được hiệu chỉnh chiều mũi tên và điều kiện, không sao chép lỗi ký hiệu của đề xuất. Các giả định mới được đánh dấu GT-25–GT-27.
 
 ## Mục lục
 
@@ -235,6 +229,8 @@ Hệ thống được mô hình hóa là **một hệ thống web thống nhất
 | NFR-05 | Hiệu suất | Hệ thống được theo dõi và tối ưu hiệu suất. Chỉ tiêu số cụ thể ở Phần 6 là [ĐX]. | [ĐB] §2 | Could |
 | NFR-06 | Bảo mật & riêng tư | Phân quyền theo phạm vi cá nhân/nhóm; bảo vệ thông tin dị ứng, sức khỏe. | [GT-02], [GT-15]; [ĐX] | Must |
 | NFR-07 | Khả dụng | Giao diện web dễ học, phản hồi tốt và thích ứng với máy tính, máy tính bảng và màn hình di động; hỗ trợ người nội trợ thao tác nhanh khi đang đi chợ. | [ĐX] | Should |
+| NFR-08 | Bảo mật tài khoản | Mật khẩu chỉ lưu dạng băm (Argon2id), không lưu hay ghi log mật khẩu rõ; phân quyền theo vai trò (Người dùng/Quản trị viên) và theo phạm vi dữ liệu cá nhân/nhóm; chỉ thu thập dữ liệu cá nhân tối thiểu. | Yêu cầu chung học phần; FN-01 | Must |
+| NFR-09 | Chịu lỗi AI | Khi dịch vụ AI lỗi, quá 10 giây hoặc hết hạn mức, hệ thống chuyển sang gợi ý từ thư viện công thức nội bộ (qua cùng bộ hậu kiểm) và gắn nhãn "Chế độ dự phòng"; các chức năng khác không bị ảnh hưởng. | Yêu cầu chung học phần; GT-10, RL-04, PF-03 | Must |
 
 ### 2.2.3. Ràng buộc thiết kế và định hướng kỹ thuật
 
@@ -278,7 +274,7 @@ Mức ưu tiên được gán cho từng yêu cầu ở cột "Ưu tiên" của 
 
 | Mức | Ý nghĩa | Yêu cầu |
 |---|---|---|
-| **Must (bắt buộc)** | Thiếu thì sản phẩm không đáp ứng đề bài; phải có trong bản phát hành đầu tiên. | FR-01, FR-03, FR-05, FR-06, FR-08, FR-10, FR-11, FR-14, FR-17, FR-21, FR-22, FR-23, FR-26; NFR-02, NFR-03, NFR-04, NFR-06 |
+| **Must (bắt buộc)** | Thiếu thì sản phẩm không đáp ứng đề bài; phải có trong bản phát hành đầu tiên. | FR-01, FR-03, FR-05, FR-06, FR-08, FR-10, FR-11, FR-14, FR-17, FR-21, FR-22, FR-23, FR-26; NFR-02, NFR-03, NFR-04, NFR-06, NFR-08, NFR-09 |
 | **Should (nên có)** | Quan trọng, làm tăng rõ giá trị sử dụng nhưng có thể dời sang lần lặp sau nếu thiếu thời gian. | FR-02, FR-04, FR-07, FR-12, FR-13, FR-16, FR-18, FR-20, FR-24; NFR-01, NFR-07 |
 | **Could (có thể có)** | Bổ sung trải nghiệm; làm khi còn nguồn lực. | FR-09, FR-15, FR-19, FR-25; NFR-05 |
 | **Won't (chưa làm ở giai đoạn này)** | Ghi nhận để mở rộng, không thực hiện trong phạm vi hiện tại. | W-01 đến W-04 dưới đây |
@@ -342,7 +338,7 @@ Mức ưu tiên được gán cho từng yêu cầu ở cột "Ưu tiên" của 
 |---|---|
 | Người dùng | Cá nhân tương tác với hệ thống; chưa đăng nhập chỉ được đăng ký/đăng nhập. Sau xác thực dùng UC-03, UC-04, UC-07, UC-10, UC-12 trong phạm vi được phép. |
 | Người nội trợ | Kế thừa Người dùng; lập danh sách, xác nhận mua/nhập kho, lập kế hoạch, yêu cầu AI và phân tích tiêu thụ. |
-| Thành viên gia đình | Kế thừa Người dùng; cộng tác danh sách và xác nhận mua/nhập kho. Vai trò có thể đồng thời là Người nội trợ, không phải loại tài khoản tách biệt (GT-24). |
+| Thành viên gia đình | Kế thừa Người dùng; cộng tác danh sách và xác nhận mua/nhập kho. Vai trò có thể đồng thời là Người nội trợ, không phải loại tài khoản tách biệt (GT-24). Hệ thống **không** phân quyền khác nhau giữa Người nội trợ và Thành viên gia đình: mọi thành viên hoạt động của phạm vi đều dùng được UC-05…UC-13; hai tác nhân chỉ phân biệt mục tiêu sử dụng. |
 | Quản trị viên | Vai trò quản trị độc lập; dùng UC-02 và UC-14–UC-16. Không kế thừa quyền dữ liệu hộ gia đình chỉ vì có quyền quản trị. Có đúng một tài khoản quản trị theo đề bài. |
 | Dịch vụ AI/LLM | Tác nhân hỗ trợ bên ngoài trong UC-11; không phải người khởi tạo mục tiêu, không có quyền ghi tồn kho hoặc kế hoạch. |
 
@@ -605,7 +601,7 @@ Mỗi UC là một mục tiêu hoàn chỉnh, gồm các nhánh hành động th
 | 1 | Người dùng | Nhập tên hiển thị, tên đăng nhập, email, mật khẩu và xác nhận mật khẩu. |
 | 2 | Hệ thống | Kiểm tra trường bắt buộc, định dạng, mật khẩu khớp; kiểm tra định danh duy nhất. |
 | 3 | Người dùng | Xác nhận đăng ký. |
-| 4 | Hệ thống | Kiểm tra lại tính duy nhất tại lúc ghi; lưu thông tin xác thực an toàn, tạo tài khoản Hoạt động, hồ sơ và không gian cá nhân trong một giao dịch. |
+| 4 | Hệ thống | Kiểm tra lại tính duy nhất tại lúc ghi; lưu mật khẩu dạng băm Argon2id (NFR-08), tạo tài khoản Hoạt động, hồ sơ và không gian cá nhân trong một giao dịch. |
 | 5 | Hệ thống | Hiển thị kết quả; cho phép tiếp tục UC-02. |
 
 ### b) Luồng thay thế và ngoại lệ
@@ -1154,7 +1150,7 @@ stop
 | **Mô tả ngắn** | Tạo ngày/tuần; xem/sửa/xóa; gắn/thay món, đổi khẩu phần và xác nhận; dùng gợi ý từ UC-11 hoặc thư viện UC-10 theo lựa chọn. |
 | **Phạm vi** | Hệ thống đi chợ tiện lợi; core và AI cơ bản. |
 | **Phạm vi hành vi** | Tạo ngày/tuần; xem/sửa/xóa; gắn/thay món, đổi khẩu phần và xác nhận; dùng gợi ý từ UC-11 hoặc thư viện UC-10 theo lựa chọn. |
-| **Tiền điều kiện** | Có phiên Người nội trợ và phạm vi hợp lệ; cập nhật/xóa cần kế hoạch tồn tại và có quyền. |
+| **Tiền điều kiện** | Có phiên người dùng và phạm vi hợp lệ; cập nhật/xóa cần kế hoạch tồn tại và có quyền. |
 | **Kích hoạt** | Người nội trợ chọn lập ngày/tuần hoặc mở kế hoạch. |
 | **Hậu điều kiện thành công** | Kế hoạch Nháp hoặc Đã xác nhận được lưu; bản xem không đổi dữ liệu. Không giữ chỗ/trừ tồn. Danh sách chỉ sinh sau xác nhận qua UC-09. |
 | **Hậu điều kiện thất bại** | Không lưu kế hoạch sai; lỗi tạo danh sách sau khi kế hoạch đã lưu không xóa kế hoạch; báo rõ danh sách chưa được tạo. |
@@ -1398,7 +1394,7 @@ stop
 | **Mô tả ngắn** | Gợi ý theo kho, khẩu vị, dị ứng, dinh dưỡng; ưu tiên nguyên liệu sắp hết hạn; AI bên ngoài chỉ hỗ trợ sinh ứng viên. |
 | **Phạm vi** | Hệ thống đi chợ tiện lợi; core và AI cơ bản. |
 | **Phạm vi hành vi** | Gợi ý theo kho, khẩu vị, dị ứng, dinh dưỡng; ưu tiên nguyên liệu sắp hết hạn; AI bên ngoài chỉ hỗ trợ sinh ứng viên. |
-| **Tiền điều kiện** | Có phiên Người nội trợ, phạm vi có quyền, ít nhất một nguyên liệu khả dụng và bộ ràng buộc người ăn có thể kiểm tra. Dịch vụ AI có thể lỗi nên cần dự phòng. |
+| **Tiền điều kiện** | Có phiên người dùng, phạm vi có quyền, ít nhất một nguyên liệu khả dụng và bộ ràng buộc người ăn có thể kiểm tra. Dịch vụ AI có thể lỗi nên cần dự phòng. |
 | **Kích hoạt** | Người nội trợ chủ động yêu cầu gợi ý món ăn. |
 | **Hậu điều kiện thành công** | Chỉ hiển thị ứng viên đã hậu kiểm; phần thiếu được gắn nhãn, không trở thành tồn kho; không tự lưu kế hoạch hoặc trừ kho. |
 | **Hậu điều kiện thất bại** | Không hiển thị đầu ra AI chưa kiểm tra. Nếu dự phòng không có kết quả thì báo rõ; không bịa gợi ý để che lỗi. |
@@ -1437,7 +1433,7 @@ stop
 |---|---|---|---|
 | Vào | `phamVi, nguoiAn[], khauPhan` | Có | Người ăn và hồ sơ chỉ truy cập khi có quyền; khẩu phần > 0. |
 | Vào | `uuTienSapHetHan, rangBuocBoSung` | Không | Không được bỏ ràng buộc cứng đã xác nhận. |
-| Vào | `anhChupTon, rangBuocDaChuanHoa` | Hệ thống đọc | Lô còn hạn và lượng thực tế; chỉ gửi dữ liệu tối thiểu ra AI. |
+| Vào | `tonKhoHienTai, rangBuocDaChuanHoa` | Hệ thống đọc | Lô còn hạn và lượng thực tế; chỉ gửi dữ liệu tối thiểu ra AI. |
 | Ra | `goiYDaHauKiem[]` | Theo nhánh thành công | Công thức, nguồn, nguyên liệu có/thiếu, giải thích ưu tiên. |
 | Ra | `ketQuaKiemTra, nguonDuPhong` | Theo nhánh thành công | Cảnh báo thiếu dữ liệu hoặc lý do không có kết quả; không phải tư vấn dinh dưỡng định lượng. |
 
@@ -1557,7 +1553,7 @@ stop
 | **Mô tả ngắn** | Xem thực phẩm đã mua, xu hướng sử dụng, lô quá hạn còn tồn, lượng đã loại bỏ do hết hạn; lọc theo ngày, danh mục và nhóm. |
 | **Phạm vi** | Hệ thống đi chợ tiện lợi; core và AI cơ bản. |
 | **Phạm vi hành vi** | Xem thực phẩm đã mua, xu hướng sử dụng, lô quá hạn còn tồn, lượng đã loại bỏ do hết hạn; lọc theo ngày, danh mục và nhóm. |
-| **Tiền điều kiện** | Có phiên Người nội trợ và quyền đọc báo cáo phạm vi cá nhân/nhóm. |
+| **Tiền điều kiện** | Có phiên người dùng và quyền đọc báo cáo phạm vi cá nhân/nhóm. |
 | **Kích hoạt** | Người nội trợ mở báo cáo, chọn thời gian và phạm vi. |
 | **Hậu điều kiện thành công** | Hiển thị số liệu mua, sử dụng, lãng phí hết hạn đúng phạm vi/thời gian/đơn vị; không đổi giao dịch gốc. |
 | **Hậu điều kiện thất bại** | Lỗi truy vấn không bị hiển thị thành số 0; không có dữ liệu là kết quả rỗng hợp lệ, không phải lỗi. |
@@ -2164,6 +2160,19 @@ Mũi tên trong sơ đồ thành phần là tương tác/phụ thuộc thiết k
 
 Mỗi lần đánh giá lưu đầu vào đã ẩn danh, ứng viên, kết quả hậu kiểm và nhận xét theo ba tiêu chí. Số ví dụ, người đánh giá và ngưỡng đạt chất lượng là [ĐX] cần thống nhất; quy tắc không hiển thị món vi phạm ràng buộc cứng là điều kiện bắt buộc của mô hình.
 
+### 6.8.3. Dữ liệu, chỉ số đánh giá, đạo đức và chi phí của tính năng AI
+
+Mục này bổ sung các nội dung bắt buộc của "AI Feature Report" (đề bài Phần III) và mô tả đúng cách mã nguồn hiện thực.
+
+- **Bài toán (vào/ra):** Vào gồm tồn kho khả dụng tại ngày nấu (tên thực phẩm chuẩn hóa, tổng lượng theo đơn vị chuẩn), số khẩu phần, mã ràng buộc cứng/mềm của người ăn, thực phẩm ưu tiên/tránh và cờ "ưu tiên sắp hết hạn". Ra gồm 1–4 món, mỗi món có nguyên liệu đã có, nguyên liệu cần bổ sung (lượng thiếu), các bước nấu và lý do xếp hạng.
+- **Dữ liệu:** Danh mục thực phẩm, đơn vị, tỷ lệ quy đổi, bảng đánh giá thực phẩm ↔ quy tắc dị ứng/chế độ ăn và thư viện công thức chuẩn do nhóm tự biên soạn (seed, quản trị viên bổ sung qua UC-14). Dữ liệu thiếu được xử lý theo hướng an toàn: nguyên liệu không ánh xạ được về danh mục thì loại món; thực phẩm chưa được đánh giá với một quy tắc cứng (`UNKNOWN`) thì coi là vi phạm, không khẳng định an toàn.
+- **Dữ liệu cá nhân gửi ra ngoài:** Chỉ gửi tên thực phẩm chuẩn hóa, lượng và mã quy tắc; không gửi tên, email, mã tài khoản hay mô tả dị ứng tự do. Payload được kiểm tra ẩn danh trước khi gọi nhà cung cấp.
+- **Chỉ số đánh giá (chạy tự động trong bộ test AI-T01..T08):** (1) 0% nguyên liệu không có trong kho bị ghi là "đã có"; (2) 0% món vi phạm ràng buộc cứng hoặc chứa thành phần `UNKNOWN` được hiển thị; (3) lượng thiếu tính đúng theo FEFO và hạn tại ngày nấu; (4) khi có lô sắp hết hạn, món dùng lô đó xếp trước món tương đương. Đánh giá định tính (khả thi, phù hợp ràng buộc, giảm lãng phí) được ghi theo phiếu chấm ST-31 cho từng ca.
+- **Xử lý thất bại và dự phòng:** Timeout 10 giây, phản hồi sai cấu trúc, lỗi mạng hoặc tất cả món bị loại thì chuyển sang thư viện công thức nội bộ, đi qua cùng bộ hậu kiểm và gắn nhãn "Chế độ dự phòng". Nếu thư viện cũng không có món phù hợp thì trả "không có gợi ý", không bịa kết quả.
+- **Con người trong vòng lặp:** Gợi ý chỉ để tham khảo; AI không có quyền ghi kho, kế hoạch hay danh sách. Mọi thay đổi (thêm vào kế hoạch, tạo danh sách mua phần thiếu, ghi nhận đã nấu) đều do người dùng bấm xác nhận.
+- **Sức khỏe và sai lệch (bias):** Màn hình gợi ý hiển thị lưu ý "không thay thế tư vấn y tế; người dị ứng nặng cần tự kiểm tra thành phần". LLM có xu hướng gợi ý món phổ biến trên Internet (món phương Tây); prompt yêu cầu món gia đình Việt Nam và chỉ dùng nguyên liệu trong danh sách.
+- **Chi phí và độ trễ:** Giới hạn 10 lượt gợi ý/60 giây cho mỗi người dùng trong một phạm vi (trả `429` kèm `Retry-After`); không retry để tránh nhân đôi chi phí; chế độ `mock` cho phép phát triển và kiểm thử không tốn lượt gọi. Hạn chế đã biết: bộ đếm lưu trong bộ nhớ (khởi động lại thì reset), chưa có cache kết quả và thư viện dự phòng mới có 8 món nên tỷ lệ "không có gợi ý" ở chế độ dự phòng còn cao.
+
 ### 6.8.2. Ngoài phạm vi core
 
 OCR/vision hóa đơn/ảnh thực phẩm và dự đoán tiêu thụ chỉ là bonus theo đề bài, không có UC trong bộ 16. Nếu mở rộng dinh dưỡng định lượng phải chỉ rõ nguồn dữ liệu tham chiếu, không dùng LLM như nguồn định lượng đã xác thực.
@@ -2172,8 +2181,8 @@ OCR/vision hóa đơn/ảnh thực phẩm và dự đoán tiêu thụ chỉ là 
 
 Bảng này dùng **chỉ mã UC hiện hành**; INT-01 là mã cơ chế nội bộ, không phải UC bị đổi tên. Mỗi FR có nơi thực hiện và cách kiểm chứng.
 
-| Yêu cầu | UC/cơ chế phụ trách | Bằng chứng nghiệm thu dự kiến |
-|---|---|---|
+| Yêu cầu | UC/cơ chế phụ trách | Bằng chứng nghiệm thu dự kiến | Ưu tiên |
+|---|---|---|---|
 | FR-01 | UC-05 | Tạo ngày/tuần với mặt hàng, lượng và đơn vị. | Must |
 | FR-02 | UC-05 | Phân loại theo danh mục trong nhánh sửa/tạo. | Should |
 | FR-03 | UC-04, UC-05 | Nhóm hoạt động, chia sẻ và phân công đúng thành viên. | Must |
@@ -2201,8 +2210,8 @@ Bảng này dùng **chỉ mã UC hiện hành**; INT-01 là mã cơ chế nội 
 | FR-25 | UC-16 | Chỉ số, lỗi dữ liệu, ghi nhận xử lý và theo dõi lại. | Could |
 | FR-26 | UC-01, UC-02, UC-03 | Đăng ký, phiên, hồ sơ/phạm vi; đây là chức năng nền theo giả định. | Must |
 
-| Yêu cầu bổ sung | Đặc tả triển khai yêu cầu trong báo cáo |
-|---|---|
+| Yêu cầu bổ sung | Đặc tả triển khai yêu cầu trong báo cáo | Ưu tiên |
+|---|---|---|
 | NFR-01 | FN-02, RL-03, PF-02; UC-05/UC-06 | Should |
 | NFR-02 | FN-06, RL-01, PF-04, SP-03; INT-01 | Must |
 | NFR-03 | FN-03, SP-01, DC-05; UC-14 và kiểm tra dữ liệu trong UC nghiệp vụ | Must |
@@ -2210,7 +2219,9 @@ Bảng này dùng **chỉ mã UC hiện hành**; INT-01 là mã cơ chế nội 
 | NFR-05 | PF-01–PF-05, SP-04; UC-16 | Could |
 | NFR-06 | FN-01, FN-02, SP-04; kiểm tra quyền/dữ liệu tối thiểu | Must |
 | NFR-07 | US-01–US-05 | Should |
-| DC-01–DC-05 | Mục 6.7, sơ đồ thành phần và INT-01 |
+| NFR-08 | FN-01; UC-01, UC-02, UC-15 | Must |
+| NFR-09 | RL-04, PF-03, mục 6.8; UC-11 luồng dự phòng | Must |
+| DC-01–DC-05 | Mục 6.7, sơ đồ thành phần và INT-01 | – |
 
 ## 6.10. Rà soát tổng thể
 
@@ -2226,7 +2237,7 @@ Bảng này dùng **chỉ mã UC hiện hành**; INT-01 là mã cơ chế nội 
 
 ## 7.1. Quy ước
 
-Backlog được quản lý đồng bộ trên file Excel `Backlog_Tuan_1.xlsx` (nộp kèm báo cáo), có thể nhập trực tiếp vào Jira, Trello hoặc GitHub Projects. Mỗi user story viết theo mẫu *"Là <vai trò>, tôi muốn <mong muốn>, để <lợi ích>"*; tiêu chí chấp nhận viết theo dạng *Cho trước – Khi – Thì*. Mức ưu tiên dùng MoSCoW khớp với SRS; độ lớn ước lượng bằng điểm (story point) theo dãy 1, 2, 3, 5, 8. Cột Sprint là kế hoạch đề xuất cho nhóm phát triển.
+Backlog được quản lý đồng bộ trên file Excel `Backlog_Tuan_1.xlsx` (nộp kèm báo cáo), có thể nhập trực tiếp vào Jira, Trello hoặc GitHub Projects. Mỗi user story viết theo mẫu *"Là <vai trò>, tôi muốn <mong muốn>, để <lợi ích>"*; tiêu chí chấp nhận là các điều kiện kiểm chứng được (một số viết theo dạng *Cho trước – Khi – Thì*). Mức ưu tiên dùng MoSCoW khớp với SRS; độ lớn ước lượng bằng điểm (story point) theo dãy 1, 2, 3, 5, 8. Cột Sprint là kế hoạch đề xuất cho nhóm phát triển.
 
 ## 7.2. Danh sách Epic
 

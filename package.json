@@ -14,6 +14,7 @@
     "seed:demo": "node dist/bootstrap/seed-demo.js",
     "typecheck": "tsc --noEmit",
     "build": "npm run clean && tsc -p tsconfig.build.json",
+    "pretest": "npm run build",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit"
   },

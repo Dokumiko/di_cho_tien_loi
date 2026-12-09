@@ -136,6 +136,7 @@ npm test
 .
 ├── docs/                                         # Tài liệu yêu cầu, kiến trúc, CSDL & thiết kế chi tiết chốt
 │   ├── De_Bai.md                                 # Đề bài môn học
+│   ├── Danh_Gia_Chuyen_Gia.md                    # Đánh giá tổng thể tài liệu + mã nguồn và các điểm đã sửa
 │   ├── # BÁO CÁO MÔ HÌNH HÓA YÊU CẦU.md          # Đặc tả yêu cầu SRS v2.1
 │   ├── Backlog_Tuan_1.xlsx                       # Product Backlog (ST-01..ST-42)
 │   ├── Thiet_Ke_Kien_Truc.md                     # Thiết kế kiến trúc 3 lớp

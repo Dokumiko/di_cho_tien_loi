@@ -704,6 +704,34 @@ describe('RecipeValidationService (slide 08: decision tables, boundaries & ST-31
     expect(batch.rejected.map((c) => c.title)).toEqual(['Đậu phộng rang giòn']);
   });
 
+  it('raw provider parser accepts JSON numbers for quantity/baseServings (common LLM output) but still rejects non-positive', () => {
+    const ok = parseAndValidateRawProviderOutput({
+      candidates: [
+        {
+          title: 'Canh cà chua',
+          baseServings: 2,
+          ingredients: [{ name: 'Cà chua', quantity: 150.5, unitCode: 'g' }],
+          steps: ['Nấu cà chua với nước.']
+        }
+      ]
+    });
+    expect(ok.status).toBe('OK');
+    if (ok.status === 'OK') {
+      expect(ok.candidates[0]!.ingredients[0]!.quantity).toBe('150.5');
+    }
+    const bad = parseAndValidateRawProviderOutput({
+      candidates: [
+        {
+          title: 'Canh cà chua',
+          baseServings: 2,
+          ingredients: [{ name: 'Cà chua', quantity: -1, unitCode: 'g' }],
+          steps: ['Nấu cà chua với nước.']
+        }
+      ]
+    });
+    expect(bad).toEqual({ status: 'INVALID_RESPONSE', errorCode: 'INVALID_INGREDIENT_QUANTITY' });
+  });
+
   it('raw provider parser & HttpJsonAIProvider block unknown fields, SQL/secret directives, timeouts, and non-anonymized payloads', async () => {
     // Unknown field on root -> INVALID_RESPONSE
     expect(

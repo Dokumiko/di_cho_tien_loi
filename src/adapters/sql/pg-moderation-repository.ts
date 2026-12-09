@@ -1,4 +1,4 @@
-import type { Pool, PoolClient } from 'pg';
+import type { Pool } from 'pg';
 import type { Clock, Id, Page, PageQuery, Version } from '../../contracts/common.js';
 import type { ModerationTargetType } from '../../contracts/content-flag.js';
 import type {
@@ -11,7 +11,7 @@ import type {
 } from '../../contracts/moderation.js';
 import type { TxContext } from '../../contracts/tx.js';
 import { acquireCatalogWriteLock } from './catalog-lock.js';
-import { getPgClient } from './pg-tx-manager.js';
+import { getPgClient, resolveQueryable } from './pg-tx-manager.js';
 
 interface ModerationCaseRow {
   case_id: string;
@@ -30,10 +30,6 @@ interface ModerationCaseRow {
   processed_at: Date | null;
   created_at: Date;
   version_no: number;
-}
-
-function resolveQueryable(pool: Pool, tx?: TxContext): Pool | PoolClient {
-  return tx ? getPgClient(tx) : pool;
 }
 
 function mapCaseRecord(row: ModerationCaseRow): ModerationCaseRecord {

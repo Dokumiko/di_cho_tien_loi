@@ -688,7 +688,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
       title: 'Gợi ý món ăn AI',
       subtitle: 'Chọn người ăn và xem các món đã hậu kiểm an toàn theo kho thực tế.',
       scopeLabel,
-      note: 'Ràng buộc ăn uống được hậu kiểm cho tất cả người ăn đã chọn — không bỏ người thiếu quyền và không hiển thị chi tiết dị ứng.'
+      note: 'Ràng buộc ăn uống được hậu kiểm cho tất cả người ăn đã chọn — không bỏ người thiếu quyền và không hiển thị chi tiết dị ứng. Gợi ý chỉ mang tính tham khảo, không thay thế tư vấn y tế; người dị ứng nặng cần tự kiểm tra thành phần trước khi nấu.'
     });
 
     const dinerCheckboxes: HTMLElement[] = [];

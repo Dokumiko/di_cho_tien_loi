@@ -44,6 +44,28 @@ function makeLot(overrides: Partial<LotView> & { lotId: string }): LotView {
 describe('T-16 Unit: FefoAllocator & TX-02 domain rules (H2, CSDL §6.1, slide 08)', () => {
   const allocator = new FefoAllocator();
 
+  describe('FefoAllocator partial take with non-terminating conversion factor', () => {
+    it('does not report a phantom shortage when the lot fully covers the need (5 quả = 300 g, need 200 g)', () => {
+      const lot = makeLot({
+        lotId: '00000000-0000-4000-8000-0000000000a1',
+        quantity: '5.000000',
+        unitId: UNIT_PACK,
+        standardQuantity: '300.000000',
+        conversionId: CONV_PACK
+      });
+      for (const need of ['200', '100', '50']) {
+        const result = allocator.allocate(
+          [{ foodId: FOOD_TOMATO, standardUnitId: UNIT_G, standardQuantity: need }],
+          [lot],
+          '2026-11-20'
+        );
+        expect(result.shortages).toEqual([]);
+        expect(result.exactShortages).toEqual([]);
+        expect(result.allocations).toHaveLength(1);
+      }
+    });
+  });
+
   describe('FefoAllocator expiry boundary & eligibility (slide 08 BVA)', () => {
     it('allows lot with expiryDate === businessDate and excludes expiryDate === date - 1', () => {
       const lotExpired = makeLot({

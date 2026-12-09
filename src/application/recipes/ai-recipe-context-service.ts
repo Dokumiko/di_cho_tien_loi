@@ -542,7 +542,7 @@ export class AIRecipeContextService {
     // Aggregate usable lots by (foodId, standardUnitId) for anonymized ProviderPayload
     const aggMap = new Map<
       string,
-      { catalogName: string; unitCode: string; totalQty: ExactDecimalValue; foodId: Id }
+      { catalogName: string; unitCode: string; totalQty: ExactDecimalValue; foodId: Id; minExpiry: string }
     >();
 
     for (const lot of usableLots) {
@@ -556,18 +556,27 @@ export class AIRecipeContextService {
       const existing = aggMap.get(key);
       if (existing) {
         existing.totalQty = existing.totalQty.plus(lotStd);
+        if (lot.expiryDate < existing.minExpiry) {
+          existing.minExpiry = lot.expiryDate;
+        }
       } else {
         aggMap.set(key, {
           catalogName: food.name,
           unitCode: unit.code,
           totalQty: lotStd,
-          foodId: food.foodId
+          foodId: food.foodId,
+          minExpiry: lot.expiryDate
         });
       }
     }
 
     const providerIngredients: ProviderIngredientSummary[] = [...aggMap.values()]
       .sort((a, b) => {
+        // The prompt tells the LLM to favour the head of the list when prioritizeExpiry is set,
+        // so the head must be the soonest-expiring food, not the alphabetically first one.
+        if (validated.prioritizeExpiry && a.minExpiry !== b.minExpiry) {
+          return a.minExpiry < b.minExpiry ? -1 : 1;
+        }
         const nameCmp = a.catalogName.localeCompare(b.catalogName, 'vi');
         return nameCmp !== 0 ? nameCmp : a.unitCode.localeCompare(b.unitCode);
       })

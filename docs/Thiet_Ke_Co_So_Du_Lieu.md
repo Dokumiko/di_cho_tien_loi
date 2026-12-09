@@ -406,6 +406,19 @@ entity "STANDARD_FOOD" as STANDARD_FOOD {
 entity "UNIT_CONVERSION" as UNIT_CONVERSION {
   * conversion_id : id <<PK>>
 }
+entity "AI_REQUEST_RULE" as AI_REQUEST_RULE {
+  * request_id : id <<PK,FK>>
+  * rule_id : id <<PK,FK>>
+  --
+  * strength : str
+}
+entity "AI_REQUEST_EXCLUDED_FOOD" as AI_REQUEST_EXCLUDED_FOOD {
+  * request_id : id <<PK,FK>>
+  * food_id : id <<PK,FK>>
+}
+AI_REQUEST ||--o{ AI_REQUEST_RULE : request_id
+AI_REQUEST ||--o{ AI_REQUEST_EXCLUDED_FOOD : request_id
+STANDARD_FOOD ||--o{ AI_REQUEST_EXCLUDED_FOOD : food_id
 DATA_SCOPE ||..o{ AI_REQUEST : scope_id
 AI_REQUEST ||--o{ AI_REQUEST_DINER : request_id
 ACCOUNT ||--o{ AI_REQUEST_DINER : account_id
@@ -857,6 +870,20 @@ PK(request_id, account_id).
 FK(request_id) -> AI_REQUEST(request_id).
 FK(account_id) -> ACCOUNT(account_id).
 
+AI_REQUEST_RULE(
+  request_id id, rule_id id, strength str
+)
+PK(request_id, rule_id).
+FK(request_id) -> AI_REQUEST(request_id) ON DELETE CASCADE.
+FK(rule_id) -> DIETARY_RULE(rule_id).
+
+AI_REQUEST_EXCLUDED_FOOD(
+  request_id id, food_id id
+)
+PK(request_id, food_id).
+FK(request_id) -> AI_REQUEST(request_id) ON DELETE CASCADE.
+FK(food_id) -> STANDARD_FOOD(food_id).
+
 AI_CANDIDATE(
   candidate_id id, request_id id, candidate_no int, source_kind str,
   fallback_recipe_version_id id?, title str, base_servings qty?,
@@ -877,8 +904,9 @@ FK(food_id) -> STANDARD_FOOD(food_id).
 FK(conversion_id) -> UNIT_CONVERSION(conversion_id).
 ```
 
+- AI_REQUEST_RULE và AI_REQUEST_EXCLUDED_FOOD lưu bộ ràng buộc bổ sung và thực phẩm bị loại **của chính yêu cầu** (quyết định [BT-R02] khi thiết kế chi tiết) để hậu kiểm lại một cách tất định khi người dùng dùng lại ứng viên; cả hai ở 3NF (khóa là toàn bộ PK, `strength` phụ thuộc đầy đủ vào (request, rule)).
 - AI_REQUEST.status ∈ {RUNNING, SUCCEEDED, FAILED}; AI_CANDIDATE.validation_status ∈ {UNVERIFIED, ACCEPTED, REJECTED}; source_kind ∈ {AI, FALLBACK}. Đây là **trạng thái kỹ thuật `[ĐX]`**, không thay trạng thái nghiệp vụ trong GT-04/GT-16–GT-21. FALLBACK có FK recipe version; AI không có FK đó.
-- Mỗi người ăn phải có quyền dùng hồ sơ theo mục 5.1; profile_version và inventory_version là mốc kiểm tra, không sao chép hồ sơ sức khỏe vào log. Bộ ràng buộc bổ sung theo yêu cầu được xử lý trong bộ nhớ; không bắt lưu prompt/token/API key.
+- Mỗi người ăn phải có quyền dùng hồ sơ theo mục 5.1; profile_version và inventory_version là mốc kiểm tra, không sao chép hồ sơ sức khỏe vào log. Bộ ràng buộc bổ sung theo yêu cầu được lưu ở AI_REQUEST_RULE/AI_REQUEST_EXCLUDED_FOOD; không lưu prompt/token/API key.
 - Ứng viên mới luôn UNVERIFIED. ACCEPTED đòi title/khẩu phần/hướng dẫn, ≥1 nguyên liệu, mọi food/conversion xác minh được, lượng >0, đủ thông tin dị ứng/ràng buộc cứng; không hiển thị ứng viên chưa kiểm. Thiếu nguyên liệu kho **không** đồng nghĩa REJECTED: ghi lượng thiếu, không tạo lô.
 - Với nguyên liệu chưa xác minh, available/missing là NULL (chưa thể tính), không ghi 0 giả. Với ACCEPTED, available/missing >=0, tổng bằng nhu cầu chuẩn tại checked_at. Đây là **snapshot kết quả đối chiếu**, không là tồn hiện hành. Khi kho/profile/catalog thay đổi, hậu kiểm lại trước hiển thị hoặc dùng; không tin snapshot khi trừ kho.
 - Candidate đã được tham chiếu trong kế hoạch/công thức không chỉnh nội dung; cần hậu kiểm mới thì tạo ứng viên mới. Văn bản instructions ở đây là tài liệu ứng viên, không phục vụ truy vấn từng bước; khi UC-12 lưu mới phân tách vào RECIPE_STEP và xác nhận đầy đủ. Không lưu cùng hướng dẫn ở hai nơi như nguồn độc lập của một recipe version.
@@ -1256,8 +1284,8 @@ Các ca dưới đây là **đặc tả kiểm thử**, không được hiểu l
 | Kiểm tra đã thực hiện | Kết quả / giới hạn |
 |---|---|
 | Parse Markdown bằng markdown-it; kiểm tra fence và placeholder | Đạt; không còn khối ERD chờ bổ sung |
-| Trích lược đồ, kiểm tra PK, cột/kiểu đích và khóa tham chiếu của FK | 47 bảng, 95 FK hợp lệ về cấu trúc; không suy ra rằng DB đã thực thi các CHECK/transaction |
-| Đối chiếu entity và cột PK/FK trên ERD với lược đồ | Đủ 47 bảng qua 6 view; các liên kết phụ không vẽ đã được khai báo ở mục 5 |
+| Trích lược đồ, kiểm tra PK, cột/kiểu đích và khóa tham chiếu của FK | 49 bảng (47 bảng thiết kế ban đầu + 2 bảng [BT-R02]), khớp `src/adapters/sql/migrations`; FK hợp lệ về cấu trúc; không suy ra rằng DB đã thực thi các CHECK/transaction |
+| Đối chiếu entity và cột PK/FK trên ERD với lược đồ | Đủ 49 bảng qua 6 view; các liên kết phụ không vẽ đã được khai báo ở mục 5 |
 | PlantUML 1.2026.2: kiểm cú pháp và render SVG bằng Smetana | 6/6 sơ đồ render thành công; đã xem bản render hai view nhiều quan hệ (mua–kho và công thức–kế hoạch). SVG/PNG chỉ dùng kiểm tra tạm, không phải file nộp thêm |
 | Mã truy vết và đường dẫn nguồn | Đủ bộ UC/FR/BR/GT/ST trong phạm vi, mã có ở báo cáo nguồn; đường dẫn tài liệu/slide/practice được kiểm tra tồn tại |
 | Mô phỏng decimal và giá trị biên | Đạt cho tách 500→300+200, tồn 250 sau sử dụng/loại bỏ/điều chỉnh, quy đổi giữ bản cũ, cửa sổ 4/3/0/-1, khóa A→B→A, FEFO theo ngày và sinh lại không cộng lượng |
@@ -1269,6 +1297,6 @@ Chỉ thêm `docs/Thiet_Ke_Co_So_Du_Lieu.md`, không sửa đề bài, báo cáo
 
 Thiết kế bám theo persistent concepts, kiến trúc phân lớp và các giả định hiện hành; bảng nghiệp vụ tách danh tính, chi tiết và lịch sử, có chứng minh FD/khóa đến 3NF. Snapshot nhãn lịch sử, lượng nhập lặp qua chứng từ–sổ kho và snapshot AI đã được giải trình, không ngụy trang thành dữ liệu chuẩn hóa hoàn toàn.
 
-Các lựa chọn đã chốt cho **phần thiết kế TV2** được ghi tại `Thiet_Ke_Chi_Tiet/TV2_Dang_The_Vinh.md`, V-QD01–V-QD07: hợp đồng repository/transaction, WEEK 1–7 ngày, kiểu API/decimal và thứ tự kiểm key, lịch/retry nhắc hạn, xác nhận tách nguồn khi chuyển phạm vi. Không coi đó là đã hợp nhất API/package toàn nhóm. DBMS/filtered index, cơ chế phiên, grant hồ sơ và TTL vận hành vẫn thuộc quyết định/chủ module liên quan, chưa được TV2 chốt thay. Các lựa chọn không thêm Actor/Use Case hoặc phạm vi bonus; nếu đổi phương án phải giữ invariant và cập nhật thiết kế trước coding.
+Các lựa chọn chi tiết (hợp đồng repository/transaction, kiểu decimal, lịch/retry nhắc hạn, DBMS PostgreSQL ≥ 15) đã chốt tại `Thiet_Ke_Chi_Tiet/Thiet_ke_chi_tiet_hop_nhat_de_xuat/Quyet_Dinh.md` và đã hiện thực trong `src/adapters/sql/migrations`.
 
 **Nguồn sự thật:** mua = PURCHASE_LINE + dòng đã chốt; số dư = SUM(INVENTORY_MOVEMENT); định lượng = conversion revision bất biến; lịch sử kế hoạch = phiên bản/candidate đã chọn; trạng thái hạn = số dư + ngày lịch; nhắc đã thành công = EXPIRY_REMINDER + recipient cùng commit. Không lấy kết quả AI, thông báo hay audit làm nguồn thay thế để ghi lượng tồn.

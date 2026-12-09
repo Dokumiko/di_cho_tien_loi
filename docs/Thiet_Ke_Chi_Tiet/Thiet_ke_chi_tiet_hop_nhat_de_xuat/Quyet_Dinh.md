@@ -6,7 +6,7 @@
 
 ## 1. Căn cứ, quyền ưu tiên và quyết định
 
-Căn cứ nghiệp vụ: [Đề bài §3–4](../../De_Bai.md), [SRS v2.1 §2, §4–7](../../%23%20B%C3%81O%20C%C3%81O%20M%C3%94%20H%C3%8CNH%20H%C3%93A%20Y%C3%8AU%20C%E1%BA%A6U.md), [Backlog, sheet Backlog](../../Backlog_Tuan_1.xlsx). Căn cứ thiết kế: [Kiến trúc §3–9, §12](../../Thiet_Ke_Kien_Truc.md), [CSDL §3, §5–6, §8, §10–11](../../Thiet_Ke_Co_So_Du_Lieu.md), [Phân công §4–11](../../Phan_Cong_Cong_Viec_Thiet_Ke_Chi_Tiet.md), [Kế hoạch](../Ke_Hoach_Hoan_Tat_Thiet_Ke_Chi_Tiet.md), [Review](../Review_Thiet_Ke_Chi_Tiet_Toan_Nhom.md). Kế hoạch và review chỉ chỉ ra việc cần giải quyết; không phải nguồn sửa hành vi SRS. Báo cáo các mốc trước là lịch sử, không dùng để xác nhận review chéo hiện tại.
+Căn cứ nghiệp vụ: [Đề bài §3–4](../../De_Bai.md), [SRS v2.1 §2, §4–7](../../%23%20B%C3%81O%20C%C3%81O%20M%C3%94%20H%C3%8CNH%20H%C3%93A%20Y%C3%8AU%20C%E1%BA%A6U.md), [Backlog, sheet Backlog](../../Backlog_Tuan_1.xlsx). Căn cứ thiết kế: [Kiến trúc §3–9, §12](../../Thiet_Ke_Kien_Truc.md), [CSDL §3, §5–6, §8, §10–11](../../Thiet_Ke_Co_So_Du_Lieu.md), Phân công §4–11, Kế hoạch, Review. Kế hoạch và review chỉ chỉ ra việc cần giải quyết; không phải nguồn sửa hành vi SRS. Báo cáo các mốc trước là lịch sử, không dùng để xác nhận review chéo hiện tại.
 
 | Mức | Điều áp dụng ngay trong bản này |
 |---|---|

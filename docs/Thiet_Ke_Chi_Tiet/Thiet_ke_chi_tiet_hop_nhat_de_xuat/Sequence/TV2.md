@@ -413,7 +413,7 @@ S --> U : RunSummary nội bộ
 | ReminderScheduler: reminderService, clock | `scheduledTick(now): RunSummary`; `drainDueTasks(now): RunSummary`; `wake(lotId): void` là tín hiệu tối ưu sau commit, mất tín hiệu không mất task. |
 | ExpiryReminderService: readRepo, reminderRepo, notificationRepo, access, txManager, clock, audit | `run(trigger: TriggerType, now: Instant, lotId: UUID?): RunSummary`; `processLot(runId,lotId,today: Date): ReminderOutcome`; private `retryAt(attempts,now): Instant`. Không có Caller từ phiên người dùng. |
 
-InventoryReadRepository, FoodInventoryRepository và port ghi danh sách lấy theo [H2–H3](../Hop_Dong_Noi_Bo.md#hop-dong); nghiệp vụ lỗi và DTO HTTP theo [API §5.2](../API_Backend.md#api-stock). Map lớp repository `ShoppingRepository`, `ReminderRepository` và `NotificationRepository` đọc phần không thay ở [TV2 §4.3](../../TV2_Dang_The_Vinh.md#43-các-hợp-đồng-hỗ-trợ-vừa-đủ); alias AccessPort/CatalogPort không phải interface thứ hai.
+InventoryReadRepository, FoodInventoryRepository và port ghi danh sách lấy theo [H2–H3](../Hop_Dong_Noi_Bo.md#hop-dong); nghiệp vụ lỗi và DTO HTTP theo [API §5.2](../API_Backend.md#api-stock). Map lớp repository `ShoppingRepository`, `ReminderRepository` và `NotificationRepository` đọc phần không thay ở TV2 §4.3; alias AccessPort/CatalogPort không phải interface thứ hai.
 
 
 ## Đối chiếu message từ boundary đến control

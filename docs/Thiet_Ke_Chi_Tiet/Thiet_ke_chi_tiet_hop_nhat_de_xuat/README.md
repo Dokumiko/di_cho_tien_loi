@@ -6,7 +6,7 @@
 
 ## Đọc và sử dụng
 
-| Đầu ra theo [phân công §5–8, §10–11](../../Phan_Cong_Cong_Viec_Thiet_Ke_Chi_Tiet.md) | Hiện vật |
+| Đầu ra theo phân công §5–8, §10–11 | Hiện vật |
 |---|---|
 | Package, phân công trách nhiệm và hướng phụ thuộc | [Package_Diagram.md](Package_Diagram.md) |
 | Class tổng + view theo năm miền, chữ ký, persistent và trạng thái | [Class_Diagram.md](Class_Diagram.md) |
@@ -25,7 +25,7 @@
 - **Quy tắc riêng bản thử:** `[BT-R01]` (quyền dùng ràng buộc), `[BT-R02]` (lược đồ hậu kiểm AI, 49 bảng) và `[BT-R03]` (S00/A29/K01 chỉ đọc) là các điểm khác SRS/CSDL gốc, nêu ở [Quyet_Dinh.md](Quyet_Dinh.md#dong-bo); tệp gốc không bị sửa.
 - **Các số mục §1–9** trong phần văn bản kế thừa trỏ theo mục của TKCT-BT-1.0 gốc. Dùng bảng trên để đi đến tệp chuyên đề. ASTAH không bắt buộc; `.puml`/SVG sửa hoặc xem được trong [So_Do](So_Do/README.md).
 - **Hình UI:** mở [UI/index.html](UI/index.html) cục bộ. Đây là bản vẽ HTML/CSS tĩnh, dữ liệu giả và nút minh họa, không gọi API. Tên tệp theo mã UI; PNG là ảnh chụp bản vẽ, không phải bằng chứng ứng dụng đã chạy.
-- **Cách trình bày tham khảo TV5:** [lớp/sequence](../NguyenManhHiep_ThietKeChiTiet/TV5_NguyenManhHiep_ThietKeChiTiet/01_Thiet_Ke_Lop_Sequence_UC14_UC16.md), [API](../NguyenManhHiep_ThietKeChiTiet/TV5_NguyenManhHiep_ThietKeChiTiet/02_API_UC14_UC16.md), [UI/UX](../NguyenManhHiep_ThietKeChiTiet/TV5_NguyenManhHiep_ThietKeChiTiet/03_UI_UX.md). Áp dụng Boundary/Control/Entity và message → operation (slide 04/06), control–event–function và chuyển màn hình (05), ánh xạ lớp persistent (07), phân lớp/biên/ca UC (08), không sao chép các hợp đồng cũ đã bị TKCT-BT-1.0 thay.
+- **Cách trình bày tham khảo TV5:** lớp/sequence, API, UI/UX. Áp dụng Boundary/Control/Entity và message → operation (slide 04/06), control–event–function và chuyển màn hình (05), ánh xạ lớp persistent (07), phân lớp/biên/ca UC (08), không sao chép các hợp đồng cũ đã bị TKCT-BT-1.0 thay.
 
 <a id="kiem-tra"></a>
 
