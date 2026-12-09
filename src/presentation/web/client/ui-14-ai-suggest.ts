@@ -116,6 +116,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
   let servings = '2';
   let cookDate = getTodayVnDate();
   let prioritizeExpiry = true;
+  let allowMissingIngredients = false;
   let preferFoodId = '';
   let excludeFoodId = '';
   let additionalRuleId = '';
@@ -194,6 +195,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
         servings: servings.trim(),
         cookDate: cookDate || undefined,
         prioritizeExpiry,
+        allowMissingIngredients,
         preferFoodIds: preferFoodId ? [preferFoodId] : undefined,
         excludeFoodIds: excludeFoodId ? [excludeFoodId] : undefined,
         additionalRules: additionalRules.length > 0 ? additionalRules : undefined
@@ -767,6 +769,14 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
       prioritizeExpiry = prioritizeCheck.checked;
     });
 
+    const allowMissingCheck = createEl('input', {
+      id: 'ui14-allow-missing',
+      attrs: { type: 'checkbox', checked: allowMissingIngredients ? true : undefined }
+    }) as HTMLInputElement;
+    allowMissingCheck.addEventListener('change', () => {
+      allowMissingIngredients = allowMissingCheck.checked;
+    });
+
     const preferSelect = createEl(
       'select',
       { id: 'ui14-prefer-food', className: 'input' },
@@ -860,6 +870,16 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
           { className: 'checkbox-row', attrs: { for: 'ui14-prioritize-expiry' } },
           prioritizeCheck,
           createEl('span', {}, 'Ưu tiên nguyên liệu sắp hết hạn (sau cổng an toàn cứng)')
+        ),
+        createEl(
+          'label',
+          { className: 'checkbox-row', attrs: { for: 'ui14-allow-missing' } },
+          allowMissingCheck,
+          createEl(
+            'span',
+            {},
+            'Cho phép gợi ý món cần mua thêm nguyên liệu (để lên thực đơn; phần thiếu được liệt kê và có thể tạo danh sách mua)'
+          )
         ),
         createEl(
           'details',

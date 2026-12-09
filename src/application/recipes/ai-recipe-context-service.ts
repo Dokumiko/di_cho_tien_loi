@@ -56,6 +56,7 @@ import {
  */
 
 const MAX_OPTION_ARRAY_ITEMS = 100;
+const MAX_PURCHASABLE_FOOD_NAMES = 200;
 
 export { assertAnonymizedProviderPayload };
 
@@ -63,6 +64,7 @@ interface ValidatedSuggestOptions {
   readonly servings: DecimalString;
   readonly cookDate: BusinessDate;
   readonly prioritizeExpiry: boolean;
+  readonly allowMissingIngredients: boolean;
   readonly dinerIds: readonly Id[];
   readonly preferFoodIds: readonly Id[];
   readonly excludeFoodIds: readonly Id[];
@@ -236,6 +238,7 @@ export class AIRecipeContextService {
       servings: params.servings,
       cookDate: params.cookDate,
       prioritizeExpiry: params.prioritizeExpiry,
+      allowMissingIngredients: false, // recheck never calls the provider
       dinerIds: params.dinerIds,
       preferFoodIds: [],
       excludeFoodIds: params.excludeFoodIds,
@@ -375,6 +378,7 @@ export class AIRecipeContextService {
       servings: formatCanonicalDecimal(servings),
       cookDate,
       prioritizeExpiry: input.prioritizeExpiry ?? false,
+      allowMissingIngredients: input.allowMissingIngredients ?? false,
       dinerIds,
       preferFoodIds,
       excludeFoodIds,
@@ -606,6 +610,23 @@ export class AIRecipeContextService {
       .map((id) => foodsMap.get(id)?.name)
       .filter((name): name is string => Boolean(name));
 
+    let purchasableFoodNames: string[] = [];
+    if (validated.allowMissingIngredients && !isRecheck) {
+      // ponytail: one page of active foods; paginate if the catalog grows past this.
+      const options = await this.catalogLookup.listActiveOptions(
+        'FOOD',
+        {},
+        { page: 1, pageSize: MAX_PURCHASABLE_FOOD_NAMES },
+        tx
+      );
+      const inStock = new Set(providerIngredients.map((i) => i.catalogName));
+      const excluded = new Set(excludeFoodNames);
+      purchasableFoodNames = options.items
+        .map((o) => o.label)
+        .filter((name) => !inStock.has(name) && !excluded.has(name))
+        .sort((a, b) => a.localeCompare(b, 'vi'));
+    }
+
     const providerPayload: ProviderPayload = {
       servings: validated.servings,
       ingredients: providerIngredients,
@@ -613,7 +634,10 @@ export class AIRecipeContextService {
       softRuleCodes,
       preferFoodNames,
       excludeFoodNames,
-      prioritizeExpiry: validated.prioritizeExpiry
+      prioritizeExpiry: validated.prioritizeExpiry,
+      ...(validated.allowMissingIngredients
+        ? { allowMissingIngredients: true, purchasableFoodNames }
+        : {})
     };
 
     assertAnonymizedProviderPayload(providerPayload);

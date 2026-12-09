@@ -47,6 +47,7 @@ Phạm vi đánh giá gồm đề bài (`Topics-TK và XD phần mềm-20261.pdf
 | C3 | Trung bình | **Parser loại cả batch khi LLM trả `"quantity": 200` (number) thay vì `"200"`.** Gemini/Groq rất hay làm vậy, nên ở chế độ `http` gần như mọi lần đều rơi về fallback và tính năng AI trông như không chạy. | `recipe-validation-service.ts`: chấp nhận số hữu hạn và chuyển thành chuỗi; bộ parse decimal vẫn chặn số âm/0. Thêm test. Các kiểm tra an toàn khác (khóa lạ, chỉ thị nguy hiểm) giữ nguyên. |
 | C4 | Thấp | `resolveQueryable` bị chép lại 7 lần trong `src/adapters/sql/` trong khi đã có bản export ở `pg-tx-manager.ts`. | Dùng bản export, xóa 7 bản sao. |
 | C5 | Trung bình | `npm test` không build `dist/` nên 7 test phục vụ giao diện fail trên máy sạch, gây ấn tượng "test đỏ" khi thầy chạy thử. | Thêm `"pretest": "npm run build"`. |
+| C7 | Cao | **Prompt cấm LLM dùng nguyên liệu ngoài kho trong mọi trường hợp.** Đúng với "nấu với đồ có sẵn" nhưng sai với "gợi ý để lên thực đơn": đề bài yêu cầu liệt kê nguyên liệu cần bổ sung (§3.4, AI cơ bản) và tự tạo danh sách mua khi thiếu (§4.4). Bộ hậu kiểm đã hỗ trợ sẵn (test AI-T01 với hành lá) nhưng LLM thật không bao giờ được phép đi vào nhánh đó. | Thêm tùy chọn `allowMissingIngredients` (API + checkbox ở UI-14, mặc định tắt). Khi bật, payload gửi kèm `purchasableFoodNames` (thực phẩm trong danh mục chưa có trong kho, trừ thực phẩm bị loại) và prompt cho phép thêm tối đa 3 nguyên liệu cần mua mỗi món. Có test tích hợp. |
 | C6 | Thấp | Màn hình gợi ý AI chưa có cảnh báo sức khỏe (yêu cầu "đạo đức & quyền riêng tư" của Phần III). | Thêm câu lưu ý "không thay thế tư vấn y tế" ở `ui-14-ai-suggest.ts`. |
 
 ### 3.2. Tài liệu
@@ -70,7 +71,7 @@ Phạm vi đánh giá gồm đề bài (`Topics-TK và XD phần mềm-20261.pdf
    - Từ nay, mỗi thành viên làm việc trên nhánh `feature/...` bằng tài khoản của mình, commit theo Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`) và merge bằng Pull Request có review chéo.
 2. **[Cao] Demo AI phải chạy chế độ `http`.** Mặc định `AI_PROVIDER_MODE=mock` chỉ khớp 8 món viết sẵn, về bản chất là luật cứng. Nếu demo bằng mock, thầy sẽ coi là "AI trang trí". Cần chuẩn bị API key (Google AI Studio miễn phí) và một kịch bản demo "AI lỗi → fallback" bằng cách tắt mạng hoặc đặt sai key.
 3. **[Trung bình] Thư viện công thức dự phòng chỉ có 8 món** (`src/adapters/sql/seed.ts`). Khi AI lỗi, tỷ lệ "không có gợi ý" sẽ cao. Nên bổ sung lên khoảng 30–50 món Việt phổ biến.
-4. **[Trung bình] Prompt cấm LLM dùng nguyên liệu ngoài kho** (`http-json-ai-provider.ts`, quy tắc 3). Vì vậy phần "nguyên liệu cần bổ sung" chỉ xuất hiện khi kho không đủ *lượng*, không bao giờ khi thiếu *loại* nguyên liệu. Muốn LLM đề xuất món cần mua thêm thì phải gửi kèm danh sách tên trong danh mục (đã ẩn danh) để LLM chọn, vì bộ hậu kiểm loại mọi tên không ánh xạ được. Đây là thay đổi thiết kế nên nhóm cần quyết định.
+4. **[Trung bình] Kho trống thì không gọi AI** (`ai-recipe-facade.ts`, trả `EMPTY_INVENTORY`). Ở chế độ "nấu với đồ có sẵn" như vậy là đúng. Ở chế độ lên thực đơn thì tủ lạnh trống lại chính là lúc cần gợi ý thực đơn kèm danh sách mua. Nên bỏ điều kiện này khi `allowMissingIngredients` bật.
 5. **[Trung bình] Quy mô so với thời gian vấn đáp.** Nhiều mã nội bộ (H1–H5, Q1–Q7, BT-R0x, TX-0x, SQ-xx, V-QDxx) dày đặc trong cả tài liệu lẫn comment code. Nên thêm một bảng thuật ngữ mã ở đầu `Thiet_Ke_Chi_Tiet/.../README.md`. Mỗi thành viên phải tự giải thích được phần mình phụ trách, đặc biệt FEFO, idempotency và hậu kiểm AI.
 6. **[Trung bình] Hai nguồn cho cùng nội dung thiết kế chi tiết:** bản hợp nhất 195 KB và bộ file theo module. Bản hợp nhất chưa được cập nhật theo các sửa đổi sau đó (ví dụ `member_account_id` so với `account_id`). Nên ghi ở đầu bản hợp nhất rằng nó "chỉ để in", hoặc sinh lại từ các file module. Sơ đồ PlantUML không hiển thị trên GitHub; đã có 40 file SVG trong `So_Do/svg/`, nên nhúng `![...](So_Do/svg/...svg)` ngay dưới mỗi khối PlantUML.
 7. **[Thấp] File quá dài.** `api-client.ts` (2030 dòng, khoảng 190 dòng là alias `type XDto = X`), `ui-17-catalog-admin.ts` (2057 dòng), `recipe-validation-service.ts` (1281 dòng, có một object "rejected" lặp khoảng 10 lần). Nên tách nhỏ nếu còn thời gian. Không ảnh hưởng tính đúng.
@@ -82,5 +83,5 @@ Phạm vi đánh giá gồm đề bài (`Topics-TK và XD phần mềm-20261.pdf
 
 - `npm run typecheck`: sạch.
 - `npm run test:unit`: 250/250 pass, gồm 2 test mới.
-- `npm test`: toàn bộ unit + integration + E2E + blackbox + security, chạy trên PostgreSQL 16 trong Docker: **56/56 file, 412/412 test pass**.
+- `npm test`: toàn bộ unit + integration + E2E + blackbox + security, chạy trên PostgreSQL 16 trong Docker: **56/56 file, 413/413 test pass**.
 - Kiểm tra liên kết tương đối trong `docs/`: 0 liên kết hỏng.

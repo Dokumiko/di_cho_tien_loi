@@ -379,6 +379,62 @@ describe('UC-11 AI Recipe Suggestions R3 (SQ-11, [BT-R01], [BT-R02], AI-T01–AI
     );
   });
 
+  it('allowMissingIngredients: sends purchasable catalog names (not in stock, not excluded) only when enabled; rejects non-boolean', async () => {
+    mockProvider.setBehavior({
+      mode: 'RAW_OUTPUT',
+      raw: {
+        candidates: [
+          {
+            title: 'Trứng chiên hành lá',
+            baseServings: '2',
+            ingredients: [
+              { name: 'Trứng gà', quantity: '3', unitCode: 'piece' },
+              { name: 'Hành lá', quantity: '30', unitCode: 'g' }
+            ],
+            steps: ['Đánh trứng với hành lá.', 'Chiên vàng hai mặt.']
+          }
+        ]
+      }
+    });
+    const send = (extra: Record<string, unknown>) =>
+      request(app)
+        .post(`/api/v1/scopes/${userA.personalScopeId}/recipes/suggestions`)
+        .set('Origin', ALLOWED_ORIGIN)
+        .set('Cookie', userA.cookie)
+        .set('X-CSRF-Token', userA.csrfToken)
+        .set('Content-Type', 'application/json')
+        .send({ dinerIds: [userA.accountId], servings: '2', cookDate: '2026-11-20', ...extra });
+
+    const strict = await send({});
+    expect(strict.status).toBe(200);
+    const strictPayload = mockProvider.getLastReceivedPayload()!;
+    expect(strictPayload.allowMissingIngredients).toBeUndefined();
+    expect(strictPayload.purchasableFoodNames).toBeUndefined();
+
+    const open = await send({ allowMissingIngredients: true, excludeFoodIds: [SEED_IDS.foods.peanut] });
+    expect(open.status).toBe(200);
+    const openPayload = mockProvider.getLastReceivedPayload()!;
+    expect(openPayload.allowMissingIngredients).toBe(true);
+    const names = openPayload.purchasableFoodNames!;
+    expect(names).toContain('Hành lá');
+    const inStock = openPayload.ingredients.map((i) => i.catalogName);
+    expect(inStock.length).toBeGreaterThan(0);
+    for (const n of inStock) {
+      expect(names).not.toContain(n);
+    }
+    expect(names).not.toContain('Đậu phộng');
+    expect(UUID_SCAN_REGEX.test(JSON.stringify(openPayload))).toBe(false);
+    // Missing food is still listed as missing by the post-check, never as available.
+    const onion = (open.body as SuggestionView).candidates[0]!.ingredients.find(
+      (i) => i.foodId === greenOnionFoodId
+    );
+    expect(onion?.availableQuantity).toBe('0');
+    expect(onion?.missingQuantity).toBe('30');
+
+    const bad = await send({ allowMissingIngredients: 'yes' });
+    expect(bad.status).toBe(400);
+  });
+
   it('AI-T02: HARD peanut allergy rejects peanut, unmapped ingredient, and UNKNOWN evidence without claiming safety', async () => {
     mockProvider.setBehavior({
       mode: 'RAW_OUTPUT',

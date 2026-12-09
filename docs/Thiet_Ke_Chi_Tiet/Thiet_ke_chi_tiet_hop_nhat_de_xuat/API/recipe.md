@@ -154,6 +154,8 @@ Chỉ ứng viên đã hậu kiểm; dự phòng cùng hậu kiểm; không ghi 
 }
 ```
 
+Trường tùy chọn `allowMissingIngredients` (boolean, mặc định `false`): `false` = chỉ gợi ý món nấu từ đồ có sẵn; `true` = cho phép mỗi món thêm tối đa 3 nguyên liệu cần mua, lấy từ danh mục chuẩn (dùng khi lên thực đơn). Ở cả hai chế độ, "đã có/thiếu" đều tính từ kho thật. Giá trị không phải boolean trả `400 MALFORMED_REQUEST`.
+
 **Thành công mẫu · 200** (`response` trong [fixtures.json](fixtures.json))
 
 ```json
