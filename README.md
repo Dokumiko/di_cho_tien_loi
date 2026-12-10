@@ -196,9 +196,9 @@ Kết quả chạy thực tế trên môi trường Node.js `v22.21.0` + Postgre
 |---|---:|---:|---|
 | TypeScript typecheck (`npm run typecheck`) | — | — | Đạt (`0` lỗi) |
 | Biên dịch sản phẩm (`npm run build`) | — | — | Đạt (`0` lỗi) |
-| Unit tests (`tests/unit/`) | 30 | 305 | 305/305 đạt |
+| Unit tests (`tests/unit/`) | 31 | 308 | 308/308 đạt |
 | Integration tests (`tests/integration/` — `DB-T01–T20`, `AI-T01–T08`, `TX-01–TX-05`, Web Push) | 23 | 128 | 128/128 đạt |
 | End-to-End tests (`tests/e2e/` — `E2E-01`–`E2E-06`) | 6 | 23 | 23/23 đạt |
 | Security & Architecture regression (`tests/security/`) | 1 | 6 | 6/6 đạt |
 | Black-box regression (`tests/blackbox/` — `BB-01`–`BB-04`) | 4 | 19 | 19/19 đạt |
-| **Tổng cộng (`npm test`)** | **64** | **481** | **481/481 đạt (100%)** |
+| **Tổng cộng (`npm test`)** | **65** | **484** | **484/484 đạt (100%)** |
