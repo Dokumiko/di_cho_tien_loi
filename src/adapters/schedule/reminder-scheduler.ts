@@ -13,7 +13,7 @@ import { APP_TIMEZONE, toBusinessDate } from '../../domain/shared/clock.js';
  * ReminderScheduler — INT-01 background scheduling adapter
  * (TKCT-BT-1.0, Hop_Dong_Noi_Bo §6.5 R01–R02, Q7 defaults).
  *
- * - Daily scan at `REMINDER_CRON` (default 08:00 Asia/Ho_Chi_Minh) + startup catch-up scan.
+ * - Daily scan at `REMINDER_CRON` (default 17:00 Asia/Ho_Chi_Minh, before people leave work) + startup catch-up scan.
  * - Periodic drain of due `PENDING` tasks every `REMINDER_DRAIN_INTERVAL_MS` (default 10000 ms).
  * - Post-commit `wake(lotId)` optimization signal (errors never affect committed lot/purchase TX).
  */
@@ -50,7 +50,7 @@ export class ReminderScheduler implements ReminderWakePort {
     private readonly clock: Clock,
     options: ReminderSchedulerOptions = {}
   ) {
-    this.dailyTime = parseDailyCronTime(options.reminderCron ?? '0 8 * * *');
+    this.dailyTime = parseDailyCronTime(options.reminderCron ?? '0 17 * * *');
     this.drainIntervalMs = Math.max(100, options.drainIntervalMs ?? 10_000);
     this.scheduleCheckIntervalMs = Math.max(
       100,
@@ -103,21 +103,27 @@ export class ReminderScheduler implements ReminderWakePort {
   async runStartupCatchUp(
     now: Date = this.clock.now()
   ): Promise<{ readonly scheduledRun: RunSummary | null; readonly drainRun: RunSummary }> {
+    // Reclaim orphaned RUNNING rows left by a previous crashed process (single-instance assumption).
+    await this.reminderRepo.abandonStaleRunningRuns(now.toISOString());
+
     const today = toBusinessDate(now, this.timeZone);
     let scheduledRun: RunSummary | null = null;
-    const alreadyRanToday = await this.reminderRepo.hasScheduledRunForDate(today);
-    if (!alreadyRanToday) {
-      scheduledRun = await this.scheduledTick(now);
-    } else {
+    const alreadyRanToday = await this.reminderRepo.hasScheduledRunForDate(today, {
+      includeRunning: false
+    });
+    if (alreadyRanToday) {
       this.lastScheduledDate = today;
+    } else if (isAtOrAfterDailyTime(now, this.dailyTime, this.timeZone)) {
+      scheduledRun = await this.scheduledTick(now);
     }
+    // Before the daily time we do nothing here; checkScheduledWindow runs the scan at that time.
 
     const drainRun = await this.drainDueTasks(now);
     return { scheduledRun, drainRun };
   }
 
   /**
-   * Evaluates whether the daily 08:00 VN schedule is due for the current clock instant.
+   * Evaluates whether the daily REMINDER_CRON (VN time) schedule is due for the current clock instant.
    */
   async checkScheduledWindow(now: Date = this.clock.now()): Promise<RunSummary | null> {
     if (this.stopped || this.scanningDaily) {

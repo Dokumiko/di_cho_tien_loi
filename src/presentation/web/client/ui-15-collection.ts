@@ -301,7 +301,7 @@ export function mountUi15Collection(options: Ui15CollectionOptions): () => void 
             on: { click: () => onOpenRecipes() }
           },
           createIcon('book-open', 'sm'),
-          'Mở Thư viện công thức (UI-13)'
+          'Mở Thư viện công thức'
         )
       });
     } else {

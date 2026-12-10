@@ -1673,6 +1673,32 @@ textarea.input {
   display: inline-flex;
 }
 
+.field-group > .search-wrap {
+  /* trong cột form, flex-basis 280px thành chiều cao: bỏ đi */
+  flex: none;
+  max-width: none;
+}
+
+.mobile-only {
+  display: none;
+}
+
+/* Bộ lọc gập: <details> có sẵn của trình duyệt, nút "Lọc (n)" là <summary>. */
+.card.filter-details {
+  padding: var(--space-3) var(--space-4);
+}
+.filter-details > summary {
+  list-style: none;
+  width: fit-content;
+  cursor: pointer;
+}
+.filter-details > summary::-webkit-details-marker {
+  display: none;
+}
+.filter-details[open] > summary {
+  margin-bottom: var(--space-3);
+}
+
 .search-wrap .input {
   padding-left: 40px;
   border-radius: var(--radius-pill);
@@ -2439,6 +2465,13 @@ tbody tr:hover,
 }
 
 @media(max-width:600px) {
+  /* Điện thoại: bớt thông tin phụ để nội dung chính lên màn đầu. */
+  .page-header__subtitle,
+  .page-header__title-row .badge,
+  .btn-reload,
+  .kpi-grid:not(.kpi-grid--keep) {
+    display: none;
+  }
   .app-shell {
     grid-template-columns: 1fr;
     min-height: 100vh;
@@ -2577,6 +2610,153 @@ tbody tr:hover,
   tbody td[colspan]::before,
   .data-table tbody td[colspan]::before {
     display: none;
+  }
+}
+
+@media(max-width:600px) {
+  /* Nút bật/tắt "⋯" / "Tùy chọn": chỉ có trên điện thoại. */
+  .mobile-only {
+    display: inline-flex;
+  }
+  .mobile-collapsible:not(.is-open) .mobile-extra {
+    display: none;
+  }
+  /* Nút đầu trang chung một hàng: nút chính giãn, nút phụ vừa chữ. */
+  .page-header__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .page-header__actions .btn {
+    width: auto;
+  }
+  .page-header__actions > .btn--primary {
+    flex: 1;
+  }
+  .page-header__actions.mobile-collapsible > .mobile-extra {
+    flex-basis: 100%;
+    order: 2;
+  }
+  .sync-card .meta-line.tabular {
+    display: none;
+  }
+
+  .desktop-only {
+    display: none !important;
+  }
+
+  /* Kho: ô tìm + nút Tìm một hàng; "Lọc thêm" chung hàng với nút lọc nhanh. */
+  .fridge-toolbar {
+    flex-wrap: nowrap;
+  }
+  .fridge-toolbar .search-wrap {
+    flex: 1 1 auto;
+    max-width: none;
+  }
+  .fridge-toolbar .actions {
+    margin: 0;
+    flex-wrap: nowrap;
+  }
+  .fridge-toolbar .actions .btn--primary {
+    width: auto;
+  }
+  .chip-row .filter-details[open] {
+    flex-basis: 100%;
+  }
+
+  /* Danh sách mua: mỗi danh sách một thẻ — tên + trạng thái, chạm để mở. */
+  .list-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px var(--space-3);
+    padding: var(--space-3);
+    cursor: pointer;
+  }
+  .list-table tbody td {
+    display: block;
+    padding: 0;
+  }
+  .list-table td::before,
+  .list-table .meter-block {
+    display: none;
+  }
+  .list-row__name strong {
+    font-size: 1.125rem;
+  }
+  .list-row__period {
+    grid-column: 1;
+    color: var(--ink-secondary);
+  }
+  .list-row__status {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  /* Danh sách đi chợ: mỗi món một dòng — tên + lượng bên trái, nút mua bên phải. */
+  .shop-card .card__sub,
+  .shop-card .card__head > .badge {
+    display: none;
+  }
+  .shop-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px var(--space-3);
+  }
+  .shop-table tbody td {
+    display: block;
+    padding: 0;
+  }
+  .shop-table td::before {
+    display: none;
+  }
+  .shop-table tbody td[colspan] {
+    grid-column: 1 / -1;
+  }
+  .shop-row__name {
+    grid-column: 1;
+  }
+  .shop-row__name strong {
+    font-size: 1.125rem;
+  }
+  .shop-table tbody tr {
+    padding: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-1);
+  }
+  .shop-card .category-group {
+    gap: 0;
+  }
+  .shop-card .category-group-head {
+    padding: var(--space-1) 0;
+  }
+  .shop-card .category-group-head .badge {
+    display: none;
+  }
+  .shop-row__qty {
+    grid-column: 1;
+    color: var(--ink-secondary);
+  }
+  .shop-row__actions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .shop-row__actions .actions {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+  .shop-row__actions .actions .btn--primary {
+    width: auto;
+  }
+  .shop-table tr.is-open .shop-row__actions,
+  .shop-table tr.is-open td.mobile-extra {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    margin-top: var(--space-2);
+  }
+  .shop-table tr.is-open .shop-row__actions .actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
 }
 

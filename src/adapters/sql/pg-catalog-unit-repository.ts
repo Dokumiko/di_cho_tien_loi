@@ -29,7 +29,7 @@ import { AppError } from '../../contracts/errors.js';
 import type { TxContext } from '../../contracts/tx.js';
 import { formatCanonicalDecimal } from '../../domain/shared/decimal.js';
 import { acquireCatalogWriteLock } from './catalog-lock.js';
-import { getPgClient } from './pg-tx-manager.js';
+import { getPgClient, resolveQueryable } from './pg-tx-manager.js';
 import { isPgErrorCode } from './pg-errors.js';
 import { escapeLikePattern } from './sql-search-utils.js';
 
@@ -39,10 +39,6 @@ import { escapeLikePattern } from './sql-search-utils.js';
  */
 
 type Queryable = Pick<Pool | PoolClient, 'query'>;
-
-function resolveQueryable(pool: Pool, tx?: TxContext): Queryable {
-  return tx ? getPgClient(tx) : pool;
-}
 
 function mapPgWriteError(error: unknown): never {
   if (error instanceof AppError) {

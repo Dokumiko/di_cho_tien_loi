@@ -34,7 +34,7 @@ import type { TxContext } from '../../contracts/tx.js';
 import { formatStandardQuantityDecimal } from '../../domain/inventory/lot.js';
 import { formatCanonicalDecimal } from '../../domain/shared/decimal.js';
 import { validateStockChangeMovements } from '../../domain/inventory/stock-change.js';
-import { getPgClient } from './pg-tx-manager.js';
+import { getPgClient, resolveQueryable } from './pg-tx-manager.js';
 import { rethrowMappedUniqueViolation } from './pg-errors.js';
 import { upsertPendingReminderTask } from './reminder-task-sql.js';
 import { escapeLikePattern } from './sql-search-utils.js';
@@ -93,10 +93,6 @@ interface LockedLotDbRow {
   version_no: number;
   expiry_date: string;
   storage_location: string;
-}
-
-function resolveQueryable(pool: Pool, tx?: TxContext): Queryable {
-  return tx ? getPgClient(tx) : pool;
 }
 
 function wrapInventoryReadError(error: unknown): never {

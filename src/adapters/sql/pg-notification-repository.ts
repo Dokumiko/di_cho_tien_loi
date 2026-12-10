@@ -1,4 +1,4 @@
-import type { Pool, PoolClient } from 'pg';
+import type { Pool } from 'pg';
 import type { Id } from '../../contracts/common.js';
 import type {
   AuthorizedInboxPageResult,
@@ -11,7 +11,7 @@ import type {
 } from '../../contracts/inbox.js';
 import type { TxContext } from '../../contracts/tx.js';
 import { isUuid } from '../../domain/shared/identifiers.js';
-import { getPgClient } from './pg-tx-manager.js';
+import { getPgClient, resolveQueryable } from './pg-tx-manager.js';
 
 /**
  * PostgreSQL implementation of `NotificationRepository` for N01–N03
@@ -21,10 +21,6 @@ import { getPgClient } from './pg-tx-manager.js';
  *   `read_at` is preserved idempotently and `chk_notification_recipient_read` is always respected.
  * - Never writes `INVENTORY_MOVEMENT` or mutates `inventory_lot.version_no`.
  */
-
-function resolveQueryable(pool: Pool, tx?: TxContext): Pool | PoolClient {
-  return tx ? getPgClient(tx) : pool;
-}
 
 interface InboxPageRow {
   total_count: number;

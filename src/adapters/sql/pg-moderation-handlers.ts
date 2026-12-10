@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolClient } from 'pg';
+import type { Pool } from 'pg';
 import type { Caller, Clock, Version } from '../../contracts/common.js';
 import type { ModerationTargetType } from '../../contracts/content-flag.js';
 import { AppError } from '../../contracts/errors.js';
@@ -10,7 +10,7 @@ import type {
   SafeSnippet
 } from '../../contracts/moderation.js';
 import type { TxContext } from '../../contracts/tx.js';
-import { getPgClient } from './pg-tx-manager.js';
+import { getPgClient, resolveQueryable } from './pg-tx-manager.js';
 
 /**
  * PostgreSQL implementations of the 5 ModerationTargetHandler contracts
@@ -27,10 +27,6 @@ import { getPgClient } from './pg-tx-manager.js';
  * - `INVENTORY_LOT`: never mutates food/unit/quantity of lots that have ledger movements.
  * - `FAMILY_GROUP`: no catalog standardization target — only APPROVED or REJECTED.
  */
-
-function resolveQueryable(pool: Pool, tx?: TxContext): Pool | PoolClient {
-  return tx ? getPgClient(tx) : pool;
-}
 
 class ShoppingItemModerationHandler implements ModerationTargetHandler {
   readonly targetType: ModerationTargetType = 'SHOPPING_ITEM';

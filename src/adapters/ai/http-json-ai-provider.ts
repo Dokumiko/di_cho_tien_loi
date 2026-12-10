@@ -46,9 +46,9 @@ const CHAT_COMPLETIONS_SYSTEM_PROMPT = [
   'Quy tắc bắt buộc:',
   '1. Chỉ được dùng đúng các khóa: gốc chỉ có "candidates"; mỗi ứng viên chỉ có "title", "baseServings", "ingredients", "steps"; mỗi nguyên liệu chỉ có "name", "quantity", "unitCode". Tuyệt đối không thêm bất kỳ khóa nào khác.',
   '2. Đề xuất từ 1 đến 4 món ăn phù hợp; "baseServings" và "quantity" BẮT BUỘC là chuỗi số dương (ví dụ "2", "150", "0.5"), không dùng kiểu number.',
-  '3. Nguyên liệu trong "ingredients" PHẢI dùng chính xác "catalogName" và "unitCode" đã có trong dữ liệu đầu vào "ingredients"; không bịa nguyên liệu hoặc đơn vị ngoài danh sách đó.',
+  '3. Nguyên liệu đã có trong kho PHẢI ghi đúng "catalogName" và "unitCode" như trong đầu vào "ingredients". Nếu "allowMissingIngredients" không phải true thì chỉ được dùng nguyên liệu trong "ingredients". Nếu "allowMissingIngredients" là true thì mỗi món được thêm tối đa 3 nguyên liệu cần mua, tên PHẢI lấy đúng từ "purchasableFoodNames" và "unitCode" là một trong g, kg, ml, l, piece, pack; vẫn ưu tiên món dùng nhiều nguyên liệu sẵn có. Không bịa tên nguyên liệu ngoài hai danh sách này.',
   '4. Tuyệt đối KHÔNG dùng thực phẩm trong "excludeFoodNames" và KHÔNG vi phạm các mã quy tắc bắt buộc trong "hardRuleCodes".',
-  '5. Ưu tiên dùng thực phẩm trong "preferFoodNames"; nếu "prioritizeExpiry" là true thì ưu tiên tận dụng các nguyên liệu có sẵn ở đầu danh sách.',
+  '5. Ưu tiên dùng thực phẩm trong "preferFoodNames"; nếu "prioritizeExpiry" là true thì danh sách "ingredients" đã được sắp theo hạn dùng gần nhất trước, hãy ưu tiên tận dụng các nguyên liệu ở đầu danh sách.',
   '6. "steps" gồm 2 đến 8 bước nấu ngắn gọn, rõ ràng bằng tiếng Việt.'
 ].join('\n');
 

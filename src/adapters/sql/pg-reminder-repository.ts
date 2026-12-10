@@ -513,16 +513,34 @@ export class PostgresReminderRepository implements ReminderRepository, ReminderR
     return mapRunRow(row);
   }
 
-  async hasScheduledRunForDate(businessDate: BusinessDate): Promise<boolean> {
+  async abandonStaleRunningRuns(finishedAt: Instant): Promise<number> {
+    const res = await this.pool.query(
+      `UPDATE reminder_run
+       SET status = CASE WHEN notified_count > 0 THEN 'PARTIAL' ELSE 'FAILED' END,
+           finished_at = GREATEST(started_at, $1::timestamptz)
+       WHERE status = 'RUNNING'`,
+      [finishedAt]
+    );
+    return res.rowCount ?? 0;
+  }
+
+  async hasScheduledRunForDate(
+    businessDate: BusinessDate,
+    options?: { readonly includeRunning?: boolean }
+  ): Promise<boolean> {
+    const statuses =
+      options?.includeRunning === false
+        ? ['SUCCEEDED', 'PARTIAL']
+        : ['SUCCEEDED', 'PARTIAL', 'RUNNING'];
     const res = await this.pool.query<{ exists: boolean }>(
       `SELECT EXISTS (
          SELECT 1
          FROM reminder_run
          WHERE trigger_type = 'SCHEDULED'
            AND business_date = $1::date
-           AND status IN ('SUCCEEDED', 'PARTIAL', 'RUNNING')
+           AND status = ANY($2::text[])
        ) AS exists`,
-      [businessDate]
+      [businessDate, statuses]
     );
     return res.rows[0]?.exists === true;
   }

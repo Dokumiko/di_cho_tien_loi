@@ -292,9 +292,7 @@ export function mountUi01Register(options: Ui01MountOptions): () => void {
     if (!validation.valid) {
       clearPasswords();
       statusSlot.appendChild(
-        createBanner('error', 'Vui lòng kiểm tra lại các trường thông tin bên dưới.', {
-          icon: createIcon('alert-circle', 'md')
-        })
+        createBanner('error', 'Vui lòng kiểm tra lại các trường thông tin bên dưới.')
       );
       applyFieldErrors(validation.fieldErrors);
       return;
@@ -317,9 +315,7 @@ export function mountUi01Register(options: Ui01MountOptions): () => void {
             mapped[fe.field] = fe.message;
           }
         }
-        const banner = createBanner('error', error.message, {
-          icon: createIcon('alert-circle', 'md')
-        });
+        const banner = createBanner('error', error.message);
         statusSlot.appendChild(banner);
         if (Object.keys(mapped).length > 0) {
           applyFieldErrors(mapped);
@@ -327,15 +323,11 @@ export function mountUi01Register(options: Ui01MountOptions): () => void {
           focusElement(banner);
         }
       } else if (error instanceof ApiNetworkError) {
-        const banner = createBanner('error', error.message, {
-          icon: createIcon('alert-circle', 'md')
-        });
+        const banner = createBanner('error', error.message);
         statusSlot.appendChild(banner);
         focusElement(banner);
       } else {
-        const banner = createBanner('error', 'Không thể đăng ký vào lúc này.', {
-          icon: createIcon('alert-circle', 'md')
-        });
+        const banner = createBanner('error', 'Không thể đăng ký vào lúc này.');
         statusSlot.appendChild(banner);
         focusElement(banner);
       }

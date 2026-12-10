@@ -185,7 +185,7 @@ export function mountUi04Group(options: Ui04MountOptions): () => void {
           createEl(
             'button',
             {
-              className: 'btn btn--sm',
+              className: 'btn btn--sm btn-reload',
               attrs: { type: 'button' },
               on: { click: () => void loadAll(selectedGroupScopeId) }
             },
@@ -209,15 +209,7 @@ export function mountUi04Group(options: Ui04MountOptions): () => void {
 
   function showStatus(kind: 'info' | 'success' | 'warn' | 'error', message: string): void {
     clearChildren(statusSlot);
-    const icon =
-      kind === 'error'
-        ? createIcon('alert-circle', 'md')
-        : kind === 'warn'
-          ? createIcon('alert-triangle', 'md')
-          : kind === 'success'
-            ? createIcon('check-circle', 'md')
-            : createIcon('info', 'md');
-    const banner = createBanner(kind, message, { icon });
+    const banner = createBanner(kind, message);
     statusSlot.appendChild(banner);
     if (kind === 'error' || kind === 'warn') {
       focusElement(banner);
@@ -413,9 +405,7 @@ export function mountUi04Group(options: Ui04MountOptions): () => void {
               clearChildren(modalErrorSlot);
               if (!confirmCheck.checked) {
                 modalErrorSlot.appendChild(
-                  createBanner('error', 'Bạn cần xác nhận trước khi chuyển quyền trưởng nhóm.', {
-                    icon: createIcon('alert-circle', 'md')
-                  })
+                  createBanner('error', 'Bạn cần xác nhận trước khi chuyển quyền trưởng nhóm.')
                 );
                 focusElement(confirmCheck);
                 return;
@@ -446,7 +436,7 @@ export function mountUi04Group(options: Ui04MountOptions): () => void {
                   const msg =
                     error instanceof Error ? error.message : 'Không thể chuyển quyền trưởng nhóm.';
                   modalErrorSlot.appendChild(
-                    createBanner('error', msg, { icon: createIcon('alert-circle', 'md') })
+                    createBanner('error', msg)
                   );
                 }
               } finally {
@@ -761,15 +751,12 @@ export function mountUi04Group(options: Ui04MountOptions): () => void {
                                   attrs: { type: 'button' },
                                   on: { click: () => options.onNavigateProfile() }
                                 },
-                                'Mở Hồ sơ để cấp quyền (UI-03)'
+                                'Mở Hồ sơ để cấp quyền'
                               );
                               const banner = createBanner(
                                 'success',
-                                `Đã tham gia nhóm "${inv.groupName}". Nếu muốn hệ thống dùng ràng buộc ăn uống của bạn cho nhóm này, hãy tự cấp quyền tại Hồ sơ (UI-03).`,
-                                {
-                                  icon: createIcon('check-circle', 'md'),
-                                  action: profileLink
-                                }
+                                `Đã tham gia nhóm "${inv.groupName}". Nếu muốn hệ thống dùng ràng buộc ăn uống của bạn cho nhóm này, hãy tự cấp quyền tại Hồ sơ.`,
+                                { action: profileLink }
                               );
                               statusSlot.appendChild(banner);
                               await loadAll(inv.groupId);
@@ -918,7 +905,7 @@ export function mountUi04Group(options: Ui04MountOptions): () => void {
       );
     } else if (groupLoadError) {
       contentHost.appendChild(
-        createBanner('error', groupLoadError, { icon: createIcon('alert-circle', 'md') })
+        createBanner('error', groupLoadError)
       );
       contentHost.appendChild(
         createEl(
@@ -1060,7 +1047,6 @@ export function mountUi04Group(options: Ui04MountOptions): () => void {
           isLeader
             ? createBadge('Vai trò của bạn: Trưởng nhóm', 'family', 'crown')
             : createBadge('Vai trò của bạn: Thành viên', 'muted'),
-          createBadge(`Phiên bản ${group.version}`, 'muted'),
           group.description ? createEl('span', {}, group.description) : null
         )
       );

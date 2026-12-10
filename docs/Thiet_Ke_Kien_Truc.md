@@ -2,9 +2,9 @@
 
 - **Dự án:** Đi chợ tiện lợi
 - **Môn học:** Thiết kế và xây dựng phần mềm
-- **Tài liệu liên quan:** `De_Bai.md`, `# BÁO CÁO MÔ HÌNH HÓA YÊU CẦU.md`, `AGENTS.md`
-- **Trạng thái:** Thiết kế kiến trúc đề xuất cho giai đoạn Week 2
-- **Quy ước:** `[ĐB]` là nội dung từ đề bài; `[ĐX]` là lựa chọn mô hình hóa cần xác nhận khi thiết kế chi tiết. Tài liệu này mô tả kiến trúc, không khẳng định các thành phần đã được lập trình.
+- **Tài liệu liên quan:** `De_Bai.md`, `# BÁO CÁO MÔ HÌNH HÓA YÊU CẦU.md`, `Thiet_Ke_Co_So_Du_Lieu.md`, `Thiet_Ke_Chi_Tiet/`
+- **Trạng thái:** Đã chốt và đã hiện thực trong `src/` (Node.js 22 + TypeScript + Express + PostgreSQL 15). Bảng ánh xạ lớp ↔ package ở §3.4.
+- **Quy ước:** `[ĐB]` là nội dung từ đề bài; `[ĐX]` là lựa chọn mô hình hóa cần xác nhận khi thiết kế chi tiết.
 
 ## 1. Mục đích và phạm vi
 
@@ -79,7 +79,31 @@ Lựa chọn này thể hiện nguyên tắc “divide and conquer”, cohesion 
 5. AI Facade thuộc Business/Integration, không để UI gọi trực tiếp dịch vụ AI bên ngoài.
 6. Scheduler gọi service nghiệp vụ hoặc repository qua interface nội bộ; không giả lập một người dùng và không dùng phiên tương tác.
 
-**Làm rõ dependency khi thiết kế TV2 (V-QD01):** sơ đồ ba lớp biểu diễn luồng gọi runtime. Hợp đồng repository do nghiệp vụ sở hữu về trách nhiệm, đặt trong package hợp đồng trung lập; service và implementation SQL cùng phụ thuộc hợp đồng, không phụ thuộc nhau qua lớp cụ thể. Việc tạo instance nằm ở bootstrap. Không hiểu DIP là cho phép SQL phụ thuộc Controller/UI; package tổng thể vẫn do TV1 tích hợp.
+**Chiều phụ thuộc mã nguồn khác chiều gọi lúc chạy.** Sơ đồ ba lớp ở §3.2 biểu diễn luồng gọi runtime (trên → dưới). Ở mức mã nguồn, interface Repository/Provider/Guard được đặt trong package hợp đồng trung lập `contracts`; service nghiệp vụ và implementation SQL/AI **cùng phụ thuộc vào `contracts`**, không phụ thuộc trực tiếp vào nhau (Dependency Inversion). Việc tạo instance và nối dây nằm ở `bootstrap/container.ts` (composition root). Vì vậy chính xác hơn, kiến trúc là **phân lớp 3 lớp logic + đảo phụ thuộc kiểu Ports & Adapters**.
+
+### 3.4. Ánh xạ ba lớp logic sang package mã nguồn
+
+| Lớp logic | Package trong `src/` | Ví dụ lớp |
+|---|---|---|
+| Presentation | `presentation/web` (controllers, middleware, client SPA) | `InventoryController`, `csrf`/`session` middleware, `ui-14-ai-suggest.ts` |
+| Business – điều phối UC | `application/*` | `ShoppingService`, `InventoryService`, `AIRecipeFacade` |
+| Business – quy tắc thuần | `domain/*` | `FefoAllocator`, `ShortageCalculator`, `ConversionPolicy`, `RecipeValidationService` |
+| Hợp đồng (port) | `contracts/*` | `FoodInventoryRepository`, `AIRecipeProvider`, `IAccessGuard`, DTO |
+| Data Access / Tích hợp (adapter) | `adapters/sql`, `adapters/ai`, `adapters/schedule`, `adapters/push` | `PostgresFoodInventoryRepository`, `HttpJsonAIProvider`, `ReminderScheduler`, `WebPushGateway` |
+| Lắp ghép | `bootstrap` | `container.ts`, `app.ts`, `server.ts` |
+
+Quy tắc được kiểm bằng grep import: `domain`, `application`, `contracts` không import `express`, `pg` hay `adapters`; `presentation` không import `adapters`.
+
+**Bổ sung 10/12/2026: PWA và Web Push.** Thông báo đẩy được thêm như một adapter tích hợp mới, không đổi kiến trúc:
+
+| Lớp | Thành phần |
+|---|---|
+| Presentation | `PushController` (P01–P03), `client/push-client.ts`, `public/sw.js`, `public/manifest.webmanifest` |
+| Business | `PushSubscriptionService` (kiểm tra đầu vào, chặn SSRF); `ExpiryReminderService` gọi `PushNotifier` **sau khi commit** TX-04 |
+| Hợp đồng | `contracts/push.ts`: `PushNotifier`, `PushSubscriptionStore`, `PushMessage` |
+| Adapter | `adapters/push/WebPushGateway` (thư viện `web-push`, bảng `PUSH_SUBSCRIPTION`) |
+
+Push là kênh phụ: hộp thư vẫn là nguồn sự thật, lỗi gửi không rollback nhắc hạn. Thiếu khóa VAPID thì container truyền `null` và hệ thống chạy như cũ. Chi tiết ở [Tài liệu hệ thống §9](Tai_Lieu_He_Thong.md#9-pwa-và-thông-báo-đẩy).
 
 ## 4. Các lớp và thành phần
 
@@ -103,17 +127,17 @@ Các nhóm service/control chính:
 
 | Thành phần | Trách nhiệm chính | Use Case/cơ chế liên quan |
 |---|---|---|
-| `AccountAndGroupService` | Phiên, hồ sơ, phạm vi, nhóm, thành viên và quyền | UC-01–UC-04, FN-01–FN-02 |
+| `RegistrationService`, `AuthenticationService`, `ProfileService`, `GroupService`, `MembershipService` (`application/identity`) | Phiên, hồ sơ, phạm vi, nhóm, thành viên và quyền | UC-01–UC-04, FN-01–FN-02 |
 | `ShoppingService` | Danh sách, phân công, trạng thái mua, khóa lặp và giao dịch mua | UC-05–UC-06, FR-01–FR-05 |
 | `InventoryService` | Tạo/sửa lô, sử dụng, loại bỏ, FEFO, không âm tồn và lịch sử | UC-06–UC-07, FR-06–FR-10 |
 | `MealPlanningService` | Kế hoạch, phân bổ tồn theo ngày và tính nguyên liệu thiếu | UC-08–UC-09, FR-11–FR-13 |
-| `RecipeAndReportService` | Tra cứu công thức, bộ sưu tập và báo cáo giao dịch | UC-10, UC-12–UC-13, FR-14–FR-20 |
-| `AI Facade` | Chuẩn hóa yêu cầu, gọi AI, hậu kiểm, xếp hạng và dự phòng | UC-11, DC-03, FN-04 |
-| `AdminAndMonitoringService` | Danh mục, đơn vị, công thức chuẩn, kiểm duyệt, tài khoản và giám sát | UC-14–UC-16, FR-22–FR-25 |
-| `Reminder Scheduler` | Kích hoạt và thử lại INT-01 | FR-08, DC-04, FN-06 |
+| `RecipeService`, `RecipeCollectionService` (`application/recipes`), `ReportQueryService` (`application/reports`) | Tra cứu công thức, bộ sưu tập và báo cáo giao dịch | UC-10, UC-12–UC-13, FR-14–FR-20 |
+| `AIRecipeFacade` | Chuẩn hóa yêu cầu, gọi AI, hậu kiểm, xếp hạng và dự phòng | UC-11, DC-03, FN-04 |
+| `CatalogAdminService`, `ModerationService`, `AdminAccountService`, `MonitoringService` | Danh mục, đơn vị, công thức chuẩn, kiểm duyệt, tài khoản và giám sát | UC-14–UC-16, FR-22–FR-25 |
+| `ReminderScheduler` (`adapters/schedule`) | Kích hoạt và thử lại INT-01 | FR-08, DC-04, FN-06 |
 | `Notification Inbox` | Lưu/đọc thông báo đúng người nhận và phạm vi | UC-07, DC-04 |
 
-Tên trên là tên thành phần kiến trúc; các lớp thiết kế cụ thể sẽ được tách tiếp khi lập biểu đồ lớp và sequence diagram. Không gom toàn bộ hành vi vào một `SystemController` hoặc một lớp “God class”.
+Tên trên là tên lớp thật trong mã nguồn; biểu đồ lớp chi tiết ở `Thiet_Ke_Chi_Tiet/Thiet_ke_chi_tiet_hop_nhat_de_xuat/Class_Diagram.md`. Không gom toàn bộ hành vi vào một `SystemController` hoặc một lớp “God class”.
 
 ### 4.3. Data Access Layer — truy cập dữ liệu
 
@@ -121,7 +145,7 @@ Tên trên là tên thành phần kiến trúc; các lớp thiết kế cụ th�
 |---|---|
 | `FoodInventoryRepository` | Đọc/ghi lô, số lượng, hạn, phiên bản; hỗ trợ transaction sử dụng/nhập/điều chỉnh. Nhắc hạn chỉ đọc, không giảm lượng. |
 | `CatalogUnitRepository` | Danh mục thực phẩm, đơn vị, tỷ lệ quy đổi hợp lệ, công thức chuẩn và phiên bản dữ liệu. |
-| `CoreDataRepository` | Tài khoản, nhóm, danh sách, kế hoạch, công thức cá nhân, sự kiện lịch sử, thông báo và nhật ký vận hành. |
+| Các repository theo aggregate (`IdentityRepository`, `GroupRepository`, `ShoppingRepository`, `MealPlanRepository`, `RecipeRepository`, `NotificationRepository`, `ReminderRepository`, …) | Tài khoản, nhóm, danh sách, kế hoạch, công thức cá nhân, sự kiện lịch sử, thông báo và nhật ký vận hành. Mỗi interface nằm trong `contracts`, hiện thực `Postgres…Repository` nằm trong `adapters/sql`. |
 
 Các repository không thay thế quy tắc nghiệp vụ. Ví dụ, `FoodInventoryRepository` cung cấp thao tác nguyên tử; `InventoryService` mới quyết định một lần sử dụng hợp lệ, quyền của người dùng, FEFO và nguyên nhân điều chỉnh.
 
@@ -213,7 +237,7 @@ end note
 4. TransactionManager của lớp truy cập dữ liệu commit một lần theo điều phối ShoppingService; các repository không commit riêng. Nếu lỗi trước commit thì không có lô và dòng vẫn chưa mua.
 5. Sau commit, phát tín hiệu nội bộ cho Scheduler. Nếu việc nhắc lỗi, giao dịch mua vẫn giữ nguyên và sự kiện được thử lại.
 
-Chi tiết phần TV2 được đặc tả tại `Thiet_Ke_Chi_Tiet/TV2_Dang_The_Vinh.md`, SQ-05/SQ-06. Đây không phải tuyên bố đã tích hợp thiết kế toàn nhóm.
+Sequence diagram chi tiết: `Thiet_Ke_Chi_Tiet/Thiet_ke_chi_tiet_hop_nhat_de_xuat/Sequence/TV2.md` (SQ-05/SQ-06).
 
 ### 5.2. Luồng sử dụng thực phẩm
 
@@ -357,7 +381,7 @@ Các chỉ tiêu PF-01–PF-05, RL-06–RL-07 và US-04–US-05 là đề xuất
 
 ### 11.1. Core nên triển khai
 
-- Một ứng dụng web client–server với ba lớp rõ ràng.
+- Một ứng dụng web client–server phân 3 lớp logic, đảo phụ thuộc qua `contracts` (§3.4).
 - Xác thực, phân quyền theo phạm vi, kiểm tra object ID và mật khẩu băm.
 - Danh sách, mua/nhập kho, kho, sử dụng/loại bỏ, công thức và kế hoạch ở mức cần thiết.
 - Repository thống nhất cho kho và chuẩn hóa đơn vị.
@@ -365,10 +389,11 @@ Các chỉ tiêu PF-01–PF-05, RL-06–RL-07 và US-04–US-05 là đề xuất
 - AI Facade với provider có thể thay thế, hậu kiểm và thư viện dự phòng.
 - Log an toàn, kiểm thử hồi quy cho các kịch bản E2E-01–E2E-06.
 
-### 11.2. Mô tả để thể hiện kiến thức, chưa bắt buộc coding ngay
+### 11.2. Phần mở rộng đã hiện thực và phần chưa cam kết
 
 - Component/deployment diagram và các interface abstraction.
-- optimistic locking/idempotency đầy đủ ở mọi UC; trong core ưu tiên UC-05 và UC-06 trước.
+- Optimistic locking (`expectedVersion`) và `Idempotency-Key` **đã hiện thực** cho các thao tác ghi; lý do giữ: nhiều thành viên gia đình cùng bấm "đã mua" một mục không được nhập kho hai lần.
+- Kiểm duyệt nội dung, giám sát vận hành, phiên bản hóa công thức là **mở rộng ngoài MVP** đã làm; khi thiếu thời gian demo có thể bỏ qua mà không ảnh hưởng luồng chính.
 - Các chỉ tiêu hiệu năng PF-01–PF-05, backup/RPO/RTO và availability chưa được tuyên bố đạt.
 - Bộ đánh giá AI-T01–AI-T08 cần được chuẩn bị cùng test data ẩn danh.
 
@@ -378,9 +403,9 @@ Microservices, message broker, Kubernetes, thanh toán thật, tích hợp siêu
 
 ## 12. Hạn chế và quyết định cần xác nhận
 
-1. Công nghệ cụ thể của frontend/backend/database chưa được chốt trong tài liệu yêu cầu; nhóm cần chọn một stack đơn giản và cập nhật quyết định `[ĐX]` trước coding.
+1. Công nghệ đã chốt (Quyet_Dinh Q7): Node.js 22 + TypeScript strict + Express 4 + PostgreSQL ≥ 15; frontend SPA TypeScript thuần phục vụ cùng origin.
 2. Theo V-QD04 của TV2, polling 2 giây khi trang danh sách đang mở là phương án thiết kế cho UI-06, có dừng khi tab ẩn và không chồng request; đây chưa phải bằng chứng đạt NFR-01/p95. Khi tích hợp toàn nhóm, TV4/TV5 xác nhận hoặc điều chỉnh hợp đồng cập nhật nhưng giữ kiểm soát version/xung đột; không dùng WebSocket chỉ để đạt cảm giác realtime.
-3. Trong thiết kế TV2, V-QD04 chọn lịch 08:00 Asia/Ho_Chi_Minh và retry cấu hình qua task cùng DB; cửa sổ 0–3 ngày không đổi. Đây là lựa chọn thiết kế, chưa chứng minh đạt các ngưỡng hiệu năng. Timeout AI 10 giây và quyết định riêng của module AI vẫn chờ chủ module, không được TV2 tự chốt.
+3. Trong thiết kế TV2, V-QD04 đề xuất lịch quét hằng ngày ban đầu là 08:00 Asia/Ho_Chi_Minh và bản thử cấu hình mặc định thành **17:00** (`REMINDER_CRON=0 17 * * *`, `[BT-R04]`) kèm retry qua task cùng DB; cửa sổ 0–3 ngày không đổi. Đây là lựa chọn thiết kế, chưa chứng minh đạt các ngưỡng hiệu năng. Timeout AI 10 giây và quyết định riêng của module AI vẫn chờ chủ module, không được TV2 tự chốt.
 4. Các sequence diagram, lớp phân tích `boundary/control/entity`, class diagram và mô hình dữ liệu sẽ cụ thể hóa kiến trúc này. Không tạo class hoặc bảng mới nếu chưa có trách nhiệm và truy vết.
 5. Khi một lựa chọn làm thay đổi tên Actor, mã UC, trạng thái GT-04/GT-16–GT-21 hoặc ranh giới INT-01, phải cập nhật báo cáo mô hình hóa yêu cầu trước khi coding.
 
@@ -395,5 +420,5 @@ Microservices, message broker, Kubernetes, thanh toán thật, tích hợp siêu
 - [x] Có kiểm soát xác thực, phân quyền, IDOR/BOLA, SQL Injection và XSS ở đúng lớp.
 - [x] Có traceability tới UC, FR/NFR, DC và SP.
 - [x] Phân biệt phần mô tả kiến trúc, phần core triển khai và phần ngoài phạm vi.
-- [x] Đã có data model riêng tại `Thiet_Ke_Co_So_Du_Lieu.md`; class/sequence phần TV2 tại `Thiet_Ke_Chi_Tiet/TV2_Dang_The_Vinh.md`.
-- [ ] Chưa hợp nhất class/sequence/package chi tiết toàn nhóm; chờ sản phẩm các chủ module, không suy ra hoàn thành từ phần TV2.
+- [x] Đã có data model riêng tại `Thiet_Ke_Co_So_Du_Lieu.md`.
+- [x] Đã hợp nhất bản đề xuất thiết kế chi tiết (`TKCT-BT-1.0`) tại `Thiet_Ke_Chi_Tiet/Thiet_ke_chi_tiet_hop_nhat_de_xuat/` và hiện thực bản thử trong `src/` (mốc review chéo M3/M4 của nhóm gốc vẫn đang mở).

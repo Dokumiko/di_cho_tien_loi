@@ -107,7 +107,7 @@ export class ShortageCalculator {
    */
   calculate(
     datedNeeds: readonly DatedNeed[],
-    snapshot: Pick<InventorySnapshot, 'lots'>
+    snapshot: Pick<InventorySnapshot, 'lots'> & { readonly businessDate?: BusinessDate }
   ): ShortageLine[] {
     if (datedNeeds.length === 0) {
       return [];
@@ -134,6 +134,10 @@ export class ShortageCalculator {
     const groupedList: GroupedDatedNeed[] = [];
 
     for (const need of sortedNeeds) {
+      // Meals already in the past must not claim today's stock (nor count yesterday-expired lots).
+      if (snapshot.businessDate !== undefined && need.needDate < snapshot.businessDate) {
+        continue;
+      }
       const qty = new ExactDecimal(need.standardQuantity);
       if (qty.lt(0)) {
         throw AppError.validationFailed('Nhu cầu nguyên liệu không được âm.', undefined, 'VALIDATION_FAILED');

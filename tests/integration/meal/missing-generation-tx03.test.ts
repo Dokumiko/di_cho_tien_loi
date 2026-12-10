@@ -744,7 +744,8 @@ describe('T-25 Missing Generation & ShoppingListWritePort (UC-09, E1–E2, TX-03
     const alice = await registerAndLogin(app, 'alice_dbt13', 'alice_dbt13@example.com');
     const bob = await registerAndLogin(app, 'bob_dbt13', 'bob_dbt13@example.com');
 
-    // Create plan needing 300g waterSpinach on 2026-11-20
+    // Create plan needing 300g waterSpinach on 2026-11-21 (still current after the midnight crossing below;
+    // past-dated meals are deliberately excluded from shortage generation)
     const planRes = await request(app)
       .post(`/api/v1/scopes/${alice.personalScopeId}/meal-plans`)
       .set('Origin', ALLOWED_ORIGIN)
@@ -753,11 +754,11 @@ describe('T-25 Missing Generation & ShoppingListWritePort (UC-09, E1–E2, TX-03
       .set('Content-Type', 'application/json')
       .send({
         planType: 'DAY',
-        startDate: '2026-11-20',
-        endDate: '2026-11-20',
+        startDate: '2026-11-21',
+        endDate: '2026-11-21',
         slots: [
           {
-            mealDate: '2026-11-20',
+            mealDate: '2026-11-21',
             mealType: 'DINNER',
             dishes: [{ recipeVersionId: SEED_IDS.recipes.stirFriedSpinachV1, servings: '2' }]
           }
@@ -1087,5 +1088,99 @@ describe('T-25 Missing Generation & ShoppingListWritePort (UC-09, E1–E2, TX-03
       });
     expect(retryAfterFail.status).toBe(201);
     expect(retryAfterFail.body.resultCode).toBe('UPDATED');
+  });
+
+  it('UC-08/UC-09: D6 getRequirements and E1 missing-preview return identical shortages on a weekly plan with past and future meals', async () => {
+    const alice = await registerAndLogin(app, 'alice_uc08_uc09', 'alice_uc08_uc09@example.com');
+
+    // Plan created on 2026-11-20 covering 2026-11-20 (today) and 2026-11-22 (future):
+    // Both days use stirFriedSpinachV1 (servings=2 -> 300g waterSpinach each).
+    const planRes = await request(app)
+      .post(`/api/v1/scopes/${alice.personalScopeId}/meal-plans`)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Cookie', alice.cookie)
+      .set('X-CSRF-Token', alice.csrfToken)
+      .set('Content-Type', 'application/json')
+      .send({
+        planType: 'WEEK',
+        startDate: '2026-11-20',
+        endDate: '2026-11-26',
+        slots: [
+          {
+            mealDate: '2026-11-20',
+            mealType: 'LUNCH',
+            dishes: [
+              {
+                recipeVersionId: SEED_IDS.recipes.stirFriedSpinachV1,
+                candidateId: null,
+                servings: '2'
+              }
+            ]
+          },
+          {
+            mealDate: '2026-11-22',
+            mealType: 'DINNER',
+            dishes: [
+              {
+                recipeVersionId: SEED_IDS.recipes.stirFriedSpinachV1,
+                candidateId: null,
+                servings: '2'
+              }
+            ]
+          }
+        ]
+      });
+    expect(planRes.status).toBe(201);
+    const planId = planRes.body.planId as string;
+
+    // Stock: 200g waterSpinach expiring 2026-11-25
+    await addLot(
+      app,
+      alice,
+      alice.personalScopeId,
+      SEED_IDS.foods.waterSpinach,
+      'Rau muống',
+      '200',
+      SEED_IDS.conversions.gToG,
+      '2026-11-25'
+    );
+
+    // Advance clock to 2026-11-21 10:00 VN so 2026-11-20 is now in the past (< businessDate)
+    fixedClock.setNow(new Date('2026-11-21T03:00:00.000Z'));
+
+    const d6Res = await request(app)
+      .get(`/api/v1/scopes/${alice.personalScopeId}/meal-plans/${planId}/requirements`)
+      .set('Cookie', alice.cookie);
+    expect(d6Res.status).toBe(200);
+    expect(d6Res.body.businessDate).toBe('2026-11-21');
+
+    const e1Res = await request(app)
+      .post(`/api/v1/scopes/${alice.personalScopeId}/meal-plans/${planId}/missing-preview`)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Cookie', alice.cookie)
+      .set('X-CSRF-Token', alice.csrfToken)
+      .set('Content-Type', 'application/json')
+      .send({
+        mode: 'NEW',
+        newList: {
+          name: 'Danh sách kiểm chứng UC-08/UC-09',
+          periodType: 'WEEK',
+          startDate: '2026-11-21',
+          endDate: '2026-11-26'
+        }
+      });
+    expect(e1Res.status).toBe(200);
+
+    // Both D6 and E1 MUST skip 2026-11-20 (< businessDate 2026-11-21) and allocate all 200g to 2026-11-22 -> missing 100g
+    expect(d6Res.body.lines).toEqual(e1Res.body.lines);
+    expect(d6Res.body.lines).toHaveLength(1);
+    expect(d6Res.body.lines[0]).toMatchObject({
+      foodId: SEED_IDS.foods.waterSpinach,
+      needDate: '2026-11-22',
+      requiredQuantity: '300',
+      allocatedQuantity: '200',
+      missingQuantity: '100',
+      proposedPurchaseQuantity: '100'
+    });
   });
 });

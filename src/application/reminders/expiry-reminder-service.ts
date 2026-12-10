@@ -5,6 +5,7 @@ import type { BusinessDate, Clock, Id, Version } from '../../contracts/common.js
 import { AppError, isUniqueConstraintError } from '../../contracts/errors.js';
 import type { InventoryReadRepository } from '../../contracts/inventory.js';
 import type { MonitoringSink } from '../../contracts/monitoring.js';
+import type { PushNotifier } from '../../contracts/push.js';
 import type {
   ExpiryNotificationWriter,
   ReminderOutcome,
@@ -15,8 +16,11 @@ import type {
 } from '../../contracts/reminders.js';
 import type { TransactionManager } from '../../contracts/tx.js';
 import {
+  buildExpiryDigestCopy,
   buildExpiryNotificationCopy,
   computeRunStatus,
+  type ExpiryDigestItem,
+  isPushQuietHour,
   DEFAULT_REMINDER_BATCH_LIMIT,
   DEFAULT_RETRY_BACKOFF_SECONDS,
   evaluateExpiryEligibility,
@@ -42,6 +46,14 @@ export interface ExpiryReminderServiceOptions {
   readonly batchLimit?: number;
   readonly backoffSeconds?: readonly number[];
   readonly timeZone?: string;
+  /** Optional Web Push of committed reminders (PWA). Null/undefined = inbox only. */
+  readonly pushNotifier?: PushNotifier | null;
+}
+
+/** Một lô vừa được nhắc (đã commit), chờ gom vào push tóm tắt cuối lần chạy. */
+interface PendingPush {
+  readonly recipientIds: readonly Id[];
+  readonly item: ExpiryDigestItem;
 }
 
 function extractErrorCode(error: unknown): string {
@@ -61,6 +73,7 @@ export class ExpiryReminderService {
   private readonly batchLimit: number;
   private readonly backoffSeconds: readonly number[];
   private readonly timeZone: string;
+  private readonly pushNotifier: PushNotifier | null;
 
   constructor(
     private readonly readRepo: InventoryReadRepository,
@@ -79,6 +92,7 @@ export class ExpiryReminderService {
     );
     this.backoffSeconds = options.backoffSeconds ?? DEFAULT_RETRY_BACKOFF_SECONDS;
     this.timeZone = options.timeZone ?? APP_TIMEZONE;
+    this.pushNotifier = options.pushNotifier ?? null;
   }
 
   /**
@@ -107,6 +121,7 @@ export class ExpiryReminderService {
     let notifiedCount = 0;
     let failedCount = 0;
     let fatalError = false;
+    const pendingPush: PendingPush[] = [];
 
     const recordOutcome = (outcome: ReminderOutcome): void => {
       scannedCount += 1;
@@ -125,7 +140,8 @@ export class ExpiryReminderService {
             lotId,
             runBusinessDate,
             now,
-            correlationId
+            correlationId,
+            pendingPush
           );
           recordOutcome(outcome);
         }
@@ -139,7 +155,8 @@ export class ExpiryReminderService {
               candidateLotId,
               runBusinessDate,
               now,
-              correlationId
+              correlationId,
+              pendingPush
             );
             recordOutcome(outcome);
           }
@@ -164,7 +181,8 @@ export class ExpiryReminderService {
               dueLotId,
               runBusinessDate,
               now,
-              correlationId
+              correlationId,
+              pendingPush
             );
             recordOutcome(outcome);
           }
@@ -195,25 +213,70 @@ export class ExpiryReminderService {
         : 'FAILED'
       : computeRunStatus(scannedCount, failedCount);
 
-    return this.reminderRepo.finishRun(runId, {
+    const summary = await this.reminderRepo.finishRun(runId, {
       status,
       finishedAt,
       scannedCount,
       notifiedCount,
       failedCount
     });
+
+    // Gom push sau khi mọi lô đã commit và reminder_run đã chốt để Web Push không giữ trạng thái RUNNING.
+    const tag =
+      trigger === 'LOT_CHANGED' && lotId !== null
+        ? lotId
+        : trigger === 'RETRY'
+          ? `expiry-retry-${runId}`
+          : `expiry-digest-${runBusinessDate}`;
+    await this.sendDigestPush(pendingPush, now, tag);
+
+    return summary;
+  }
+
+  /**
+   * Push tóm tắt: mỗi người nhận đúng 1 push cho mọi lô vừa được nhắc trong lần chạy.
+   * Giờ yên lặng (22:00–06:00) thì bỏ push, chỉ còn hộp thư — áp cho mọi trigger
+   * (LOT_CHANGED, RETRY, quét bù khi khởi động). Lỗi push không ảnh hưởng kết quả lần chạy.
+   */
+  private async sendDigestPush(pending: readonly PendingPush[], now: Date, tag: string): Promise<void> {
+    if (!this.pushNotifier || pending.length === 0 || isPushQuietHour(now, this.timeZone)) {
+      return;
+    }
+    const itemsByAccount = new Map<Id, ExpiryDigestItem[]>();
+    for (const entry of pending) {
+      for (const accountId of entry.recipientIds) {
+        const items = itemsByAccount.get(accountId) ?? [];
+        items.push(entry.item);
+        itemsByAccount.set(accountId, items);
+      }
+    }
+    for (const [accountId, items] of itemsByAccount) {
+      const copy = buildExpiryDigestCopy(items);
+      try {
+        await this.pushNotifier.notifyAccounts([accountId], {
+          title: copy.title,
+          body: copy.body,
+          url: '#/notifications',
+          tag
+        });
+      } catch {
+        // Notifier tự nuốt lỗi; chặn thêm ở đây để push không bao giờ làm hỏng lần chạy.
+      }
+    }
   }
 
   /**
    * R03 per-lot TX-04 processor.
    * Each lot runs in its own transaction so one lot's failure never rolls back other lots.
+   * A committed NOTIFIED lot is appended to `pendingPush`; `run()` sends the push afterwards.
    */
   async processLot(
     runId: Id,
     lotId: Id,
     today?: BusinessDate,
     nowOverride?: Date,
-    correlationId: string = randomUUID()
+    correlationId: string = randomUUID(),
+    pendingPush?: PendingPush[]
   ): Promise<ReminderOutcome> {
     const scopeId = await this.reminderRepo.scopeOfLot(lotId);
     if (scopeId === null) {
@@ -434,6 +497,11 @@ export class ExpiryReminderService {
 
       await this.txManager.commit(tx);
       committed = true;
+      // Chỉ đưa vào hàng chờ push SAU commit: nhắc đã rollback không bao giờ tới điện thoại.
+      pendingPush?.push({
+        recipientIds,
+        item: { enteredName: lot.enteredName, expiryDate: lot.expiryDate, daysLeft: eligibility.daysLeft }
+      });
       return { lotId, result: 'NOTIFIED' };
     } catch (error) {
       if (!committed) {

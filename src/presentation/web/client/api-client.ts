@@ -1424,6 +1424,24 @@ export class ApiClient {
     );
   }
 
+  /** P01: GET /api/v1/push/public-key (null = server has no VAPID keys, push off) */
+  getPushPublicKey(): Promise<{ readonly publicKey: string | null }> {
+    return this.request<{ readonly publicKey: string | null }>('GET', '/push/public-key');
+  }
+
+  /** P02: POST /api/v1/push/subscriptions (body = PushSubscription.toJSON()) */
+  subscribePush(subscription: PushSubscriptionJSON): Promise<void> {
+    return this.request<void>('POST', '/push/subscriptions', { body: subscription });
+  }
+
+  /** P03: POST /api/v1/push/subscriptions/remove */
+  unsubscribePush(endpoint: string): Promise<void> {
+    return this.request<void>('POST', '/push/subscriptions/remove', {
+      body: { endpoint },
+      skipGlobalAuthHooks: true
+    });
+  }
+
   /** N01: GET /api/v1/notifications */
   listInbox(
     query: {

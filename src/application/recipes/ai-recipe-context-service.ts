@@ -56,6 +56,8 @@ import {
  */
 
 const MAX_OPTION_ARRAY_ITEMS = 100;
+const MAX_PURCHASABLE_FOOD_NAMES = 200;
+const NON_ANONYMOUS_NAME = /@|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 export { assertAnonymizedProviderPayload };
 
@@ -63,6 +65,7 @@ interface ValidatedSuggestOptions {
   readonly servings: DecimalString;
   readonly cookDate: BusinessDate;
   readonly prioritizeExpiry: boolean;
+  readonly allowMissingIngredients: boolean;
   readonly dinerIds: readonly Id[];
   readonly preferFoodIds: readonly Id[];
   readonly excludeFoodIds: readonly Id[];
@@ -165,7 +168,10 @@ export class AIRecipeContextService {
       tx
     );
 
-    return this.assembleContext(access, validated, constraintBundle, tx);
+    return this.assembleContext(access, validated, constraintBundle, tx, {
+      isRecheck: false,
+      includePurchasableFoods: true
+    });
   }
 
   async refreshContext(
@@ -206,7 +212,10 @@ export class AIRecipeContextService {
       );
     }
 
-    return this.assembleContext(currentAccess, validated, currentBundle, tx);
+    return this.assembleContext(currentAccess, validated, currentBundle, tx, {
+      isRecheck: false,
+      includePurchasableFoods: false
+    });
   }
 
   /**
@@ -236,13 +245,17 @@ export class AIRecipeContextService {
       servings: params.servings,
       cookDate: params.cookDate,
       prioritizeExpiry: params.prioritizeExpiry,
+      allowMissingIngredients: false, // recheck never calls the provider
       dinerIds: params.dinerIds,
       preferFoodIds: [],
       excludeFoodIds: params.excludeFoodIds,
       additionalRules: params.additionalRules
     };
 
-    return this.assembleContext(access, validated, constraintBundle, tx, true);
+    return this.assembleContext(access, validated, constraintBundle, tx, {
+      isRecheck: true,
+      includePurchasableFoods: false
+    });
   }
 
   private validateCommandInput(
@@ -375,6 +388,7 @@ export class AIRecipeContextService {
       servings: formatCanonicalDecimal(servings),
       cookDate,
       prioritizeExpiry: input.prioritizeExpiry ?? false,
+      allowMissingIngredients: input.allowMissingIngredients ?? false,
       dinerIds,
       preferFoodIds,
       excludeFoodIds,
@@ -387,8 +401,13 @@ export class AIRecipeContextService {
     validated: ValidatedSuggestOptions,
     constraintBundle: ConstraintBundle,
     tx?: TxContext,
-    isRecheck = false
+    options: {
+      readonly isRecheck?: boolean;
+      readonly includePurchasableFoods?: boolean;
+    } = {}
   ): Promise<AiContext> {
+    const isRecheck = options.isRecheck ?? false;
+    const includePurchasableFoods = options.includePurchasableFoods ?? !isRecheck;
     // 1. Validate additionalRules against CatalogLookup and merge with diner rules
     //    (SQ-11: additionalRules cannot weaken existing HARD rules; stronger strength wins).
     const allRuleIds = [
@@ -542,7 +561,7 @@ export class AIRecipeContextService {
     // Aggregate usable lots by (foodId, standardUnitId) for anonymized ProviderPayload
     const aggMap = new Map<
       string,
-      { catalogName: string; unitCode: string; totalQty: ExactDecimalValue; foodId: Id }
+      { catalogName: string; unitCode: string; totalQty: ExactDecimalValue; foodId: Id; minExpiry: string }
     >();
 
     for (const lot of usableLots) {
@@ -556,18 +575,28 @@ export class AIRecipeContextService {
       const existing = aggMap.get(key);
       if (existing) {
         existing.totalQty = existing.totalQty.plus(lotStd);
+        if (lot.expiryDate < existing.minExpiry) {
+          existing.minExpiry = lot.expiryDate;
+        }
       } else {
         aggMap.set(key, {
           catalogName: food.name,
           unitCode: unit.code,
           totalQty: lotStd,
-          foodId: food.foodId
+          foodId: food.foodId,
+          minExpiry: lot.expiryDate
         });
       }
     }
 
     const providerIngredients: ProviderIngredientSummary[] = [...aggMap.values()]
+      .filter((item) => !NON_ANONYMOUS_NAME.test(item.catalogName))
       .sort((a, b) => {
+        // The prompt tells the LLM to favour the head of the list when prioritizeExpiry is set,
+        // so the head must be the soonest-expiring food, not the alphabetically first one.
+        if (validated.prioritizeExpiry && a.minExpiry !== b.minExpiry) {
+          return a.minExpiry < b.minExpiry ? -1 : 1;
+        }
         const nameCmp = a.catalogName.localeCompare(b.catalogName, 'vi');
         return nameCmp !== 0 ? nameCmp : a.unitCode.localeCompare(b.unitCode);
       })
@@ -592,10 +621,49 @@ export class AIRecipeContextService {
       .sort();
     const preferFoodNames = validated.preferFoodIds
       .map((id) => foodsMap.get(id)?.name)
-      .filter((name): name is string => Boolean(name));
+      .filter((name): name is string => Boolean(name) && !NON_ANONYMOUS_NAME.test(name));
     const excludeFoodNames = validated.excludeFoodIds
       .map((id) => foodsMap.get(id)?.name)
-      .filter((name): name is string => Boolean(name));
+      .filter((name): name is string => Boolean(name) && !NON_ANONYMOUS_NAME.test(name));
+
+    let purchasableFoodNames: string[] = [];
+    if (validated.allowMissingIngredients && includePurchasableFoods) {
+      const options = await this.catalogLookup.listActiveOptions(
+        'FOOD',
+        {},
+        { page: 1, pageSize: MAX_PURCHASABLE_FOOD_NAMES },
+        tx
+      );
+      const inStockFoodIds = new Set(availableFoodIds.map((id) => id.toLowerCase()));
+      const excludedFoodIds = new Set(validated.excludeFoodIds.map((id) => id.toLowerCase()));
+      let eligibleOptions = options.items.filter(
+        (o) =>
+          !inStockFoodIds.has(o.id.toLowerCase()) &&
+          !excludedFoodIds.has(o.id.toLowerCase()) &&
+          !NON_ANONYMOUS_NAME.test(o.label)
+      );
+
+      if (effectiveHardRules.length > 0 && eligibleOptions.length > 0) {
+        const evidence = await this.catalogLookup.checkRuleEvidence(
+          eligibleOptions.map((o) => o.id),
+          effectiveHardRules,
+          tx
+        );
+        const disallowedFoodIds = new Set<string>();
+        for (const entry of evidence.entries) {
+          if (entry.verdict !== 'COMPATIBLE') {
+            disallowedFoodIds.add(entry.foodId.toLowerCase());
+          }
+        }
+        eligibleOptions = eligibleOptions.filter(
+          (o) => !disallowedFoodIds.has(o.id.toLowerCase())
+        );
+      }
+
+      purchasableFoodNames = eligibleOptions
+        .map((o) => o.label)
+        .sort((a, b) => a.localeCompare(b, 'vi'));
+    }
 
     const providerPayload: ProviderPayload = {
       servings: validated.servings,
@@ -604,7 +672,10 @@ export class AIRecipeContextService {
       softRuleCodes,
       preferFoodNames,
       excludeFoodNames,
-      prioritizeExpiry: validated.prioritizeExpiry
+      prioritizeExpiry: validated.prioritizeExpiry,
+      ...(validated.allowMissingIngredients
+        ? { allowMissingIngredients: true, purchasableFoodNames }
+        : {})
     };
 
     assertAnonymizedProviderPayload(providerPayload);

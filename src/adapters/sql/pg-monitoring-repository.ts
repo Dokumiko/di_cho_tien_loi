@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolClient } from 'pg';
+import type { Pool } from 'pg';
+import type { PgQueryable } from './catalog-lock.js';
 import type { Clock, Id, Instant, Page, PageQuery, Version } from '../../contracts/common.js';
 import type {
   AlertActionView,
@@ -17,7 +18,7 @@ import type {
   SampleOutcome
 } from '../../contracts/monitoring.js';
 import type { TxContext } from '../../contracts/tx.js';
-import { getPgClient } from './pg-tx-manager.js';
+import { getPgClient, resolveQueryable } from './pg-tx-manager.js';
 
 interface SampleRow {
   response_ms: number;
@@ -41,10 +42,6 @@ interface AlertActionRow {
   note: string;
   verification_evidence: string | null;
   created_at: Date;
-}
-
-function resolveQueryable(pool: Pool, tx?: TxContext): Pool | PoolClient {
-  return tx ? getPgClient(tx) : pool;
 }
 
 function mapAlertSummary(row: AlertRow): AlertSummary {
@@ -291,7 +288,7 @@ export class PostgresMonitoringRepository implements MonitoringRepository {
    * NEVER accesses inventory lots, user profiles, or shopping data.
    */
   private async loadSafeAffectedProjection(
-    db: Pool | PoolClient,
+    db: PgQueryable,
     alert: AlertRow
   ): Promise<AlertAffectedProjection> {
     if (alert.subsystem !== 'REMINDER') {

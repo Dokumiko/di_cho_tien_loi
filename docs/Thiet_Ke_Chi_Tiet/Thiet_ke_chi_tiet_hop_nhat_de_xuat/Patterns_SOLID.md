@@ -8,6 +8,12 @@
 
 **Facade (DC-03):** thay vì mỗi màn tự gọi LLM/tự xử lý fallback, UI chỉ R3 → `AIRecipeFacade.suggestRecipes`; `AIRecipeContextService` nhận H1/H2, `AIRecipeProvider.suggest` làm giao tiếp, `RecipeValidationService.validateCandidates` lọc, `RecipeRepository.findFallback` cung cấp thư viện. Nếu cần adapter, `adapters.ai` map `catalogName,availableQuantity,unitCode` sang JSON provider và parse `RawCandidate[]`; việc resolve ID và hậu kiểm không ở adapter. Chi phí: thêm hợp đồng schema/error/timeout; không thêm provider thứ hai, tool hay lớp bọc vô ích. Bản thử chọn `HttpJsonAIProvider` hoặc `DeterministicMockAIProvider` qua `AI_PROVIDER_MODE`; dự phòng là luồng nghiệp vụ chứ không là adapter thứ hai.
 
+**Hàng đợi + bộ lập lịch nhắc hạn (gợi ý kỹ thuật của đề bài):** `ReminderScheduler` (`src/adapters/schedule/reminder-scheduler.ts`) quét lúc 08:00 Asia/Ho_Chi_Minh, đưa các lô 0–3 ngày tới hạn vào bảng hàng đợi `REMINDER_TASK` (trạng thái PENDING); vòng drain mỗi 10 giây gọi `ExpiryReminderService` (`src/application/reminders/expiry-reminder-service.ts`) để gửi vào hộp thư. Lỗi được thử lại với backoff 30 → 120 → 600 → 1800 giây, quá 4 lần thì sinh cảnh báo cho quản trị viên. Khóa duy nhất `(lot_id, expiry_date)` chống gửi trùng. Vì hàng đợi nằm trong cùng CSDL nên không cần message broker, và nhắc hạn lỗi không làm rollback giao dịch mua/nhập kho.
+
+**Strategy (chọn nhà cung cấp AI):** `AIRecipeProvider` (`src/contracts/ai-recipes.ts`) có hai chiến lược `HttpJsonAIProvider` (gọi LLM tương thích OpenAI) và `DeterministicMockAIProvider` (offline, dùng cho test và demo không mạng); `bootstrap/container.ts` chọn theo `AI_PROVIDER_MODE`. `AIRecipeFacade` không biết đang dùng chiến lược nào.
+
+**Vị trí mã nguồn của các mẫu:** Repository – `src/contracts/inventory.ts` (interface) và `src/adapters/sql/pg-food-inventory-repository.ts` (hiện thực); Facade – `src/application/recipes/ai-recipe-facade.ts`; Composition root – `src/bootstrap/container.ts`.
+
 | Nguyên lý | Vấn đề → thao tác/lớp cụ thể → ca chứng minh thiết kế (chưa chạy code) |
 |---|---|
 | SRP | ReportQueryService.`get` đọc chứng từ theo kỳ, không chỉnh recipe/kho; RecipeService.`getDetail` chỉ chi tiết/đối chiếu. Thêm bucket tháng ở F1 không đổi TX-02/H4. Boundary chỉ parse/điều hướng lỗi; chỉ `MissingGenerationService.confirm` điều phối TX-03. |

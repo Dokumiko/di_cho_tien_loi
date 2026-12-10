@@ -4,7 +4,7 @@
  * - Hạn dùng gợi ý KHÔNG tự điền như đã xác nhận; người dùng phải chủ động nhập.
  * - Khi mất phản hồi mạng, giữ nguyên (idempotencyKey, payload) để thử lại cùng yêu cầu.
  * - Cả 201 Created và 200 OK (Idempotency-Replayed: true) đều hiển thị ChangeReceipt.
- * - Không tự xoay Idempotency-Key khi gặp 409 IDEMPOTENCY_MISMATCH hoặc VERSION_CONFLICT.
+ * - Không tự xoay Idempotency-Key khi gặp 409 IDEMPOTENCY_MISMATCH; đóng hộp thoại và tải lại danh sách khi gặp 409 VERSION_CONFLICT / ALREADY_PURCHASED.
  */
 
 import {
@@ -232,6 +232,7 @@ export function openUi07PurchaseDialog(options: Ui07PurchaseDialogOptions): () =
       confirmed: true
     };
 
+    let dialogClosed = false;
     try {
       const outcome = await controller.submit(scopeId, listId, cmd);
       if (outcome.kind === 'SUCCESS') {
@@ -240,17 +241,16 @@ export function openUi07PurchaseDialog(options: Ui07PurchaseDialogOptions): () =
           replayed: outcome.result.replayed
         };
         onCommitted(outcome.result.data, outcome.result.replayed);
-        render();
         return;
       }
       if (outcome.kind === 'AMBIGUOUS_NETWORK') {
         banner = { kind: 'warn', message: outcome.message };
-        render();
         return;
       }
 
       const err = outcome.error;
       if (err.status === 404 || err.status === 401) {
+        dialogClosed = true;
         modal.close(false);
         return;
       }
@@ -260,19 +260,34 @@ export function openUi07PurchaseDialog(options: Ui07PurchaseDialogOptions): () =
           kind: 'warn',
           message: 'Lượng thực mua vượt nhu cầu danh sách. Vui lòng đánh dấu xác nhận mua vượt.'
         };
-        render();
+        return;
+      }
+      if (
+        err.status === 409 &&
+        (err.code === 'VERSION_CONFLICT' || err.code === 'ALREADY_PURCHASED')
+      ) {
+        // The dialog holds the list/item version captured when it opened; any other purchase or
+        // status change bumps that version, so close and reload so the user reopens on fresh data.
+        dialogClosed = true;
+        modal.close(false);
+        onConflictReload();
+        return;
+      }
+      if (err.status === 409 && err.code === 'IDEMPOTENCY_MISMATCH') {
+        banner = {
+          kind: 'error',
+          message:
+            'Khóa chống lặp đã được dùng cho nội dung khác. Không tự đổi khóa; hãy đối soát lại danh sách.'
+        };
+        onConflictReload();
         return;
       }
       if (err.status === 409) {
         banner = {
           kind: 'error',
-          message:
-            err.code === 'IDEMPOTENCY_MISMATCH'
-              ? 'Khóa chống lặp đã được dùng cho nội dung khác. Không tự đổi khóa; hãy đối soát lại danh sách.'
-              : `${err.message} Hãy tải lại danh sách để đối soát trước khi mua.`
+          message: `${err.message} Hãy tải lại danh sách để đối soát trước khi mua.`
         };
         onConflictReload();
-        render();
         return;
       }
       const nextErrors: Record<string, string> = {};
@@ -281,11 +296,12 @@ export function openUi07PurchaseDialog(options: Ui07PurchaseDialogOptions): () =
       }
       fieldErrors = nextErrors;
       banner = { kind: 'error', message: err.message };
-      render();
     } finally {
       submitting = false;
       modal.setBusy(false);
-      render();
+      if (!dialogClosed) {
+        render();
+      }
     }
   };
 

@@ -24,7 +24,8 @@ import {
   createMeterBar,
   createPageHeader,
   createSkeletonPlaceholder,
-  getInitials
+  getInitials,
+  formatQtyWithUnit
 } from './components.js';
 import {
   clearChildren,
@@ -85,7 +86,7 @@ function formatQtyUnit(qty: string | null, unitLabel: string): string {
   if (qty === null) {
     return 'Chưa xác minh';
   }
-  return `${qty} ${unitLabel}`;
+  return formatQtyWithUnit(qty, unitLabel);
 }
 
 export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
@@ -116,6 +117,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
   let servings = '2';
   let cookDate = getTodayVnDate();
   let prioritizeExpiry = true;
+  let allowMissingIngredients = false;
   let preferFoodId = '';
   let excludeFoodId = '';
   let additionalRuleId = '';
@@ -194,6 +196,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
         servings: servings.trim(),
         cookDate: cookDate || undefined,
         prioritizeExpiry,
+        allowMissingIngredients,
         preferFoodIds: preferFoodId ? [preferFoodId] : undefined,
         excludeFoodIds: excludeFoodId ? [excludeFoodId] : undefined,
         additionalRules: additionalRules.length > 0 ? additionalRules : undefined
@@ -213,7 +216,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
           suggestion = null;
           expandedCandidateIds = new Set<string>();
           consentErrorMessage =
-            'Chưa thể kiểm tra đủ người ăn đã chọn. Người ăn cần tự xác nhận hồ sơ hoặc cấp quyền dùng ràng buộc theo nhóm tại Hồ sơ (UI-03).';
+            'Chưa thể kiểm tra đủ người ăn đã chọn. Người ăn cần tự xác nhận hồ sơ hoặc cấp quyền dùng ràng buộc theo nhóm tại Hồ sơ.';
         } else if (error.status === 429) {
           startRateLimitCountdown(error.retryAfterSec ?? 60);
           banner = {
@@ -345,13 +348,13 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
           'div',
           { className: 'meta-line' },
           createIcon('shield-check', 'md'),
-          createEl('strong', {}, 'Thiếu xác nhận hồ sơ hoặc quyền dùng ràng buộc ([BT-R01])')
+          createEl('strong', {}, 'Thiếu xác nhận hồ sơ hoặc quyền dùng ràng buộc')
         ),
         createEl('p', {}, consentErrorMessage),
         createEl(
           'p',
           { className: 'field-hint' },
-          'Hệ thống đã dọn sạch kết quả gợi ý cũ và không tự loại người ăn. Chính chủ có thể mở Hồ sơ (UI-03) để cấp quyền.'
+          'Hệ thống đã dọn sạch kết quả gợi ý cũ và không tự loại người ăn. Chính chủ có thể mở Hồ sơ để cấp quyền.'
         ),
         createEl(
           'div',
@@ -364,7 +367,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
               on: { click: onOpenProfile }
             },
             createIcon('user', 'sm'),
-            'Mở Hồ sơ & phạm vi (UI-03)'
+            'Mở Hồ sơ & phạm vi'
           )
         )
       );
@@ -453,7 +456,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
             icon: 'package',
             title: 'Chưa có nguyên liệu khả dụng trong kho',
             description:
-              'Không có lô thực phẩm còn hạn dùng cho ngày nấu đã chọn. Hãy bổ sung kho hoặc tra cứu công thức thủ công.',
+              'Không có lô thực phẩm còn hạn dùng cho ngày nấu đã chọn. Hãy bổ sung kho, tra cứu công thức thủ công, hoặc bật "Cho phép gợi ý món cần mua thêm nguyên liệu" để AI gợi ý thực đơn kèm danh sách cần mua.',
             action: createEl(
               'div',
               { className: 'actions' },
@@ -465,7 +468,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
                   on: { click: onOpenInventory }
                 },
                 createIcon('package', 'sm'),
-                'Mở Kho thực phẩm (UI-08)'
+                'Mở Kho thực phẩm'
               ),
               createEl(
                 'button',
@@ -475,7 +478,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
                   on: { click: onOpenRecipes }
                 },
                 createIcon('book-open', 'sm'),
-                'Tra cứu công thức (UI-13)'
+                'Tra cứu công thức'
               )
             )
           })
@@ -688,7 +691,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
       title: 'Gợi ý món ăn AI',
       subtitle: 'Chọn người ăn và xem các món đã hậu kiểm an toàn theo kho thực tế.',
       scopeLabel,
-      note: 'Ràng buộc ăn uống được hậu kiểm cho tất cả người ăn đã chọn — không bỏ người thiếu quyền và không hiển thị chi tiết dị ứng.'
+      note: 'Ràng buộc ăn uống được hậu kiểm cho tất cả người ăn đã chọn — không bỏ người thiếu quyền và không hiển thị chi tiết dị ứng. Gợi ý chỉ mang tính tham khảo, không thay thế tư vấn y tế; người dị ứng nặng cần tự kiểm tra thành phần trước khi nấu.'
     });
 
     const dinerCheckboxes: HTMLElement[] = [];
@@ -767,6 +770,14 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
       prioritizeExpiry = prioritizeCheck.checked;
     });
 
+    const allowMissingCheck = createEl('input', {
+      id: 'ui14-allow-missing',
+      attrs: { type: 'checkbox', checked: allowMissingIngredients ? true : undefined }
+    }) as HTMLInputElement;
+    allowMissingCheck.addEventListener('change', () => {
+      allowMissingIngredients = allowMissingCheck.checked;
+    });
+
     const preferSelect = createEl(
       'select',
       { id: 'ui14-prefer-food', className: 'input' },
@@ -818,8 +829,8 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
     const strengthSelect = createEl(
       'select',
       { id: 'ui14-extra-rule-strength', className: 'input' },
-      createEl('option', { attrs: { value: 'SOFT', selected: additionalRuleStrength === 'SOFT' ? true : undefined } }, 'Ưu tiên (SOFT)'),
-      createEl('option', { attrs: { value: 'HARD', selected: additionalRuleStrength === 'HARD' ? true : undefined } }, 'Bắt buộc (HARD)')
+      createEl('option', { attrs: { value: 'SOFT', selected: additionalRuleStrength === 'SOFT' ? true : undefined } }, 'Ưu tiên'),
+      createEl('option', { attrs: { value: 'HARD', selected: additionalRuleStrength === 'HARD' ? true : undefined } }, 'Bắt buộc')
     ) as HTMLSelectElement;
     strengthSelect.addEventListener('change', () => {
       additionalRuleStrength = strengthSelect.value === 'HARD' ? 'HARD' : 'SOFT';
@@ -833,7 +844,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
 
     const formCard = createCard({
       title: 'Bước 1 · Chọn người ăn & Tham số',
-      subtitle: 'Danh sách thành viên hiển thị sạch (A11), không lộ thông tin dị ứng cá nhân.',
+      subtitle: 'Danh sách thành viên hiển thị sạch, không lộ thông tin dị ứng cá nhân.',
       headerRight: createBadge(`${selectedDinerIds.size} người ăn đã chọn`, 'family', 'users'),
       body: createEl(
         'form',
@@ -860,6 +871,16 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
           { className: 'checkbox-row', attrs: { for: 'ui14-prioritize-expiry' } },
           prioritizeCheck,
           createEl('span', {}, 'Ưu tiên nguyên liệu sắp hết hạn (sau cổng an toàn cứng)')
+        ),
+        createEl(
+          'label',
+          { className: 'checkbox-row', attrs: { for: 'ui14-allow-missing' } },
+          allowMissingCheck,
+          createEl(
+            'span',
+            {},
+            'Cho phép gợi ý món cần mua thêm nguyên liệu (để lên thực đơn; phần thiếu được liệt kê và có thể tạo danh sách mua)'
+          )
         ),
         createEl(
           'details',

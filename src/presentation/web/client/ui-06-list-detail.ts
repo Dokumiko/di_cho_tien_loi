@@ -31,7 +31,11 @@ import {
   createMeterBar,
   createPageHeader,
   createSkeletonPlaceholder,
-  type SemanticTone
+  type SemanticTone,
+  pickCategoryIcon,
+  formatQtyWithUnit,
+  formatDateTime,
+  createMobileMoreToggle
 } from './components.js';
 import {
   clearChildren,
@@ -40,7 +44,7 @@ import {
   openConfirmDialog,
   openModalDialog
 } from './dom-safe.js';
-import { createIcon, type IconName } from './icons.js';
+import { createIcon } from './icons.js';
 import {
   formatPeriodRange,
   listStatusLabel,
@@ -163,26 +167,6 @@ function listStatusTone(status: ListStatusDto): SemanticTone {
   }
 }
 
-function pickCategoryIcon(label: string): { readonly icon: IconName; readonly toneClass: string } {
-  const normalized = label.toLowerCase();
-  if (normalized.includes('rau') || normalized.includes('củ') || normalized.includes('quả') || normalized.includes('trái')) {
-    return { icon: 'leaf', toneClass: 'produce-icon--veg' };
-  }
-  if (normalized.includes('thịt') || normalized.includes('cá') || normalized.includes('hải sản') || normalized.includes('đạm')) {
-    return { icon: 'drumstick', toneClass: 'produce-icon--protein' };
-  }
-  if (normalized.includes('sữa') || normalized.includes('bơ') || normalized.includes('phô mai')) {
-    return { icon: 'milk', toneClass: 'produce-icon--dairy' };
-  }
-  if (normalized.includes('trứng')) {
-    return { icon: 'egg', toneClass: 'produce-icon--dairy' };
-  }
-  if (normalized.includes('gạo') || normalized.includes('ngũ cốc') || normalized.includes('bánh') || normalized.includes('bún') || normalized.includes('mì')) {
-    return { icon: 'wheat', toneClass: 'produce-icon--veg' };
-  }
-  return { icon: 'utensils', toneClass: 'produce-icon--veg' };
-}
-
 export interface Ui06ListDetailOptions {
   readonly container: HTMLElement;
   readonly api: ApiClient;
@@ -249,6 +233,50 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
   let editConversionId = '';
 
   let activeDialogClose: (() => void) | null = null;
+
+  // Dòng/khối đang mở "⋯" trên điện thoại; giữ qua các lần vẽ lại khi đồng bộ.
+  const openMobileMenus = new Set<string>();
+  const mobileToggle = (key: string, label: string, ariaLabel: string): HTMLButtonElement =>
+    createMobileMoreToggle(label, ariaLabel, openMobileMenus.has(key), (open) => {
+      if (open) {
+        openMobileMenus.add(key);
+      } else {
+        openMobileMenus.delete(key);
+      }
+    });
+  const collapsibleClass = (key: string): string =>
+    openMobileMenus.has(key) ? 'mobile-collapsible is-open' : 'mobile-collapsible';
+
+  const handleHideList = (triggerEl: HTMLElement): void => {
+    if (!list) {
+      return;
+    }
+    const current = list;
+    openConfirmDialog({
+      title: `Ẩn danh sách “${current.name}”?`,
+      message: 'Danh sách sẽ được ẩn khỏi danh mục làm việc; lịch sử mua và lô kho đã nhập vẫn được giữ.',
+      confirmLabel: 'Xác nhận ẩn',
+      danger: true,
+      triggerEl,
+      onConfirm: async () => {
+        try {
+          await api.hideShoppingList(scopeId, current.listId, {
+            expectedListVersion: current.version,
+            confirmed: true
+          });
+          onBackToLists();
+        } catch (error) {
+          if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
+            banner = { kind: 'error', message: error.message };
+            render();
+            if (error instanceof ApiHttpError && error.status === 409) {
+              void loadListOnce();
+            }
+          }
+        }
+      }
+    });
+  };
 
   const isAnyFormOpen = (): boolean =>
     editingListMeta || addingItem || editingItemId !== null;
@@ -501,7 +529,7 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
                 'li',
                 {},
                 createEl('strong', {}, d.enteredName),
-                ` · ${d.quantity}`
+                ` · ${formatQtyWithUnit(d.quantity)}`
               )
             );
           }
@@ -705,6 +733,9 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
           if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
             banner = { kind: 'error', message: error.message };
             render();
+            if (error instanceof ApiHttpError && error.status === 409) {
+              void loadListOnce();
+            }
           }
         }
       }
@@ -891,7 +922,7 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
           createEl(
             'button',
             {
-              className: 'btn',
+              className: 'btn mobile-extra',
               attrs: { type: 'button' },
               on: {
                 click: () => {
@@ -915,27 +946,35 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
           createEl(
             'button',
             {
-              className: 'btn',
+              className: 'btn mobile-extra',
               attrs: { type: 'button' },
               on: { click: (e) => openScopeChangeDialog(e.currentTarget as HTMLElement) }
             },
             createIcon('users', 'sm'),
             'Chia sẻ / chuyển phạm vi'
-          )
+          ),
+          // Trên máy tính nút Ẩn nằm ở bảng Danh sách mua; điện thoại không có nút đó nên đặt ở đây.
+          createEl(
+            'button',
+            {
+              className: 'btn mobile-only mobile-extra',
+              attrs: { type: 'button' },
+              on: { click: (e) => handleHideList(e.currentTarget as HTMLElement) }
+            },
+            'Ẩn danh sách'
+          ),
+          mobileToggle('header', 'Tùy chọn', 'Tùy chọn danh sách')
         ]
       })
     );
+    root.querySelector('.page-header__actions')?.classList.add(...collapsibleClass('header').split(' '));
 
     // Sync status & shopping progress bar
     const syncStateBadge = staleWarning
       ? createBadge('Mất kết nối tạm thời · dữ liệu có thể cũ', 'warn', 'alert-triangle')
       : isAnyFormOpen()
         ? createBadge('Đang sửa · tạm giữ form không ghi đè', 'info', 'info')
-        : createBadge(
-            `Đồng bộ tự động mỗi ${Math.max(1, Math.round(pollIntervalMs / 1000))} giây`,
-            'ok',
-            'refresh'
-          );
+        : createBadge('Đã đồng bộ', 'ok', 'refresh');
 
     const progressMeter = createMeterBar({
       value: purchased.length,
@@ -962,7 +1001,7 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
               'div',
               { className: 'meta-line tabular' },
               createIcon('clock', 'sm'),
-              createEl('span', {}, `Cập nhật: ${list.capturedAt} (v${list.version})`)
+              createEl('span', {}, `Cập nhật: ${formatDateTime(list.capturedAt)}`)
             )
           ),
           progressMeter
@@ -1341,6 +1380,11 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
                     },
                     onOpenLot,
                     onConflictReload: () => {
+                      banner = {
+                        kind: 'warn',
+                        message:
+                          'Danh sách vừa được người khác cập nhật. Đã tải lại; hãy kiểm tra rồi bấm mua lại.'
+                      };
                       void loadListOnce();
                     }
                   });
@@ -1354,7 +1398,7 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
           const editBtn = createEl(
             'button',
             {
-              className: 'btn btn--sm',
+              className: 'btn btn--sm mobile-extra',
               attrs: { type: 'button' },
               on: {
                 click: () => {
@@ -1374,7 +1418,7 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
           const hideBtn = createEl(
             'button',
             {
-              className: 'btn btn--sm',
+              className: 'btn btn--sm mobile-extra',
               attrs: { type: 'button' },
               on: { click: (e) => handleHideItem(item, e.currentTarget as HTMLElement) }
             },
@@ -1384,10 +1428,10 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
           tbody.appendChild(
             createEl(
               'tr',
-              {},
+              { className: collapsibleClass(item.itemId) },
               createEl(
                 'td',
-                { attrs: { 'data-label': 'Mặt hàng' } },
+                { className: 'shop-row__name', attrs: { 'data-label': 'Mặt hàng' } },
                 createEl('strong', {}, item.enteredName),
                 item.sourcePlanId
                   ? createEl('div', { className: 'field-hint' }, 'Từ kế hoạch bữa ăn')
@@ -1395,14 +1439,21 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
               ),
               createEl(
                 'td',
-                { attrs: { 'data-label': 'Lượng còn cần' }, className: 'tabular' },
-                `${item.quantity} ${conversionLabel(item.conversionId)}`.trim()
+                { attrs: { 'data-label': 'Lượng còn cần' }, className: 'tabular shop-row__qty' },
+                formatQtyWithUnit(item.quantity, conversionLabel(item.conversionId))
               ),
-              createEl('td', { attrs: { 'data-label': 'Phân công' } }, assigneeCell),
+              createEl('td', { className: 'mobile-extra', attrs: { 'data-label': 'Phân công' } }, assigneeCell),
               createEl(
                 'td',
-                { attrs: { 'data-label': 'Thao tác' } },
-                createEl('div', { className: 'actions' }, buyBtn, editBtn, hideBtn)
+                { className: 'shop-row__actions', attrs: { 'data-label': 'Thao tác' } },
+                createEl(
+                  'div',
+                  { className: 'actions' },
+                  buyBtn,
+                  editBtn,
+                  hideBtn,
+                  mobileToggle(item.itemId, '⋯', `Thêm thao tác cho ${item.enteredName}`)
+                )
               )
             )
           );
@@ -1415,7 +1466,7 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
             groupHead,
             createEl(
               'table',
-              { className: 'data-table' },
+              { className: 'data-table shop-table' },
               createEl(
                 'thead',
                 {},
@@ -1437,6 +1488,7 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
 
     root.appendChild(
       createCard({
+        className: 'shop-card',
         title: `Chưa mua (${unpurchased.length})`,
         subtitle: 'Mặt hàng được gom theo nhóm thực phẩm để tiện nhặt khi đi chợ.',
         headerRight: createBadge(`${unpurchased.length} còn lại`, unpurchased.length > 0 ? 'warn' : 'ok'),
@@ -1460,7 +1512,7 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
             {},
             createEl(
               'td',
-              { attrs: { 'data-label': 'Mặt hàng' } },
+              { className: 'shop-row__name', attrs: { 'data-label': 'Mặt hàng' } },
               createEl(
                 'div',
                 { className: 'meta-line' },
@@ -1470,12 +1522,12 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
             ),
             createEl(
               'td',
-              { attrs: { 'data-label': 'Lượng đã mua' }, className: 'tabular' },
-              `${item.quantity} ${conversionLabel(item.conversionId)}`.trim()
+              { attrs: { 'data-label': 'Lượng đã mua' }, className: 'tabular shop-row__qty' },
+              formatQtyWithUnit(item.quantity, conversionLabel(item.conversionId))
             ),
             createEl(
               'td',
-              { attrs: { 'data-label': 'Kho & chứng từ' } },
+              { className: 'shop-row__actions', attrs: { 'data-label': 'Kho & chứng từ' } },
               createEl(
                 'div',
                 { className: 'actions' },
@@ -1511,7 +1563,7 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
       purchasedBody.push(
         createEl(
           'table',
-          { className: 'data-table' },
+          { className: 'data-table shop-table' },
           createEl(
             'thead',
             {},
@@ -1530,6 +1582,7 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
 
     root.appendChild(
       createCard({
+        className: 'shop-card',
         title: `Đã mua (${purchased.length})`,
         subtitle: 'Mỗi lần xác nhận mua sẽ nhập đúng 1 lô vào kho của phạm vi hiện tại.',
         headerRight: createBadge(`${purchased.length} đã nhập kho`, 'ok'),

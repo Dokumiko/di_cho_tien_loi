@@ -324,7 +324,7 @@ export function mountUi09StockChange(options: Ui09StockChangeOptions): () => voi
         kind: 'success',
         message: res.replayed
           ? 'Đã phát lại chứng từ sử dụng (không trừ lặp kho).'
-          : 'Đã ghi nhận sử dụng nguyên liệu theo FEFO.'
+          : 'Đã ghi nhận sử dụng nguyên liệu.'
       };
       await loadBaseData();
     } catch (error) {
@@ -340,7 +340,7 @@ export function mountUi09StockChange(options: Ui09StockChangeOptions): () => voi
         if (error.status === 409) {
           banner = {
             kind: 'error',
-            message: `${error.message} Đang tải lại đề xuất FEFO mới nhất.`
+            message: `${error.message} Đang tải lại đề xuất mới nhất.`
           };
           busy = false;
           await handlePreviewUse(undefined, true);
@@ -522,7 +522,7 @@ export function mountUi09StockChange(options: Ui09StockChangeOptions): () => voi
       createEl(
         'p',
         { className: 'note' },
-        'Đề xuất FEFO chỉ đọc, chưa trừ kho cho đến khi Xác nhận. Lô hết hạn không bao giờ được phân bổ để sử dụng.'
+        'Đề xuất dùng lô hết hạn sớm trước; chưa trừ kho cho đến khi Xác nhận. Lô hết hạn không bao giờ được phân bổ để sử dụng.'
       )
     );
 
@@ -660,13 +660,13 @@ export function mountUi09StockChange(options: Ui09StockChangeOptions): () => voi
             }
           },
           createIcon('plus', 'sm'),
-          '+ Thêm nguyên liệu'
+          'Thêm nguyên liệu'
         ),
         createEl(
           'button',
           { className: 'btn btn--primary', attrs: { type: 'submit', disabled: busy } },
           createIcon('search', 'sm'),
-          busy ? 'Đang tính FEFO…' : 'Xem đề xuất FEFO (I06)'
+          busy ? 'Đang tính…' : 'Xem lô sẽ dùng'
         )
       )
     );
@@ -678,7 +678,7 @@ export function mountUi09StockChange(options: Ui09StockChangeOptions): () => voi
         createEl(
           'div',
           { className: 'card__head' },
-          createEl('h3', {}, 'Phân bổ đề xuất theo FEFO'),
+          createEl('h3', {}, 'Lô đề xuất dùng (hết hạn sớm trước)'),
           createBadge(`Kho v${proposal.inventoryVersion} · ${proposal.businessDate}`, 'info')
         )
       );
@@ -698,7 +698,7 @@ export function mountUi09StockChange(options: Ui09StockChangeOptions): () => voi
           createEmptyState({
             icon: 'package',
             title: 'Không có lô còn hạn khả dụng',
-            description: 'Hiện không có lô còn hạn nào phù hợp để phân bổ theo FEFO.'
+            description: 'Hiện không có lô còn hạn nào phù hợp để dùng.'
           })
         );
       } else {
@@ -964,7 +964,7 @@ export function mountUi09StockChange(options: Ui09StockChangeOptions): () => voi
           attrs: { type: 'button', role: 'tab', 'aria-selected': activeTab === 'USE' ? 'true' : 'false' },
           on: { click: () => { activeTab = 'USE'; render(); } }
         },
-        'Sử dụng (FEFO)'
+        'Sử dụng'
       ),
       createEl(
         'button',

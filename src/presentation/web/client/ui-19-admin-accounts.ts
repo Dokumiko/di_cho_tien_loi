@@ -602,7 +602,7 @@ export function mountUi19AdminAccounts(options: Ui19MountOptions): () => void {
         createEl(
           'div',
           { className: 'meta-line' },
-          createBadge('Chỉ thu hồi phiên (A23)', 'warn', 'lock'),
+          createBadge('Chỉ thu hồi phiên', 'warn', 'lock'),
           createBadge(`${detail.activeSessionCount} phiên đang mở`, 'info')
         ),
         createEl(
@@ -734,7 +734,7 @@ export function mountUi19AdminAccounts(options: Ui19MountOptions): () => void {
           createEl(
             'div',
             { className: 'meta-line' },
-            createBadge('Xem trước tác động nhóm (A29)', 'danger', 'alert-triangle'),
+            createBadge('Xem trước tác động nhóm', 'danger', 'alert-triangle'),
             createBadge(`${impact.groupActions.length} nhóm chịu tác động`, 'warn')
           ),
           listEl,
@@ -1077,7 +1077,7 @@ export function mountUi19AdminAccounts(options: Ui19MountOptions): () => void {
           }
         }
       },
-      createEl('h3', {}, 'Sửa thông tin tài khoản (A22)'),
+      createEl('h3', {}, 'Sửa thông tin tài khoản'),
       createEl(
         'div',
         { className: 'fields' },
@@ -1123,7 +1123,7 @@ export function mountUi19AdminAccounts(options: Ui19MountOptions): () => void {
             on: { click: () => openLockDialog(detail, lockBtn) }
           },
           createIcon('lock', 'sm'),
-          'Khóa tài khoản (A23)'
+          'Khóa tài khoản'
         );
         actionBar.appendChild(lockBtn);
       }
@@ -1162,7 +1162,7 @@ export function mountUi19AdminAccounts(options: Ui19MountOptions): () => void {
               }
             }
           },
-          'Mở khóa tài khoản (A24)'
+          'Mở khóa tài khoản'
         );
         actionBar.appendChild(unlockBtn);
       }
@@ -1176,7 +1176,7 @@ export function mountUi19AdminAccounts(options: Ui19MountOptions): () => void {
             on: { click: () => void openDeactivateDialog(detail, previewDeactivateBtn) }
           },
           createIcon('alert-triangle', 'sm'),
-          'Xem tác động trước khi vô hiệu hóa (A29)'
+          'Xem tác động trước khi vô hiệu hóa'
         );
         actionBar.appendChild(previewDeactivateBtn);
       }

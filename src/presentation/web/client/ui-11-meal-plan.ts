@@ -438,7 +438,7 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
       title: 'Kế hoạch bữa ăn',
       subtitle: 'Sắp xếp món ăn theo ngày và buổi, xác nhận thực đơn và đối chiếu nguyên liệu còn thiếu.',
       scopeLabel,
-      note: 'Lưu kế hoạch không tự trừ kho. Kho chỉ thay đổi khi bạn chủ động ghi nhận biến động ở UI-09.',
+      note: 'Lưu kế hoạch không tự trừ kho. Kho chỉ thay đổi khi bạn chủ động ghi nhận biến động kho.',
       actions: [
         createEl(
           'button',
@@ -534,7 +534,6 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
               { dataset: { label: 'Trạng thái' } },
               createBadge(STATUS_LABELS[p.status], p.status === 'CONFIRMED' ? 'ok' : 'warn')
             ),
-            createEl('td', { className: 'tabular', dataset: { label: 'Phiên bản' } }, `v${p.version}`),
             createEl(
               'td',
               { dataset: { label: 'Thao tác' } },
@@ -569,7 +568,6 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
             createEl('th', { attrs: { scope: 'col' } }, 'Từ ngày'),
             createEl('th', { attrs: { scope: 'col' } }, 'Đến ngày'),
             createEl('th', { attrs: { scope: 'col' } }, 'Trạng thái'),
-            createEl('th', { attrs: { scope: 'col' } }, 'Phiên bản'),
             createEl('th', { attrs: { scope: 'col' } }, 'Thao tác')
           )
         ),
@@ -678,7 +676,7 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
         }
       },
       createIcon(pickerOpen ? 'x' : 'plus', 'sm'),
-      pickerOpen ? 'Đóng bộ chọn món' : '+ Thêm món từ thư viện'
+      pickerOpen ? 'Đóng bộ chọn món' : 'Thêm món từ thư viện'
     );
 
     const pickerToolbar = createEl(
@@ -693,7 +691,7 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
           on: { click: () => options.onOpenRecipes() }
         },
         createIcon('book-open', 'sm'),
-        'Mở Thư viện (UI-13)'
+        'Mở Thư viện'
       ),
       createEl(
         'button',
@@ -703,7 +701,7 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
           on: { click: () => options.onOpenSuggestions() }
         },
         createIcon('sparkles', 'sm'),
-        'Gợi ý AI (UI-14)'
+        'Gợi ý AI'
       )
     );
 
@@ -847,7 +845,7 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
       dishesBuilder = createEmptyState({
         icon: 'utensils',
         title: 'Chưa có món ăn trong kế hoạch này',
-        description: 'Bấm "+ Thêm món từ thư viện" ngay phía trên, hoặc chọn từ UI-13 / Gợi ý AI (UI-14) để bắt đầu.'
+        description: 'Bấm "Thêm món từ thư viện" ngay phía trên, hoặc chọn từ Thư viện / Gợi ý AI để bắt đầu.'
       });
     } else {
       const dishCards = formDishes.map((dish, idx) => {
@@ -971,7 +969,7 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
             on: { click: () => options.onOpenShortage(selectedPlan!.planId) }
           },
           createIcon('shopping-bag', 'sm'),
-          'Tính nguyên liệu thiếu (UI-12)'
+          'Tính nguyên liệu thiếu'
         )
       );
       editorActions.appendChild(

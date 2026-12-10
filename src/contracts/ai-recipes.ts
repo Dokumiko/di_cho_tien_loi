@@ -31,6 +31,12 @@ export interface SuggestCommand {
   readonly servings: DecimalString;
   readonly cookDate?: BusinessDate;
   readonly prioritizeExpiry?: boolean;
+  /**
+   * false (default): "nấu với đồ có sẵn" — the LLM may only use foods in stock.
+   * true: "gợi ý thực đơn" — the LLM may add a few catalog foods that must be bought;
+   * the post-check still computes available/missing from real stock, so nothing is fabricated.
+   */
+  readonly allowMissingIngredients?: boolean;
   readonly preferFoodIds?: readonly Id[];
   readonly excludeFoodIds?: readonly Id[];
   readonly additionalRules?: readonly AdditionalRuleInput[];
@@ -79,6 +85,9 @@ export interface ProviderPayload {
   readonly preferFoodNames: readonly string[];
   readonly excludeFoodNames: readonly string[];
   readonly prioritizeExpiry: boolean;
+  readonly allowMissingIngredients?: boolean;
+  /** Active catalog food names not in stock (only when allowMissingIngredients). */
+  readonly purchasableFoodNames?: readonly string[];
 }
 
 export interface RawCandidateIngredient {

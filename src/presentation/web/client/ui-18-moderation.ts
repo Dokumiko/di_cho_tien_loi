@@ -159,7 +159,7 @@ export function mountUi18Moderation(options: Ui18MountOptions): () => void {
           on: { click: () => onOpenCatalog() }
         },
         createIcon('database', 'sm'),
-        'Mở Dữ liệu nền (UI-17)'
+        'Mở Dữ liệu nền'
       )
     );
   }

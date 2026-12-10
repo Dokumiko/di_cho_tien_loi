@@ -1,6 +1,7 @@
 import type { IAccessGuard } from '../../contracts/access.js';
 import type {
   AIRecipeProvider,
+  AiContext,
   AiRequestRepository,
   ProviderResult,
   SuggestCommand,
@@ -41,6 +42,15 @@ import type { AIRecipeContextService } from './ai-recipe-context-service.js';
 export const WARNING_FALLBACK_MODE = 'Chế độ dự phòng';
 export const WARNING_SAFETY_DISCLAIMER =
   'Đã đối chiếu theo dữ liệu khai báo; kiểm tra nhãn/thành phần trước khi nấu.';
+/**
+ * "Nấu với đồ có sẵn" has nothing to work with on an empty fridge, so we stop early.
+ * Menu planning (allowMissingIngredients) is most useful exactly then: every ingredient
+ * becomes a "need to buy" line, so the provider is still called.
+ */
+function stopsOnEmptyInventory(ctx: AiContext): boolean {
+  return ctx.isEmptyInventory && ctx.providerPayload.allowMissingIngredients !== true;
+}
+
 export const WARNING_EMPTY_INVENTORY =
   'Kho hiện chưa có nguyên liệu còn hạn cho ngày nấu đã chọn.';
 
@@ -85,7 +95,7 @@ export class AIRecipeFacade {
       access
     );
 
-    if (beforeContext.isEmptyInventory) {
+    if (stopsOnEmptyInventory(beforeContext)) {
       await this.recordSampleSafe(startWallMs, 'SUCCESS', correlationId, onSampleRecorded);
       return {
         requestId: null,
@@ -174,7 +184,7 @@ export class AIRecipeFacade {
       }
 
       // If inventory became empty while waiting on provider -> finish 200 EMPTY_INVENTORY on fresh snapshot
-      if (currentContext.isEmptyInventory) {
+      if (stopsOnEmptyInventory(currentContext)) {
         const providerErrorCode =
           providerResult.status === 'OK' ? null : providerResult.errorCode;
         const emptyView = await this.aiRequestRepo.finish(tx, {

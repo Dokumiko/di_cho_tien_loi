@@ -244,18 +244,21 @@ export class DeterministicMockAIProvider implements AIRecipeProvider {
     const availableNames = new Set(
       payload.ingredients.map((i) => i.catalogName.trim().normalize('NFC').toLowerCase())
     );
+    const purchasableNames = new Set(
+      payload.allowMissingIngredients === true && payload.purchasableFoodNames
+        ? payload.purchasableFoodNames.map((n) => n.trim().normalize('NFC').toLowerCase())
+        : []
+    );
+    const candidatePoolNames =
+      payload.allowMissingIngredients === true
+        ? new Set([...availableNames, ...purchasableNames])
+        : availableNames;
     const excludedNames = new Set(
       payload.excludeFoodNames.map((n) => n.trim().normalize('NFC').toLowerCase())
     );
     const hardRules = new Set(payload.hardRuleCodes);
 
     const matchedTemplates = DEFAULT_TEMPLATES.filter((tpl) => {
-      const hasAnyAvailable = tpl.ingredients.some((ing) =>
-        availableNames.has(ing.name.normalize('NFC').toLowerCase())
-      );
-      if (!hasAnyAvailable) {
-        return false;
-      }
       if (
         tpl.ingredients.some((ing) =>
           excludedNames.has(ing.name.normalize('NFC').toLowerCase())
@@ -269,8 +272,66 @@ export class DeterministicMockAIProvider implements AIRecipeProvider {
       if (tpl.containsMeatOrSeafood && hardRules.has('DIET_VEGETARIAN')) {
         return false;
       }
-      return true;
+      if (payload.allowMissingIngredients === true && purchasableNames.size > 0) {
+        return tpl.ingredients.every((ing) =>
+          candidatePoolNames.has(ing.name.normalize('NFC').toLowerCase())
+        );
+      }
+      return tpl.ingredients.some((ing) =>
+        availableNames.has(ing.name.normalize('NFC').toLowerCase())
+      );
+    }).sort((a, b) => {
+      if (payload.allowMissingIngredients !== true) {
+        return 0;
+      }
+      const inStockCount = (tpl: CulinaryTemplate): number =>
+        tpl.ingredients.reduce(
+          (sum, ing) => sum + (availableNames.has(ing.name.normalize('NFC').toLowerCase()) ? 1 : 0),
+          0
+        );
+      return inStockCount(b) - inStockCount(a);
     });
+
+    const fallbackFromStock = payload.ingredients
+      .filter((ing) => !excludedNames.has(ing.catalogName.trim().normalize('NFC').toLowerCase()))
+      .slice(0, 2)
+      .map((ing) => ({
+        title: `${ing.catalogName} chế biến đơn giản`,
+        baseServings: payload.servings,
+        ingredients: [
+          {
+            name: ing.catalogName,
+            quantity: ing.availableQuantity,
+            unitCode: ing.unitCode
+          }
+        ],
+        steps: [
+          `Sơ chế sạch ${ing.catalogName.toLowerCase()}.`,
+          `Chế biến chín đều ${ing.catalogName.toLowerCase()} và thưởng thức.`
+        ]
+      }));
+
+    const fallbackFromPurchasable =
+      payload.allowMissingIngredients === true && payload.purchasableFoodNames
+        ? payload.purchasableFoodNames
+            .filter((name) => !excludedNames.has(name.trim().normalize('NFC').toLowerCase()))
+            .slice(0, 2)
+            .map((name) => ({
+              title: `${name} chế biến đơn giản`,
+              baseServings: payload.servings,
+              ingredients: [
+                {
+                  name,
+                  quantity: '200',
+                  unitCode: 'g'
+                }
+              ],
+              steps: [
+                `Sơ chế sạch ${name.toLowerCase()}.`,
+                `Chế biến chín đều ${name.toLowerCase()} và thưởng thức.`
+              ]
+            }))
+        : [];
 
     const rawCandidates =
       matchedTemplates.length > 0
@@ -280,26 +341,9 @@ export class DeterministicMockAIProvider implements AIRecipeProvider {
             ingredients: tpl.ingredients,
             steps: tpl.steps
           }))
-        : payload.ingredients
-            .filter(
-              (ing) => !excludedNames.has(ing.catalogName.trim().normalize('NFC').toLowerCase())
-            )
-            .slice(0, 2)
-            .map((ing) => ({
-              title: `${ing.catalogName} chế biến đơn giản`,
-              baseServings: payload.servings,
-              ingredients: [
-                {
-                  name: ing.catalogName,
-                  quantity: ing.availableQuantity,
-                  unitCode: ing.unitCode
-                }
-              ],
-              steps: [
-                `Sơ chế sạch ${ing.catalogName.toLowerCase()}.`,
-                `Chế biến chín đều ${ing.catalogName.toLowerCase()} và thưởng thức.`
-              ]
-            }));
+        : fallbackFromStock.length > 0
+          ? fallbackFromStock
+          : fallbackFromPurchasable;
 
     return parseAndValidateRawProviderOutput({ candidates: rawCandidates });
   }

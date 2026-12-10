@@ -48,6 +48,7 @@ import {
   type Ui09UseNeedPrefill
 } from './ui-09-stock-change.js';
 import { mountUi10Inbox } from './ui-10-inbox.js';
+import { disablePushOnThisDevice, registerServiceWorker } from './push-client.js';
 import { mountUi11MealPlan } from './ui-11-meal-plan.js';
 import { mountUi12Shortage } from './ui-12-shortage.js';
 import { mountUi13Recipes } from './ui-13-recipes.js';
@@ -230,19 +231,6 @@ const ADMIN_MOBILE_PRIMARY: readonly SidebarNavItem[] = [
   { id: 'ui-19', label: 'Tài khoản', icon: 'user-cog', matches: ['ui-19'] },
   { id: 'ui-20', label: 'Giám sát', icon: 'activity', matches: ['ui-20'] }
 ];
-
-function bannerIconForKind(kind: BannerKind): SVGSVGElement {
-  switch (kind) {
-    case 'error':
-      return createIcon('alert-circle', 'md');
-    case 'warn':
-      return createIcon('alert-triangle', 'md');
-    case 'success':
-      return createIcon('check-circle', 'md');
-    default:
-      return createIcon('info', 'md');
-  }
-}
 
 export function shouldHandleHashChange(
   currentHash: string,
@@ -528,6 +516,8 @@ export class AppShell {
     }
     this.loggingOut = true;
     try {
+      // Before logout (needs the session): stop pushing this account's reminders to this browser.
+      await disablePushOnThisDevice(this.api);
       await this.api.logout();
       this.clearSensitiveClientState();
       this.pendingNotice = { kind: 'info', message: 'Bạn đã đăng xuất khỏi hệ thống.' };
@@ -957,7 +947,7 @@ export class AppShell {
       const appMain = createEl('main', { className: 'app-main' });
       if (notice) {
         appMain.appendChild(
-          createBanner(notice.kind, notice.message, { icon: bannerIconForKind(notice.kind) })
+          createBanner(notice.kind, notice.message)
         );
       }
       appMain.appendChild(viewHost);
@@ -1415,6 +1405,7 @@ if (typeof document !== 'undefined') {
   const bootstrapShell = (): void => {
     const appRoot = document.getElementById('app');
     if (appRoot) {
+      registerServiceWorker();
       const shell = new AppShell(appRoot);
       void shell.start();
     }

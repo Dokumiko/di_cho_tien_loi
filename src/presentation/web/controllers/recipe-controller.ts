@@ -56,6 +56,7 @@ const SUGGEST_BODY_KEYS = new Set([
   'servings',
   'cookDate',
   'prioritizeExpiry',
+  'allowMissingIngredients',
   'preferFoodIds',
   'excludeFoodIds',
   'additionalRules'
@@ -224,6 +225,19 @@ function parseSuggestCommandBody(body: unknown): SuggestCommand {
     }
   }
 
+  let allowMissingIngredients: boolean | undefined;
+  if (body.allowMissingIngredients !== undefined) {
+    if (typeof body.allowMissingIngredients !== 'boolean') {
+      errors.push({
+        field: 'allowMissingIngredients',
+        code: 'INVALID_BOOLEAN',
+        message: 'Trường "allowMissingIngredients" phải là kiểu boolean.'
+      });
+    } else {
+      allowMissingIngredients = body.allowMissingIngredients;
+    }
+  }
+
   const preferFoodIds = parseOptionalStringArray(body.preferFoodIds, 'preferFoodIds', errors);
   const excludeFoodIds = parseOptionalStringArray(body.excludeFoodIds, 'excludeFoodIds', errors);
 
@@ -281,6 +295,7 @@ function parseSuggestCommandBody(body: unknown): SuggestCommand {
     servings: (body.servings as string).trim(),
     ...(cookDate !== undefined ? { cookDate } : {}),
     ...(prioritizeExpiry !== undefined ? { prioritizeExpiry } : {}),
+    ...(allowMissingIngredients !== undefined ? { allowMissingIngredients } : {}),
     ...(preferFoodIds !== undefined ? { preferFoodIds } : {}),
     ...(excludeFoodIds !== undefined ? { excludeFoodIds } : {}),
     ...(additionalRules !== undefined ? { additionalRules } : {})

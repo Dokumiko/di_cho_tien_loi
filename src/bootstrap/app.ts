@@ -9,6 +9,7 @@ import { createCatalogOptionsRouter } from '../presentation/web/controllers/cata
 import { createRecipeLibraryRouter } from '../presentation/web/controllers/recipe-library-controller.js';
 import { createGroupRouter } from '../presentation/web/controllers/group-controller.js';
 import { createInboxRouter } from '../presentation/web/controllers/inbox-controller.js';
+import { createPushRouter } from '../presentation/web/controllers/push-controller.js';
 import { createInventoryRouter } from '../presentation/web/controllers/inventory-controller.js';
 import { createMealPlanRouter } from '../presentation/web/controllers/meal-plan-controller.js';
 import { createMissingGenerationRouter } from '../presentation/web/controllers/missing-generation-controller.js';
@@ -58,6 +59,9 @@ function resolveDefaultClientDistDir(): string {
 export function createApp(container: AppContainer, options: CreateAppOptions = {}): Express {
   const app = express();
   app.disable('x-powered-by');
+  if (container.config.trustProxy !== false) {
+    app.set('trust proxy', container.config.trustProxy);
+  }
 
   app.use(correlationMiddleware);
 
@@ -138,6 +142,13 @@ export function createApp(container: AppContainer, options: CreateAppOptions = {
   apiRouter.use(
     createInboxRouter(
       container.inboxController,
+      container.accessGuard,
+      container.config.sessionCookieName
+    )
+  );
+  apiRouter.use(
+    createPushRouter(
+      container.pushController,
       container.accessGuard,
       container.config.sessionCookieName
     )
@@ -229,7 +240,16 @@ export function createApp(container: AppContainer, options: CreateAppOptions = {
 
   const publicDir = options.publicDir ?? resolveDefaultPublicDir();
   if (fs.existsSync(publicDir)) {
-    app.use(express.static(publicDir, { index: 'index.html' }));
+    app.use(
+      express.static(publicDir, {
+        index: 'index.html',
+        setHeaders: (res, filePath) => {
+          if (path.basename(filePath) === 'sw.js') {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        }
+      })
+    );
   }
 
   app.use(errorHandler);

@@ -379,6 +379,62 @@ describe('UC-11 AI Recipe Suggestions R3 (SQ-11, [BT-R01], [BT-R02], AI-T01–AI
     );
   });
 
+  it('allowMissingIngredients: sends purchasable catalog names (not in stock, not excluded) only when enabled; rejects non-boolean', async () => {
+    mockProvider.setBehavior({
+      mode: 'RAW_OUTPUT',
+      raw: {
+        candidates: [
+          {
+            title: 'Trứng chiên hành lá',
+            baseServings: '2',
+            ingredients: [
+              { name: 'Trứng gà', quantity: '3', unitCode: 'piece' },
+              { name: 'Hành lá', quantity: '30', unitCode: 'g' }
+            ],
+            steps: ['Đánh trứng với hành lá.', 'Chiên vàng hai mặt.']
+          }
+        ]
+      }
+    });
+    const send = (extra: Record<string, unknown>) =>
+      request(app)
+        .post(`/api/v1/scopes/${userA.personalScopeId}/recipes/suggestions`)
+        .set('Origin', ALLOWED_ORIGIN)
+        .set('Cookie', userA.cookie)
+        .set('X-CSRF-Token', userA.csrfToken)
+        .set('Content-Type', 'application/json')
+        .send({ dinerIds: [userA.accountId], servings: '2', cookDate: '2026-11-20', ...extra });
+
+    const strict = await send({});
+    expect(strict.status).toBe(200);
+    const strictPayload = mockProvider.getLastReceivedPayload()!;
+    expect(strictPayload.allowMissingIngredients).toBeUndefined();
+    expect(strictPayload.purchasableFoodNames).toBeUndefined();
+
+    const open = await send({ allowMissingIngredients: true, excludeFoodIds: [SEED_IDS.foods.peanut] });
+    expect(open.status).toBe(200);
+    const openPayload = mockProvider.getLastReceivedPayload()!;
+    expect(openPayload.allowMissingIngredients).toBe(true);
+    const names = openPayload.purchasableFoodNames!;
+    expect(names).toContain('Hành lá');
+    const inStock = openPayload.ingredients.map((i) => i.catalogName);
+    expect(inStock.length).toBeGreaterThan(0);
+    for (const n of inStock) {
+      expect(names).not.toContain(n);
+    }
+    expect(names).not.toContain('Đậu phộng');
+    expect(UUID_SCAN_REGEX.test(JSON.stringify(openPayload))).toBe(false);
+    // Missing food is still listed as missing by the post-check, never as available.
+    const onion = (open.body as SuggestionView).candidates[0]!.ingredients.find(
+      (i) => i.foodId === greenOnionFoodId
+    );
+    expect(onion?.availableQuantity).toBe('0');
+    expect(onion?.missingQuantity).toBe('30');
+
+    const bad = await send({ allowMissingIngredients: 'yes' });
+    expect(bad.status).toBe(400);
+  });
+
   it('AI-T02: HARD peanut allergy rejects peanut, unmapped ingredient, and UNKNOWN evidence without claiming safety', async () => {
     mockProvider.setBehavior({
       mode: 'RAW_OUTPUT',
@@ -645,6 +701,32 @@ describe('UC-11 AI Recipe Suggestions R3 (SQ-11, [BT-R01], [BT-R02], AI-T01–AI
       resultCode: 'EMPTY_INVENTORY',
       candidates: []
     });
+
+    // Menu planning on an empty fridge still calls the provider; everything is "need to buy".
+    const planRes = await request(app)
+      .post(`/api/v1/scopes/${userA.personalScopeId}/recipes/suggestions`)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Cookie', userA.cookie)
+      .set('X-CSRF-Token', userA.csrfToken)
+      .set('Content-Type', 'application/json')
+      .send({
+        dinerIds: [userA.accountId],
+        servings: '2',
+        cookDate: '2026-11-29',
+        allowMissingIngredients: true
+      });
+    expect(planRes.status).toBe(200);
+    const planBody = planRes.body as SuggestionView;
+    expect(planBody.resultCode).not.toBe('EMPTY_INVENTORY');
+    expect(planBody.requestId).not.toBeNull();
+    expect(planBody.usedFallback).toBe(false);
+    expect(planBody.sourceKind).toBe('AI');
+    expect(planBody.candidates.length).toBeGreaterThan(0);
+    for (const cand of planBody.candidates) {
+      for (const ing of cand.ingredients) {
+        expect(ing.availableQuantity === null || ing.availableQuantity === '0').toBe(true);
+      }
+    }
 
     st31Sheets.push(
       buildSt31EvaluationSheet({
@@ -1206,5 +1288,96 @@ describe('UC-11 AI Recipe Suggestions R3 (SQ-11, [BT-R01], [BT-R02], AI-T01–AI
       rate: null,
       lastCollectedAt: null
     });
+  });
+
+  it('UC-11/AI-T01: prioritizeExpiry sorts ingredients by minExpiry; filters HARD-violating/UNKNOWN foods and @/UUID names from providerPayload', async () => {
+    mockProvider.setBehavior({ mode: 'DEFAULT' });
+    const freshUser = await registerConfirmProfileAndLogin(
+      app,
+      'ai_uc11_filter_user',
+      'ai_uc11_filter@example.invalid',
+      [{ ruleId: SEED_IDS.rules.allergyPeanut, strength: 'HARD' }]
+    );
+
+    // Seed two active foods with non-anonymous names (@ and UUID) to test AI anonymization guard (UC-11)
+    const emailFoodId = '40000000-0000-4000-8000-000000000061';
+    const uuidFoodId = '40000000-0000-4000-8000-000000000062';
+    await pool.query(
+      `INSERT INTO standard_food (food_id, category_id, code, name, storage_guide, safety_reviewed, status, version_no)
+       VALUES
+         ($1, $3, 'BAD_EMAIL_NAME', 'Gia vị test@admin.local', NULL, TRUE, 'ACTIVE', 1),
+         ($2, $3, 'BAD_UUID_NAME', 'Món 12345678-1234-4123-8123-123456789abc', NULL, TRUE, 'ACTIVE', 1)`,
+      [emailFoodId, uuidFoodId, SEED_IDS.categories.vegetables]
+    );
+    for (const fid of [emailFoodId, uuidFoodId]) {
+      for (const ruleId of Object.values(SEED_IDS.rules)) {
+        await pool.query(
+          `INSERT INTO food_rule (food_id, rule_id, assessment, evidence_note, version_no)
+           VALUES ($1, $2, 'COMPATIBLE', 'Test', 1)`,
+          [fid, ruleId]
+        );
+      }
+    }
+
+    // Add 3 lots to freshUser:
+    // - Cà chua expiring 2026-11-28 (later)
+    // - Rau muống expiring 2026-11-21 (soonest!)
+    // - emailFoodId expiring 2026-11-22 (contains '@' -> must be filtered from providerPayload.ingredients, no 500)
+    await addManualLot(app, freshUser, freshUser.personalScopeId, {
+      foodId: SEED_IDS.foods.tomato,
+      enteredName: 'Cà chua',
+      quantity: '300',
+      conversionId: SEED_IDS.conversions.gToG,
+      expiryDate: '2026-11-28',
+      key: 'uc11-filter-lot-1'
+    });
+    await addManualLot(app, freshUser, freshUser.personalScopeId, {
+      foodId: SEED_IDS.foods.waterSpinach,
+      enteredName: 'Rau muống',
+      quantity: '300',
+      conversionId: SEED_IDS.conversions.gToG,
+      expiryDate: '2026-11-21',
+      key: 'uc11-filter-lot-2'
+    });
+    await addManualLot(app, freshUser, freshUser.personalScopeId, {
+      foodId: emailFoodId,
+      enteredName: 'Gia vị test@admin.local',
+      quantity: '50',
+      conversionId: SEED_IDS.conversions.gToG,
+      expiryDate: '2026-11-22',
+      key: 'uc11-filter-lot-3'
+    });
+
+    const res = await request(app)
+      .post(`/api/v1/scopes/${freshUser.personalScopeId}/recipes/suggestions`)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Cookie', freshUser.cookie)
+      .set('X-CSRF-Token', freshUser.csrfToken)
+      .set('Content-Type', 'application/json')
+      .send({
+        dinerIds: [freshUser.accountId],
+        servings: '2',
+        cookDate: '2026-11-20',
+        prioritizeExpiry: true,
+        allowMissingIngredients: true,
+        preferFoodIds: [emailFoodId],
+        excludeFoodIds: [uuidFoodId]
+      });
+    expect(res.status).toBe(200);
+
+    const payload = mockProvider.getLastReceivedPayload()!;
+    // prioritizeExpiry=true puts Rau muống (minExpiry 2026-11-21) BEFORE Cà chua (2026-11-28)
+    expect(payload.ingredients.map((i) => i.catalogName)).toEqual(['Rau muống', 'Cà chua']);
+    // UC-11 anonymization: @ and UUID names were dropped from ingredients, preferFoodNames, excludeFoodNames, purchasableFoodNames
+    expect(payload.preferFoodNames).toEqual([]);
+    expect(payload.excludeFoodNames).toEqual([]);
+    const purchasable = payload.purchasableFoodNames ?? [];
+    expect(purchasable.some((n) => n.includes('@'))).toBe(false);
+    expect(UUID_SCAN_REGEX.test(JSON.stringify(payload))).toBe(false);
+    // UC-11/AI-T01: HARD peanut allergy excludes Đậu phộng (CONTAINS) and Nấm rừng chưa kiểm (UNKNOWN) from purchasableFoodNames
+    expect(purchasable).not.toContain('Đậu phộng');
+    expect(purchasable).not.toContain('Nấm rừng chưa kiểm');
+    // Safe non-stock food (Hành lá) IS included in purchasableFoodNames
+    expect(purchasable).toContain('Hành lá');
   });
 });

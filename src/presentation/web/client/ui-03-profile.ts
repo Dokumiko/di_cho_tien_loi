@@ -118,7 +118,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
           createEl(
             'button',
             {
-              className: 'btn btn--sm',
+              className: 'btn btn--sm btn-reload',
               attrs: { type: 'button' },
               on: { click: () => void loadAll() }
             },
@@ -195,7 +195,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
           ? error.message
           : 'Không tải được dữ liệu hồ sơ.';
       statusSlot.appendChild(
-        createBanner('error', message, { icon: createIcon('alert-circle', 'md') })
+        createBanner('error', message)
       );
       bodySlot.appendChild(
         createEl(
@@ -250,7 +250,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
           { className: 'constraint-row__meta' },
           createEl('strong', {}, item.label),
           createBadge(
-            item.strength === 'HARD' ? 'Cứng (HARD)' : 'Mềm (SOFT)',
+            item.strength === 'HARD' ? 'Bắt buộc' : 'Ưu tiên',
             item.strength === 'HARD' ? 'danger' : 'family',
             item.strength === 'HARD' ? 'lock' : undefined
           ),
@@ -316,14 +316,14 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
       createStatCard({
         label: 'Ràng buộc ăn uống',
         value: `${workingConstraints.length} mục`,
-        hint: `${hardCount} Cứng (HARD) · ${softCount} Mềm (SOFT)`,
+        hint: `${hardCount} bắt buộc · ${softCount} ưu tiên`,
         tone: hardCount > 0 ? 'danger' : 'ok',
         icon: 'shield-check'
       }),
       createStatCard({
         label: 'Nhóm đã cấp quyền',
         value: `${grantedCount} / ${grants.length}`,
-        hint: 'Chỉ hệ thống dùng kiểm tra món ăn [BT-R01]',
+        hint: 'Chỉ hệ thống dùng kiểm tra món ăn',
         tone: 'info',
         icon: 'lock'
       })
@@ -368,9 +368,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
                 profile = { ...profile, version: updated.profileVersion };
                 options.onScopeSelectionUpdated(updated);
                 statusSlot.appendChild(
-                  createBanner('success', 'Đã chuyển phạm vi làm việc hiện tại.', {
-                    icon: createIcon('check-circle', 'md')
-                  })
+                  createBanner('success', 'Đã chuyển phạm vi làm việc hiện tại.')
                 );
                 renderLoaded();
               } catch (error) {
@@ -378,15 +376,13 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
                   statusSlot.appendChild(
                     createBanner(
                       'warn',
-                      'Phiên bản hồ sơ đã thay đổi trước khi chuyển phạm vi. Đang tải lại…',
-                      { icon: createIcon('alert-triangle', 'md') }
-                    )
+                      'Phiên bản hồ sơ đã thay đổi trước khi chuyển phạm vi. Đang tải lại…')
                   );
                   await loadAll();
                 } else {
                   const msg = error instanceof Error ? error.message : 'Không thể chuyển phạm vi.';
                   statusSlot.appendChild(
-                    createBanner('error', msg, { icon: createIcon('alert-circle', 'md') })
+                    createBanner('error', msg)
                   );
                 }
               } finally {
@@ -438,8 +434,8 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
       id: 'ui03-rule-strength',
       className: 'input'
     });
-    ruleStrengthSelect.appendChild(createEl('option', { attrs: { value: 'HARD' } }, 'Cứng (HARD)'));
-    ruleStrengthSelect.appendChild(createEl('option', { attrs: { value: 'SOFT' } }, 'Mềm (SOFT)'));
+    ruleStrengthSelect.appendChild(createEl('option', { attrs: { value: 'HARD' } }, 'Bắt buộc'));
+    ruleStrengthSelect.appendChild(createEl('option', { attrs: { value: 'SOFT' } }, 'Ưu tiên'));
 
     function syncRuleSelectStrength(): void {
       const selectedRule = findRuleOption(ruleSelect.value);
@@ -517,8 +513,8 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
     const rawStrengthSelect = createEl(
       'select',
       { id: 'ui03-raw-strength', className: 'input' },
-      createEl('option', { attrs: { value: 'SOFT' } }, 'Mềm (SOFT)'),
-      createEl('option', { attrs: { value: 'HARD' } }, 'Cứng (HARD)')
+      createEl('option', { attrs: { value: 'SOFT' } }, 'Ưu tiên'),
+      createEl('option', { attrs: { value: 'HARD' } }, 'Bắt buộc')
     );
     const addRawBtn = createEl(
       'button',
@@ -573,9 +569,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
       clearChildren(statusSlot);
       const trimmedName = workingDisplayName.trim();
       if (trimmedName.length === 0) {
-        const banner = createBanner('error', 'Tên hiển thị không được để trống.', {
-          icon: createIcon('alert-circle', 'md')
-        });
+        const banner = createBanner('error', 'Tên hiển thị không được để trống.');
         statusSlot.appendChild(banner);
         focusElement(displayNameInput);
         return;
@@ -583,9 +577,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
       if (!confirmConstraintsCheck.checked) {
         const banner = createBanner(
           'error',
-          'Bạn cần xác nhận danh sách ràng buộc hiện tại trước khi lưu.',
-          { icon: createIcon('alert-circle', 'md') }
-        );
+          'Bạn cần xác nhận danh sách ràng buộc hiện tại trước khi lưu.');
         statusSlot.appendChild(banner);
         focusElement(confirmConstraintsCheck);
         return;
@@ -614,9 +606,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
         grants = updated.grants;
         options.onDisplayNameUpdated(updated.displayName);
         statusSlot.appendChild(
-          createBanner('success', `Đã lưu hồ sơ (phiên bản ${updated.version}).`, {
-            icon: createIcon('check-circle', 'md')
-          })
+          createBanner('success', `Đã lưu hồ sơ (phiên bản ${updated.version}).`)
         );
         renderLoaded();
       } catch (error) {
@@ -629,27 +619,21 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
             statusSlot.appendChild(
               createBanner(
                 'warn',
-                `Hồ sơ đã thay đổi ở nơi khác (phiên bản máy chủ ${latest.version}). Nội dung bạn đang sửa vẫn được giữ lại để đối chiếu.`,
-                { icon: createIcon('alert-triangle', 'md') }
-              )
+                `Hồ sơ đã thay đổi ở nơi khác (phiên bản máy chủ ${latest.version}). Nội dung bạn đang sửa vẫn được giữ lại để đối chiếu.`)
             );
             renderLoaded();
           } catch {
             statusSlot.appendChild(
-              createBanner('error', error.message, { icon: createIcon('alert-circle', 'md') })
+              createBanner('error', error.message)
             );
           }
         } else if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-          const banner = createBanner('error', error.message, {
-            icon: createIcon('alert-circle', 'md')
-          });
+          const banner = createBanner('error', error.message);
           statusSlot.appendChild(banner);
           focusElement(banner);
         } else {
           statusSlot.appendChild(
-            createBanner('error', 'Không thể lưu hồ sơ.', {
-              icon: createIcon('alert-circle', 'md')
-            })
+            createBanner('error', 'Không thể lưu hồ sơ.')
           );
         }
       } finally {
@@ -744,7 +728,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
       createEl(
         'div',
         { className: 'subpanel' },
-        createEl('strong', {}, 'Thêm từ quy tắc chuẩn (K01)'),
+        createEl('strong', {}, 'Thêm từ quy tắc chuẩn'),
         createEl(
           'div',
           { className: 'fields' },
@@ -800,11 +784,10 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
 
     const profileCard = createCard({
       title: 'Hồ sơ của tôi',
-      subtitle: 'Dị ứng luôn ở mức Cứng (HARD). Mô tả tự do được đánh dấu chờ chuẩn hóa.',
+      subtitle: 'Dị ứng luôn ở mức Bắt buộc. Mô tả tự do được đánh dấu chờ chuẩn hóa.',
       headerRight: createEl(
         'div',
         { className: 'chip-row' },
-        createBadge(`Phiên bản ${currentProfile.version}`, 'muted'),
         currentProfile.constraintsConfirmedAt
           ? createBadge('Đã xác nhận', 'ok', 'check-circle')
           : createBadge('Chưa xác nhận', 'warn', 'alert-triangle')
@@ -887,9 +870,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
                                   'success',
                                   nextGranted
                                     ? `Đã cho phép ${groupLabel} dùng ràng buộc khi kiểm tra món ăn.`
-                                    : `Đã thu hồi quyền dùng ràng buộc đối với ${groupLabel}.`,
-                                  { icon: createIcon('check-circle', 'md') }
-                                )
+                                    : `Đã thu hồi quyền dùng ràng buộc đối với ${groupLabel}.`)
                               );
                               renderLoaded();
                             } catch (error) {
@@ -897,9 +878,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
                                 statusSlot.appendChild(
                                   createBanner(
                                     'warn',
-                                    'Phiên bản hồ sơ đã thay đổi. Đang tải lại trạng thái quyền.',
-                                    { icon: createIcon('alert-triangle', 'md') }
-                                  )
+                                    'Phiên bản hồ sơ đã thay đổi. Đang tải lại trạng thái quyền.')
                                 );
                                 await loadAll();
                               } else {
@@ -908,9 +887,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
                                     ? error.message
                                     : 'Không thể cập nhật quyền.';
                                 statusSlot.appendChild(
-                                  createBanner('error', msg, {
-                                    icon: createIcon('alert-circle', 'md')
-                                  })
+                                  createBanner('error', msg)
                                 );
                               }
                             }
@@ -935,7 +912,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
 
     const grantsCard = createCard({
       title: 'Quyền dùng ràng buộc theo nhóm',
-      subtitle: 'Chính chủ tự cấp hoặc thu hồi từng nhóm [BT-R01].',
+      subtitle: 'Chính chủ tự cấp hoặc thu hồi từng nhóm.',
       headerRight: createBadge('Riêng tư', 'info', 'lock'),
       body: [
         createBanner(

@@ -114,6 +114,20 @@ function hasOnlyAllowedKeys(
 }
 
 /**
+ * LLMs often emit JSON numbers (200) even when told to use strings ("200").
+ * Accept finite numbers as their decimal text; the decimal parser still enforces bounds.
+ */
+function asDecimalText(value: unknown): string | null {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value);
+  }
+  return null;
+}
+
+/**
  * Shared strict parser & sanitizer for untrusted raw provider payloads (Mock & HTTP).
  * Never logs or echoes untrusted content; returns `INVALID_RESPONSE` on any schema,
  * bound, or security violation (SQ-11, AI-T06, AI-T08).
@@ -157,7 +171,8 @@ export function parseAndValidateRawProviderOutput(rawInput: unknown): ProviderRe
       return { status: 'INVALID_RESPONSE', errorCode: 'INVALID_CANDIDATE_SCHEMA' };
     }
 
-    if (typeof item.title !== 'string' || typeof item.baseServings !== 'string') {
+    const baseServingsText = asDecimalText(item.baseServings);
+    if (typeof item.title !== 'string' || baseServingsText === null) {
       return { status: 'INVALID_RESPONSE', errorCode: 'INVALID_CANDIDATE_HEADER' };
     }
 
@@ -171,7 +186,7 @@ export function parseAndValidateRawProviderOutput(rawInput: unknown): ProviderRe
 
     let baseServings: DecimalString;
     try {
-      const parsedBase = parseDecimalInput(item.baseServings.trim(), 'baseServings', {
+      const parsedBase = parseDecimalInput(baseServingsText.trim(), 'baseServings', {
         allowZero: false,
         allowNegative: false
       });
@@ -220,9 +235,10 @@ export function parseAndValidateRawProviderOutput(rawInput: unknown): ProviderRe
       if (!isPlainRecord(rawIng) || !hasOnlyAllowedKeys(rawIng, ALLOWED_RAW_INGREDIENT_KEYS)) {
         return { status: 'INVALID_RESPONSE', errorCode: 'INVALID_INGREDIENT_SCHEMA' };
       }
+      const quantityText = asDecimalText(rawIng.quantity);
       if (
         typeof rawIng.name !== 'string' ||
-        typeof rawIng.quantity !== 'string' ||
+        quantityText === null ||
         typeof rawIng.unitCode !== 'string'
       ) {
         return { status: 'INVALID_RESPONSE', errorCode: 'INVALID_INGREDIENT_FIELDS' };
@@ -230,7 +246,7 @@ export function parseAndValidateRawProviderOutput(rawInput: unknown): ProviderRe
 
       const name = rawIng.name.trim();
       const unitCode = rawIng.unitCode.trim();
-      const quantityTrimmed = rawIng.quantity.trim();
+      const quantityTrimmed = quantityText.trim();
 
       if (
         name.length < 1 ||
@@ -1153,13 +1169,14 @@ export class RecipeValidationService {
           const groupMeta = groupsMap.get(gKey);
           if (groupMeta) {
             const prev = expiringUsageByGroup.get(gKey);
+            // FEFO may over-take up to 1e-6 lot unit (ROUND_UP); never show more than the recipe needs.
             if (prev) {
-              prev.qty = prev.qty.plus(allocStd);
+              prev.qty = Decimal.min(prev.qty.plus(allocStd), groupMeta.requiredQty);
             } else {
               expiringUsageByGroup.set(gKey, {
                 foodName: groupMeta.foodName,
                 unitLabel: groupMeta.unitLabel,
-                qty: allocStd
+                qty: Decimal.min(allocStd, groupMeta.requiredQty)
               });
             }
           }

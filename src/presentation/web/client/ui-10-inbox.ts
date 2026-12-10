@@ -30,6 +30,7 @@ import {
   createEl
 } from './dom-safe.js';
 import { createIcon, type IconName } from './icons.js';
+import { createPushCard } from './push-client.js';
 
 export interface MountUi10Options {
   readonly container: HTMLElement;
@@ -89,6 +90,8 @@ export function mountUi10Inbox(options: MountUi10Options): () => void {
   let notice: { readonly kind: 'info' | 'warn' | 'error' | 'success'; readonly message: string } | null =
     null;
   let loadError: string | null = null;
+  // Created once: it keeps its own state across inbox re-renders.
+  const pushCard = createPushCard(api);
 
   const render = (): void => {
     if (disposed) {
@@ -101,7 +104,7 @@ export function mountUi10Inbox(options: MountUi10Options): () => void {
     const reloadBtn = createEl(
       'button',
       {
-        className: 'btn',
+        className: 'btn btn-reload',
         attrs: { type: 'button', disabled: loading ? 'true' : undefined },
         on: {
           click: () => {
@@ -125,6 +128,7 @@ export function mountUi10Inbox(options: MountUi10Options): () => void {
     if (notice) {
       root.appendChild(createBanner(notice.kind, notice.message));
     }
+    root.appendChild(pushCard);
 
     const typeSelect = createEl(
       'select',
