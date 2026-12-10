@@ -678,7 +678,7 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
         }
       },
       createIcon(pickerOpen ? 'x' : 'plus', 'sm'),
-      pickerOpen ? 'Đóng bộ chọn món' : '+ Thêm món từ thư viện'
+      pickerOpen ? 'Đóng bộ chọn món' : 'Thêm món từ thư viện'
     );
 
     const pickerToolbar = createEl(
@@ -847,7 +847,7 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
       dishesBuilder = createEmptyState({
         icon: 'utensils',
         title: 'Chưa có món ăn trong kế hoạch này',
-        description: 'Bấm "+ Thêm món từ thư viện" ngay phía trên, hoặc chọn từ Thư viện / Gợi ý AI để bắt đầu.'
+        description: 'Bấm "Thêm món từ thư viện" ngay phía trên, hoặc chọn từ Thư viện / Gợi ý AI để bắt đầu.'
       });
     } else {
       const dishCards = formDishes.map((dish, idx) => {

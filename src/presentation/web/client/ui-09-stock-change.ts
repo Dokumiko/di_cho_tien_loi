@@ -660,7 +660,7 @@ export function mountUi09StockChange(options: Ui09StockChangeOptions): () => voi
             }
           },
           createIcon('plus', 'sm'),
-          '+ Thêm nguyên liệu'
+          'Thêm nguyên liệu'
         ),
         createEl(
           'button',

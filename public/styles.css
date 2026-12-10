@@ -1673,6 +1673,12 @@ textarea.input {
   display: inline-flex;
 }
 
+.field-group > .search-wrap {
+  /* trong cột form, flex-basis 280px thành chiều cao: bỏ đi */
+  flex: none;
+  max-width: none;
+}
+
 .search-wrap .input {
   padding-left: 40px;
   border-radius: var(--radius-pill);

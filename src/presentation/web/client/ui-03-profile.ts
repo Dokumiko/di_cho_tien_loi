@@ -728,7 +728,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
       createEl(
         'div',
         { className: 'subpanel' },
-        createEl('strong', {}, 'Thêm từ quy tắc chuẩn (K01)'),
+        createEl('strong', {}, 'Thêm từ quy tắc chuẩn'),
         createEl(
           'div',
           { className: 'fields' },
