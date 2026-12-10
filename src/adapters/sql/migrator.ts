@@ -33,6 +33,20 @@ function sha256Hex(content: string): string {
   return createHash('sha256').update(content, 'utf8').digest('hex');
 }
 
+/**
+ * Checksum không phụ thuộc kiểu xuống dòng: Git trên Windows (core.autocrlf) có thể checkout
+ * file .sql với CRLF trong khi DB đã ghi checksum lúc file còn LF (hoặc ngược lại).
+ */
+export function migrationChecksum(sql: string): string {
+  return sha256Hex(sql.replace(/\r\n/g, '\n'));
+}
+
+/** Khớp checksum đã lưu: bản chuẩn hóa LF, hoặc bản cũ tính trên nguyên văn file LF/CRLF. */
+export function migrationChecksumMatches(stored: string, sql: string): boolean {
+  const lf = sql.replace(/\r\n/g, '\n');
+  return stored === sha256Hex(lf) || stored === sha256Hex(lf.replace(/\n/g, '\r\n'));
+}
+
 async function ensureSchemaMigrationsTable(client: PoolClient): Promise<void> {
   await client.query(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -92,11 +106,11 @@ export async function runMigrations(
     for (const fileName of files) {
       const fullPath = path.join(migrationsDir, fileName);
       const sql = fs.readFileSync(fullPath, 'utf8');
-      const checksum = sha256Hex(sql);
+      const checksum = migrationChecksum(sql);
       const previousChecksum = existing.get(fileName);
 
       if (previousChecksum !== undefined) {
-        if (previousChecksum !== checksum) {
+        if (!migrationChecksumMatches(previousChecksum, sql)) {
           throw new Error(
             `Migration checksum mismatch for ${fileName}: expected ${previousChecksum}, got ${checksum}`
           );

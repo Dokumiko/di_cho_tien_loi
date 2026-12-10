@@ -398,7 +398,7 @@ Kiểm tra sống: `GET /health` trả `{"status":"ok"}`.
 | `npm run test:unit` | Quy tắc miền, bộ lập lịch, danh sách host push | Không |
 | `npm test` | Unit + integration + E2E + blackbox + security (tự build trước) | Có, `TEST_DATABASE_URL` |
 
-Kết quả gần nhất (10/12/2026, PostgreSQL cục bộ): **64 tệp, 481 test, tất cả đạt (100%)**.
+Kết quả gần nhất (10/12/2026, PostgreSQL cục bộ): **65 tệp, 484 test, tất cả đạt (100%)**.
 
 | Thư mục | Kiểm gì |
 |---|---|
