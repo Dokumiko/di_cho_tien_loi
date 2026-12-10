@@ -219,8 +219,11 @@ export function mountUi05Lists(options: Ui05ListsOptions): () => void {
   let banner: { readonly kind: 'info' | 'success' | 'warn' | 'error'; readonly message: string } | null =
     null;
 
-  const hasActiveFilters = (): boolean =>
-    Boolean(filterPeriod || filterStatus || filterFrom || filterTo);
+  const activeFilterCount = (): number =>
+    [filterPeriod, filterStatus, filterFrom, filterTo].filter(Boolean).length;
+  const hasActiveFilters = (): boolean => activeFilterCount() > 0;
+  // Bộ lọc gập mặc định; tự mở khi đang lọc. Giữ trạng thái vì màn vẽ lại sau mỗi lần tải.
+  let filtersOpen = false;
 
   const loadCatalogOptions = async (): Promise<void> => {
     try {
@@ -766,7 +769,7 @@ export function mountUi05Lists(options: Ui05ListsOptions): () => void {
     const reloadBtn = createEl(
       'button',
       {
-        className: 'btn',
+        className: 'btn btn-reload',
         attrs: { type: 'button', disabled: loading },
         on: { click: () => void loadLists() }
       },
@@ -904,20 +907,35 @@ export function mountUi05Lists(options: Ui05ListsOptions): () => void {
         )
       : null;
 
+    const filterCount = activeFilterCount();
     root.appendChild(
-      createCard({
-        title: 'Lọc theo kỳ và trạng thái',
-        subtitle: 'Bộ lọc chỉ thu hẹp danh sách đang hiển thị, không làm thay đổi dữ liệu.',
-        headerRight: clearFilterBtn,
-        body: createEl(
+      createEl(
+        'details',
+        {
+          className: 'card filter-details',
+          attrs: { open: filtersOpen || filterCount > 0 ? true : undefined },
+          on: {
+            toggle: (e) => {
+              filtersOpen = (e.currentTarget as HTMLDetailsElement).open;
+            }
+          }
+        },
+        createEl(
+          'summary',
+          { className: 'btn btn--sm' },
+          createIcon('sliders', 'sm'),
+          filterCount > 0 ? `Lọc (${filterCount})` : 'Lọc'
+        ),
+        createEl(
           'div',
           { className: 'fields' },
           createEl('div', { className: 'field-group' }, createEl('label', { attrs: { for: 'ui05-filter-period' } }, 'Kỳ'), periodFilterEl),
           createEl('div', { className: 'field-group' }, createEl('label', { attrs: { for: 'ui05-filter-status' } }, 'Trạng thái'), statusFilterEl),
           createEl('div', { className: 'field-group' }, createEl('label', { attrs: { for: 'ui05-filter-from' } }, 'Từ ngày'), fromInput),
           createEl('div', { className: 'field-group' }, createEl('label', { attrs: { for: 'ui05-filter-to' } }, 'Đến ngày'), toInput)
-        )
-      })
+        ),
+        clearFilterBtn
+      )
     );
 
     // Main list area
@@ -985,7 +1003,11 @@ export function mountUi05Lists(options: Ui05ListsOptions): () => void {
       );
     } else {
       const tbody = createEl('tbody');
-      for (const item of lists) {
+      // Danh sách đang đi chợ lên đầu (sort ổn định, giữ thứ tự server cho phần còn lại).
+      const ordered = [...lists].sort(
+        (a, b) => Number(b.status === 'SHOPPING') - Number(a.status === 'SHOPPING')
+      );
+      for (const item of ordered) {
         const meterSpec = listStatusMeterSpec(item.status);
         const openBtn = createEl(
           'button',
@@ -1009,20 +1031,29 @@ export function mountUi05Lists(options: Ui05ListsOptions): () => void {
         tbody.appendChild(
           createEl(
             'tr',
-            {},
+            {
+              className: 'list-row',
+              on: {
+                // Điện thoại: chạm cả thẻ để mở (nút "Mở chi tiết" bị ẩn ở màn hẹp).
+                click: (e) => {
+                  if (!(e.target as HTMLElement).closest('button') && window.matchMedia('(max-width: 600px)').matches) {
+                    onOpenList(item.listId);
+                  }
+                }
+              }
+            },
             createEl(
               'td',
-              { attrs: { 'data-label': 'Danh sách' } },
+              { className: 'list-row__name', attrs: { 'data-label': 'Danh sách' } },
               createEl(
                 'div',
                 { className: 'list-title-cell' },
-                createEl('strong', {}, item.name),
-                createEl('span', { className: 'field-hint tabular' }, `Phiên bản v${item.version}`)
+                createEl('strong', {}, item.name)
               )
             ),
             createEl(
               'td',
-              { attrs: { 'data-label': 'Kỳ' } },
+              { className: 'list-row__period', attrs: { 'data-label': 'Kỳ' } },
               createEl(
                 'div',
                 { className: 'list-period-cell' },
@@ -1032,7 +1063,7 @@ export function mountUi05Lists(options: Ui05ListsOptions): () => void {
             ),
             createEl(
               'td',
-              { attrs: { 'data-label': 'Trạng thái' } },
+              { className: 'list-row__status', attrs: { 'data-label': 'Trạng thái' } },
               createEl(
                 'div',
                 { className: 'list-progress-cell' },
@@ -1047,7 +1078,7 @@ export function mountUi05Lists(options: Ui05ListsOptions): () => void {
             ),
             createEl(
               'td',
-              { attrs: { 'data-label': 'Thao tác' } },
+              { className: 'desktop-only', attrs: { 'data-label': 'Thao tác' } },
               createEl('div', { className: 'actions' }, openBtn, hideBtn)
             )
           )
@@ -1059,7 +1090,7 @@ export function mountUi05Lists(options: Ui05ListsOptions): () => void {
           title: `Danh sách hiện có (${totalLists || lists.length})`,
           body: createEl(
             'table',
-            { className: 'data-table' },
+            { className: 'data-table list-table' },
             createEl(
               'thead',
               {},

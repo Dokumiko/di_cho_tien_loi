@@ -24,7 +24,8 @@ import {
   createMeterBar,
   createPageHeader,
   createSkeletonPlaceholder,
-  getInitials
+  getInitials,
+  formatQtyWithUnit
 } from './components.js';
 import {
   clearChildren,
@@ -85,7 +86,7 @@ function formatQtyUnit(qty: string | null, unitLabel: string): string {
   if (qty === null) {
     return 'Chưa xác minh';
   }
-  return `${qty} ${unitLabel}`;
+  return formatQtyWithUnit(qty, unitLabel);
 }
 
 export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
@@ -828,8 +829,8 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
     const strengthSelect = createEl(
       'select',
       { id: 'ui14-extra-rule-strength', className: 'input' },
-      createEl('option', { attrs: { value: 'SOFT', selected: additionalRuleStrength === 'SOFT' ? true : undefined } }, 'Ưu tiên (SOFT)'),
-      createEl('option', { attrs: { value: 'HARD', selected: additionalRuleStrength === 'HARD' ? true : undefined } }, 'Bắt buộc (HARD)')
+      createEl('option', { attrs: { value: 'SOFT', selected: additionalRuleStrength === 'SOFT' ? true : undefined } }, 'Ưu tiên'),
+      createEl('option', { attrs: { value: 'HARD', selected: additionalRuleStrength === 'HARD' ? true : undefined } }, 'Bắt buộc')
     ) as HTMLSelectElement;
     strengthSelect.addEventListener('change', () => {
       additionalRuleStrength = strengthSelect.value === 'HARD' ? 'HARD' : 'SOFT';

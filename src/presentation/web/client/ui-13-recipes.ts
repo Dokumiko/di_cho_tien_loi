@@ -23,7 +23,8 @@ import {
   createMeterBar,
   createPageHeader,
   createPaginationBar,
-  createSkeletonPlaceholder
+  createSkeletonPlaceholder,
+  formatQtyWithUnit
 } from './components.js';
 import {
   clearChildren,
@@ -90,7 +91,7 @@ function formatQtyUnit(qty: string | null, unitLabel: string): string {
   if (qty === null) {
     return 'Chưa xác minh';
   }
-  return `${qty} ${unitLabel}`;
+  return formatQtyWithUnit(qty, unitLabel);
 }
 
 function parseCoveragePercent(ratio: string | null, canCookNow: boolean): number {

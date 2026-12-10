@@ -1060,14 +1060,14 @@ describe('F1-03: UI-13/UI-14 -> UI-09 full ingredient list & matching standardUn
     // 1. Run preview -> shows proposal
     activeDom.root.querySelector('form')!.dispatch('submit');
     await flushMicrotasks();
-    expect(activeDom.root.textContent).toContain('Phân bổ đề xuất theo FEFO');
+    expect(activeDom.root.textContent).toContain('Lô đề xuất dùng (hết hạn sớm trước)');
 
     // 2. Remove row 2 -> stale proposal MUST be cleared immediately
     const removeBtn = activeDom.root.findAll(
       (el) => el.tagName === 'BUTTON' && el.textContent.includes('Gỡ')
     )[1];
     removeBtn!.click();
-    expect(activeDom.root.textContent).not.toContain('Phân bổ đề xuất theo FEFO');
+    expect(activeDom.root.textContent).not.toContain('Lô đề xuất dùng (hết hạn sớm trước)');
 
     // 3. Preview again and trigger 409 on confirmUse -> banner MUST survive preview reload
     activeDom.root.querySelector('form')!.dispatch('submit');

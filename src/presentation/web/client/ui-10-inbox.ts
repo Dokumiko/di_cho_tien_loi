@@ -104,7 +104,7 @@ export function mountUi10Inbox(options: MountUi10Options): () => void {
     const reloadBtn = createEl(
       'button',
       {
-        className: 'btn',
+        className: 'btn btn-reload',
         attrs: { type: 'button', disabled: loading ? 'true' : undefined },
         on: {
           click: () => {

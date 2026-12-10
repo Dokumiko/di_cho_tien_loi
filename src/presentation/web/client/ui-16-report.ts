@@ -591,7 +591,7 @@ export function mountUi16Report(options: Ui16Options): () => void {
         contentNodes.push(
           renderBucketCard(
             'Đã sử dụng',
-            'Tổng lượng đã ghi nhận sử dụng (FEFO) trong kỳ.',
+            'Tổng lượng đã ghi nhận sử dụng trong kỳ.',
             'info',
             report.used
           )

@@ -507,8 +507,25 @@ export function findConversionIdForStandardUnit(
   return conversions[0]?.id ?? '';
 }
 
-export function formatQtyWithUnit(quantity: string, unitLabel: string): string {
-  return unitLabel ? `${quantity} ${unitLabel}` : quantity;
+/** API trả số lượng dạng lưu trữ ("500.000000"); hiển thị thì bỏ số 0 thừa. */
+export function formatQtyWithUnit(quantity: string, unitLabel = ''): string {
+  const qty = quantity.includes('.') ? quantity.replace(/\.?0+$/, '') : quantity;
+  return unitLabel ? `${qty} ${unitLabel}` : qty;
+}
+
+export function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  return date.toLocaleString('vi-VN', {
+    hour12: false,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
 }
 
 /** Icon + tone for a food category label; shared by shopping list and inventory. */
@@ -530,4 +547,34 @@ export function pickCategoryIcon(label: string): { readonly icon: IconName; read
     return { icon: 'wheat', toneClass: 'produce-icon--veg' };
   }
   return { icon: 'utensils', toneClass: 'produce-icon--veg' };
+}
+
+/**
+ * Nút chỉ hiện trên điện thoại (CSS .mobile-only): bật/tắt .is-open ở khối .mobile-collapsible
+ * gần nhất, để hiện các phần tử .mobile-extra vốn bị ẩn trên màn hẹp.
+ * Màn nào tự vẽ lại theo chu kỳ thì truyền `open`/`onToggle` để giữ trạng thái qua mỗi lần vẽ.
+ */
+export function createMobileMoreToggle(
+  label: string,
+  ariaLabel = label,
+  open = false,
+  onToggle?: (open: boolean) => void
+): HTMLButtonElement {
+  const btn = createEl(
+    'button',
+    {
+      className: 'btn btn--sm mobile-only',
+      attrs: { type: 'button', 'aria-expanded': String(open), 'aria-label': ariaLabel },
+      on: {
+        click: () => {
+          const box = btn.closest('.mobile-collapsible');
+          const next = box?.classList.toggle('is-open') ?? false;
+          btn.setAttribute('aria-expanded', String(next));
+          onToggle?.(next);
+        }
+      }
+    },
+    label
+  ) as HTMLButtonElement;
+  return btn;
 }

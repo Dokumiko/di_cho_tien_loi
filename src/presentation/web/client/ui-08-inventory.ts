@@ -29,7 +29,8 @@ import {
   createPageHeader,
   createPaginationBar,
   createSkeletonPlaceholder,
-  pickCategoryIcon
+  pickCategoryIcon,
+  formatQtyWithUnit
 } from './components.js';
 import {
   clearChildren,
@@ -123,7 +124,7 @@ function buildFefoMeter(lot: LotViewDto): HTMLElement {
     return createMeterBar({
       expired: true,
       tone: 'danger',
-      label: 'Hạn dùng FEFO',
+      label: 'Hạn dùng',
       valueText: `Quá hạn (${lot.expiryDate})`
     });
   }
@@ -154,7 +155,7 @@ function buildFefoMeter(lot: LotViewDto): HTMLElement {
     return createMeterBar({
       percent: pct,
       tone: 'warn',
-      label: 'Hạn dùng FEFO',
+      label: 'Hạn dùng',
       valueText: text
     });
   }
@@ -164,10 +165,13 @@ function buildFefoMeter(lot: LotViewDto): HTMLElement {
   return createMeterBar({
     percent: pct,
     tone: 'ok',
-    label: 'Hạn dùng FEFO',
+    label: 'Hạn dùng',
     valueText: text
   });
 }
+
+// Ba nút lọc nhanh hay dùng; các trạng thái còn lại nằm trong ô "Trạng thái" của phần "Lọc".
+const QUICK_STATES: readonly ('' | LotStateDto)[] = ['', 'EXPIRING', 'EXPIRED'];
 
 const STATE_CHIPS: readonly { readonly value: '' | LotStateDto; readonly label: string }[] = [
   { value: '', label: 'Tất cả' },
@@ -233,6 +237,12 @@ export function mountUi08Inventory(options: Ui08InventoryOptions): () => void {
   let banner: { readonly kind: 'info' | 'success' | 'warn' | 'error'; readonly message: string } | null =
     null;
   let activeDialogClose: (() => void) | null = null;
+
+  // Số điều kiện lọc nằm trong phần "Lọc" (không tính ô tìm và nút lọc nhanh).
+  const advancedFilterCount = (): number =>
+    [filterCategoryId, filterLocation.trim(), filterExpiryFrom, filterExpiryTo].filter(Boolean).length +
+    (QUICK_STATES.includes(filterState) ? 0 : 1);
+  let filtersOpen = false;
 
   const hasActiveFilters = (): boolean =>
     Boolean(
@@ -811,7 +821,7 @@ export function mountUi08Inventory(options: Ui08InventoryOptions): () => void {
             createEl(
               'span',
               { className: 'detail-kv__val tabular' },
-              `${lot.quantity} ${conversionLabel(lot.conversionId)}`.trim()
+              formatQtyWithUnit(lot.quantity, conversionLabel(lot.conversionId))
             )
           ),
           createEl(
@@ -1041,7 +1051,7 @@ export function mountUi08Inventory(options: Ui08InventoryOptions): () => void {
     root.appendChild(
       createPageHeader({
         title: 'Kho thực phẩm',
-        subtitle: 'Mỗi lô được theo dõi độc lập theo FEFO (tuyệt đối không gộp lô cùng tên).',
+        subtitle: 'Đồ trong tủ, món sắp hết hạn được dùng trước.',
         scopeLabel,
         actions: [
           createEl(
@@ -1149,7 +1159,7 @@ export function mountUi08Inventory(options: Ui08InventoryOptions): () => void {
           'button',
           { className: 'btn btn--primary btn--sm', attrs: { type: 'submit', disabled: loading } },
           createIcon('search', 'sm'),
-          'Lọc / Tìm'
+          'Tìm'
         ),
         hasActiveFilters()
           ? createEl(
@@ -1179,7 +1189,7 @@ export function mountUi08Inventory(options: Ui08InventoryOptions): () => void {
     const chipRow = createEl(
       'div',
       { className: 'chip-row', attrs: { role: 'group', 'aria-label': 'Lọc nhanh theo trạng thái lô' } },
-      ...STATE_CHIPS.map((chip) =>
+      ...STATE_CHIPS.filter((chip) => QUICK_STATES.includes(chip.value)).map((chip) =>
         createEl(
           'button',
           {
@@ -1203,6 +1213,27 @@ export function mountUi08Inventory(options: Ui08InventoryOptions): () => void {
     const advancedFilters = createEl(
       'div',
       { className: 'fields' },
+      createEl(
+        'div',
+        { className: 'field-group' },
+        createEl('label', { attrs: { for: 'ui08-state' } }, 'Trạng thái'),
+        createEl(
+          'select',
+          {
+            id: 'ui08-state',
+            className: 'input',
+            on: {
+              change: (e) => {
+                filterState = (e.target as HTMLSelectElement).value as '' | LotStateDto;
+                void loadLots(1);
+              }
+            }
+          },
+          ...STATE_CHIPS.map((chip) =>
+            createEl('option', { attrs: { value: chip.value, selected: filterState === chip.value } }, chip.label)
+          )
+        )
+      ),
       createEl(
         'div',
         { className: 'field-group' },
@@ -1260,9 +1291,30 @@ export function mountUi08Inventory(options: Ui08InventoryOptions): () => void {
       )
     );
 
+    const filterCount = advancedFilterCount();
     searchForm.appendChild(toolbar);
     searchForm.appendChild(chipRow);
-    searchForm.appendChild(advancedFilters);
+    chipRow.appendChild(
+      createEl(
+        'details',
+        {
+          className: 'filter-details',
+          attrs: { open: filtersOpen || filterCount > 0 ? true : undefined },
+          on: {
+            toggle: (e) => {
+              filtersOpen = (e.currentTarget as HTMLDetailsElement).open;
+            }
+          }
+        },
+        createEl(
+          'summary',
+          { className: 'btn btn--sm' },
+          createIcon('sliders', 'sm'),
+          filterCount > 0 ? `Lọc (${filterCount})` : 'Lọc thêm'
+        ),
+        advancedFilters
+      )
+    );
 
     root.appendChild(
       createCard({
@@ -1344,7 +1396,7 @@ export function mountUi08Inventory(options: Ui08InventoryOptions): () => void {
             createEl(
               'span',
               { className: 'produce-card__qty' },
-              `${lot.quantity} ${conversionLabel(lot.conversionId)}`.trim()
+              formatQtyWithUnit(lot.quantity, conversionLabel(lot.conversionId))
             ),
             createEl('span', { className: 'produce-card__zone' }, lot.storageLocation)
           ),

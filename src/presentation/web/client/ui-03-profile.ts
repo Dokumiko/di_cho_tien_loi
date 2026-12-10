@@ -118,7 +118,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
           createEl(
             'button',
             {
-              className: 'btn btn--sm',
+              className: 'btn btn--sm btn-reload',
               attrs: { type: 'button' },
               on: { click: () => void loadAll() }
             },
@@ -250,7 +250,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
           { className: 'constraint-row__meta' },
           createEl('strong', {}, item.label),
           createBadge(
-            item.strength === 'HARD' ? 'Cứng (HARD)' : 'Mềm (SOFT)',
+            item.strength === 'HARD' ? 'Bắt buộc' : 'Ưu tiên',
             item.strength === 'HARD' ? 'danger' : 'family',
             item.strength === 'HARD' ? 'lock' : undefined
           ),
@@ -316,7 +316,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
       createStatCard({
         label: 'Ràng buộc ăn uống',
         value: `${workingConstraints.length} mục`,
-        hint: `${hardCount} Cứng (HARD) · ${softCount} Mềm (SOFT)`,
+        hint: `${hardCount} bắt buộc · ${softCount} ưu tiên`,
         tone: hardCount > 0 ? 'danger' : 'ok',
         icon: 'shield-check'
       }),
@@ -434,8 +434,8 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
       id: 'ui03-rule-strength',
       className: 'input'
     });
-    ruleStrengthSelect.appendChild(createEl('option', { attrs: { value: 'HARD' } }, 'Cứng (HARD)'));
-    ruleStrengthSelect.appendChild(createEl('option', { attrs: { value: 'SOFT' } }, 'Mềm (SOFT)'));
+    ruleStrengthSelect.appendChild(createEl('option', { attrs: { value: 'HARD' } }, 'Bắt buộc'));
+    ruleStrengthSelect.appendChild(createEl('option', { attrs: { value: 'SOFT' } }, 'Ưu tiên'));
 
     function syncRuleSelectStrength(): void {
       const selectedRule = findRuleOption(ruleSelect.value);
@@ -513,8 +513,8 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
     const rawStrengthSelect = createEl(
       'select',
       { id: 'ui03-raw-strength', className: 'input' },
-      createEl('option', { attrs: { value: 'SOFT' } }, 'Mềm (SOFT)'),
-      createEl('option', { attrs: { value: 'HARD' } }, 'Cứng (HARD)')
+      createEl('option', { attrs: { value: 'SOFT' } }, 'Ưu tiên'),
+      createEl('option', { attrs: { value: 'HARD' } }, 'Bắt buộc')
     );
     const addRawBtn = createEl(
       'button',
@@ -784,11 +784,10 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
 
     const profileCard = createCard({
       title: 'Hồ sơ của tôi',
-      subtitle: 'Dị ứng luôn ở mức Cứng (HARD). Mô tả tự do được đánh dấu chờ chuẩn hóa.',
+      subtitle: 'Dị ứng luôn ở mức Bắt buộc. Mô tả tự do được đánh dấu chờ chuẩn hóa.',
       headerRight: createEl(
         'div',
         { className: 'chip-row' },
-        createBadge(`Phiên bản ${currentProfile.version}`, 'muted'),
         currentProfile.constraintsConfirmedAt
           ? createBadge('Đã xác nhận', 'ok', 'check-circle')
           : createBadge('Chưa xác nhận', 'warn', 'alert-triangle')

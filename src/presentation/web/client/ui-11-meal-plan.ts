@@ -534,7 +534,6 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
               { dataset: { label: 'Trạng thái' } },
               createBadge(STATUS_LABELS[p.status], p.status === 'CONFIRMED' ? 'ok' : 'warn')
             ),
-            createEl('td', { className: 'tabular', dataset: { label: 'Phiên bản' } }, `v${p.version}`),
             createEl(
               'td',
               { dataset: { label: 'Thao tác' } },
@@ -569,7 +568,6 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
             createEl('th', { attrs: { scope: 'col' } }, 'Từ ngày'),
             createEl('th', { attrs: { scope: 'col' } }, 'Đến ngày'),
             createEl('th', { attrs: { scope: 'col' } }, 'Trạng thái'),
-            createEl('th', { attrs: { scope: 'col' } }, 'Phiên bản'),
             createEl('th', { attrs: { scope: 'col' } }, 'Thao tác')
           )
         ),

@@ -185,7 +185,7 @@ export function mountUi04Group(options: Ui04MountOptions): () => void {
           createEl(
             'button',
             {
-              className: 'btn btn--sm',
+              className: 'btn btn--sm btn-reload',
               attrs: { type: 'button' },
               on: { click: () => void loadAll(selectedGroupScopeId) }
             },
@@ -1047,7 +1047,6 @@ export function mountUi04Group(options: Ui04MountOptions): () => void {
           isLeader
             ? createBadge('Vai trò của bạn: Trưởng nhóm', 'family', 'crown')
             : createBadge('Vai trò của bạn: Thành viên', 'muted'),
-          createBadge(`Phiên bản ${group.version}`, 'muted'),
           group.description ? createEl('span', {}, group.description) : null
         )
       );
