@@ -484,7 +484,7 @@ export class MealPlanningService {
       catalogLookup: this.catalogLookup
     });
 
-    const lines = computePlanShortageLines(datedNeeds, snapshot.lots);
+    const lines = computePlanShortageLines(datedNeeds, snapshot.lots, snapshot.businessDate);
 
     return {
       planId: plan.planId,

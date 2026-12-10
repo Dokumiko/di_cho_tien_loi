@@ -103,10 +103,11 @@ export class ReminderScheduler implements ReminderWakePort {
   async runStartupCatchUp(
     now: Date = this.clock.now()
   ): Promise<{ readonly scheduledRun: RunSummary | null; readonly drainRun: RunSummary }> {
+    // Reclaim orphaned RUNNING rows left by a previous crashed process (single-instance assumption).
+    await this.reminderRepo.abandonStaleRunningRuns(now.toISOString());
+
     const today = toBusinessDate(now, this.timeZone);
     let scheduledRun: RunSummary | null = null;
-    // ponytail: single-instance assumption; with several instances a live peer's RUNNING row
-    // would be ignored here (duplicate sends are still blocked by UQ(lot_id, expiry_date)).
     const alreadyRanToday = await this.reminderRepo.hasScheduledRunForDate(today, {
       includeRunning: false
     });

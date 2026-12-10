@@ -32,4 +32,22 @@ describe('buildExpiryDigestCopy', () => {
     expect(copy.title).toBe('5 món sắp hết hạn');
     expect(copy.body).toBe('Thịt bò (hôm nay), Trứng (còn 1 ngày), Cà chua (còn 2 ngày) và 2 món khác. Mở hộp thư để xem chi tiết.');
   });
+
+  it('biên: mảng rỗng ném lỗi', () => {
+    expect(() => buildExpiryDigestCopy([])).toThrow();
+  });
+
+  it('biên: đúng 3 món không có hậu tố "và 0 món khác"', () => {
+    const copy = buildExpiryDigestCopy([item('Sữa', 2), item('Thịt bò', 0), item('Trứng', 1)]);
+    expect(copy.title).toBe('3 món sắp hết hạn');
+    expect(copy.body).toBe('Thịt bò (hôm nay), Trứng (còn 1 ngày), Sữa (còn 2 ngày). Mở hộp thư để xem chi tiết.');
+    expect(copy.body).not.toContain('và 0 món khác');
+  });
+
+  it('biên: tên rỗng hoặc toàn khoảng trắng dùng nhãn mặc định "Thực phẩm"', () => {
+    const copy = buildExpiryDigestCopy([item('   ', 0), item('', 1)]);
+    expect(copy.title).toBe('2 món sắp hết hạn');
+    expect(copy.body).toContain('Thực phẩm (hôm nay)');
+    expect(copy.body).toContain('Thực phẩm (còn 1 ngày)');
+  });
 });

@@ -1,5 +1,5 @@
 // Service worker for "Đi chợ tiện lợi" (PWA). Only handles Web Push.
-// ponytail: no fetch handler / offline cache on purpose: every screen shows live household
+// No fetch handler / offline cache on purpose: every screen shows live household
 // data (stock, lists), and a stale cached copy is worse than a "no connection" error.
 // Add a fetch handler that caches only static assets if an offline shell is ever required.
 
@@ -34,14 +34,20 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = new URL('/' + event.notification.data.url, self.location.origin).href;
+  const rawUrl =
+    event.notification.data &&
+    typeof event.notification.data.url === 'string' &&
+    event.notification.data.url.startsWith('#/')
+      ? event.notification.data.url
+      : '#/notifications';
+  const target = new URL('/' + rawUrl, self.location.origin).href;
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of windows) {
         if (new URL(client.url).origin === self.location.origin) {
           // The SPA routes by hash: ask the open tab to switch route instead of reloading it.
-          client.postMessage({ type: 'open-route', url: event.notification.data.url });
+          client.postMessage({ type: 'open-route', url: rawUrl });
           return client.focus();
         }
       }

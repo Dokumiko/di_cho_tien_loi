@@ -1033,10 +1033,22 @@ export function mountUi05Lists(options: Ui05ListsOptions): () => void {
             'tr',
             {
               className: 'list-row',
+              attrs: { tabindex: '0' },
               on: {
                 // Điện thoại: chạm cả thẻ để mở (nút "Mở chi tiết" bị ẩn ở màn hẹp).
                 click: (e) => {
                   if (!(e.target as HTMLElement).closest('button') && window.matchMedia('(max-width: 600px)').matches) {
+                    onOpenList(item.listId);
+                  }
+                },
+                keydown: (e) => {
+                  const ke = e as KeyboardEvent;
+                  if (
+                    (ke.key === 'Enter' || ke.key === ' ') &&
+                    ke.target === ke.currentTarget &&
+                    window.matchMedia('(max-width: 600px)').matches
+                  ) {
+                    ke.preventDefault();
                     onOpenList(item.listId);
                   }
                 }

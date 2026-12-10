@@ -896,4 +896,56 @@ describe('T-18 Integration: INT-01 ExpiryReminderService, ReminderScheduler & Re
       .send({});
     expect(httpTriggerAttempt.status).toBe(404);
   });
+
+  it('INT-01: reclaims orphaned RUNNING reminder_run on restart at 16:50 VN so 17:00 checkScheduledWindow still runs SCHEDULED', async () => {
+    // Seed a lot that entered the 0-3 day window without a pending task (typical SCHEDULED scan lot)
+    await addLotDirectViaApi(leaderA, groupId, {
+      enteredName: 'Sữa chua INT-01',
+      quantity: '200',
+      expiryDate: '2026-11-19'
+    });
+    await pool.query(`UPDATE reminder_task SET status = 'DONE'`);
+
+    // Simulate a crashed process that left an orphaned RUNNING row for 2026-11-18 (notified_count = 0)
+    const orphanRunId = randomUUID();
+    await pool.query(
+      `INSERT INTO reminder_run (
+         run_id, trigger_type, business_date, status, started_at, finished_at,
+         scanned_count, notified_count, failed_count, correlation_id
+       ) VALUES (
+         $1, 'SCHEDULED', '2026-11-18'::date, 'RUNNING', '2026-11-18T09:00:00.000Z'::timestamptz, NULL,
+         0, 0, 0, 'orphan-crash-corr'
+       )`,
+      [orphanRunId]
+    );
+
+    // Server restarts at 16:50 VN (09:50 UTC) with default 17:00 schedule ->
+    // runStartupCatchUp reclaims orphaned RUNNING -> FAILED, does not scan yet
+    const scheduler17 = new ReminderScheduler(
+      container.expiryReminderService,
+      new PostgresReminderRepository(pool, clock),
+      clock,
+      { reminderCron: '0 17 * * *', timeZone: 'Asia/Ho_Chi_Minh' }
+    );
+    const at1650 = new Date('2026-11-18T09:50:00.000Z');
+    clock.setNow(at1650);
+    const catchUp = await scheduler17.runStartupCatchUp(at1650);
+    expect(catchUp.scheduledRun).toBeNull();
+
+    const orphanRow = await pool.query<{ status: string; finished_at: Date | null }>(
+      `SELECT status, finished_at FROM reminder_run WHERE run_id = $1`,
+      [orphanRunId]
+    );
+    expect(orphanRow.rows[0]?.status).toBe('FAILED');
+    expect(orphanRow.rows[0]?.finished_at).not.toBeNull();
+
+    // At 17:00 VN (10:00 UTC), checkScheduledWindow MUST run SCHEDULED normally (not blocked by old RUNNING)
+    const at1700 = new Date('2026-11-18T10:00:00.000Z');
+    clock.setNow(at1700);
+    const scheduled = await scheduler17.checkScheduledWindow(at1700);
+    expect(scheduled).not.toBeNull();
+    expect(scheduled?.triggerType).toBe('SCHEDULED');
+    expect(scheduled?.status).toBe('SUCCEEDED');
+    expect(scheduled?.notifiedCount).toBe(1);
+  });
 });

@@ -204,10 +204,6 @@ export class ExpiryReminderService {
       });
     }
 
-    // Gom push sau khi mọi lô đã commit (kể cả khi lần chạy dừng giữa chừng: các lô đã nhắc vẫn được báo).
-    const tag = trigger === 'LOT_CHANGED' && lotId !== null ? lotId : `expiry-digest-${runBusinessDate}`;
-    await this.sendDigestPush(pendingPush, now, tag);
-
     const finishedNow = this.clock.now();
     const finishedAt =
       finishedNow.getTime() >= now.getTime() ? finishedNow.toISOString() : startedAt;
@@ -217,13 +213,24 @@ export class ExpiryReminderService {
         : 'FAILED'
       : computeRunStatus(scannedCount, failedCount);
 
-    return this.reminderRepo.finishRun(runId, {
+    const summary = await this.reminderRepo.finishRun(runId, {
       status,
       finishedAt,
       scannedCount,
       notifiedCount,
       failedCount
     });
+
+    // Gom push sau khi mọi lô đã commit và reminder_run đã chốt để Web Push không giữ trạng thái RUNNING.
+    const tag =
+      trigger === 'LOT_CHANGED' && lotId !== null
+        ? lotId
+        : trigger === 'RETRY'
+          ? `expiry-retry-${runId}`
+          : `expiry-digest-${runBusinessDate}`;
+    await this.sendDigestPush(pendingPush, now, tag);
+
+    return summary;
   }
 
   /**

@@ -13,6 +13,7 @@ export interface AppConfig {
   readonly sessionCookieName: string;
   readonly sessionTtlHours: number;
   readonly cookieSecure: boolean;
+  readonly trustProxy: boolean | string | number;
   readonly invitationTtlDays: number;
   readonly loginRateLimitMax: number;
   readonly loginRateLimitWindowSec: number;
@@ -66,6 +67,27 @@ function parseBoolean(raw: string | undefined, defaultValue: boolean, name: stri
     return false;
   }
   throw new Error(`Invalid configuration ${name}: expected boolean, got "${raw}"`);
+}
+
+function parseTrustProxy(raw: string | undefined): boolean | string | number {
+  if (raw === undefined || raw.trim() === '') {
+    return false;
+  }
+  const trimmed = raw.trim();
+  const lower = trimmed.toLowerCase();
+  if (lower === 'false' || lower === '0') {
+    return false;
+  }
+  if (lower === 'true') {
+    return true;
+  }
+  if (/^\d+$/.test(trimmed)) {
+    const hops = Number(trimmed);
+    if (Number.isInteger(hops) && hops >= 1) {
+      return hops;
+    }
+  }
+  return trimmed;
 }
 
 function validateUrl(raw: string, name: string): string {
@@ -128,6 +150,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     sessionCookieName: env.SESSION_COOKIE_NAME?.trim() || 'dctl_sid',
     sessionTtlHours: parsePositiveInt(env.SESSION_TTL_HOURS, 24, 'SESSION_TTL_HOURS'),
     cookieSecure: parseBoolean(env.COOKIE_SECURE, false, 'COOKIE_SECURE'),
+    trustProxy: parseTrustProxy(env.TRUST_PROXY),
     invitationTtlDays: parsePositiveInt(env.INVITATION_TTL_DAYS, 7, 'INVITATION_TTL_DAYS'),
     loginRateLimitMax: parsePositiveInt(env.LOGIN_RATE_LIMIT_MAX, 5, 'LOGIN_RATE_LIMIT_MAX'),
     loginRateLimitWindowSec: parsePositiveInt(

@@ -27,7 +27,7 @@ function loadTestDatabaseUrl(): string {
   return url;
 }
 
-const EXPECTED_49_TABLES = [
+const EXPECTED_50_TABLES = [
   // Part 1 (23 tables)
   'account',
   'user_profile',
@@ -78,7 +78,9 @@ const EXPECTED_49_TABLES = [
   'audit_event',
   'operation_sample',
   'system_alert',
-  'alert_action'
+  'alert_action',
+  // Migration 003 ([BT-R04] PWA Web Push — table #50)
+  'push_subscription'
 ] as const;
 
 const EXPECTED_SECTION_9_INDEXES = [
@@ -263,7 +265,7 @@ async function insertFullFixtures(client: PoolClient): Promise<FullFixtures> {
   };
 }
 
-describe('PostgreSQL Full Migration Part 1 + Part 2 (49 tables, 2 views, [BT-R02], locks)', () => {
+describe('PostgreSQL Full Migration 001–003 (50 domain tables: 49 + push_subscription [BT-R04], 2 views, [BT-R02], locks)', () => {
   let pool: Pool;
 
   beforeAll(async () => {
@@ -280,7 +282,7 @@ describe('PostgreSQL Full Migration Part 1 + Part 2 (49 tables, 2 views, [BT-R02
     await pool.end();
   });
 
-  it('applies 001 and 002 idempotently, creating 49 tables, 2 views, and all §9 indexes', async () => {
+  it('applies 001, 002, and 003 idempotently, creating 50 domain tables (49 + push_subscription), 2 views, and all §9 indexes', async () => {
     const first = await runMigrations(pool);
     expect(first.applied).toEqual([
       '001_identity_catalog_stock.sql',
@@ -310,11 +312,10 @@ describe('PostgreSQL Full Migration Part 1 + Part 2 (49 tables, 2 views, [BT-R02
        WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`
     );
     const actualTables = tablesRes.rows.map((r) => r.table_name);
-    for (const table of EXPECTED_49_TABLES) {
+    for (const table of EXPECTED_50_TABLES) {
       expect(actualTables).toContain(table);
     }
-    expect(actualTables).toContain('push_subscription');
-    // 49 domain tables + push_subscription (PWA) + schema_migrations = 51 base tables
+    // 50 domain tables (49 + push_subscription [BT-R04]) + schema_migrations = 51 base tables
     expect(actualTables).toHaveLength(51);
 
     const viewsRes = await pool.query<{ table_name: string }>(

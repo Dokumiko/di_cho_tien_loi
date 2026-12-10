@@ -13,7 +13,7 @@ npm run seed:demo          # dữ liệu mẫu, chỉ trên DB dev
 ```
 
 - `TEST_DATABASE_URL` phải trỏ tới DB có tên kết thúc bằng `_test`: test chạy `DROP SCHEMA public CASCADE`.
-- Postgres nhanh bằng Docker: `docker run -d --name dctl-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=dichotienloi_test -p 55432:5432 postgres:16-alpine`, rồi đặt `TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:55432/dichotienloi_test` và `BOOTSTRAP_ADMIN_PASSWORD` (8–72 byte).
+- Postgres nhanh bằng Docker: `docker run -d --name dctl-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=dichotienloi_dev -p 127.0.0.1:5432:5432 postgres:16-alpine`, sau đó `docker exec dctl-pg createdb -U postgres dichotienloi_test`, rồi đặt `TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/dichotienloi_test` và `BOOTSTRAP_ADMIN_PASSWORD` (8–72 byte).
 - Test UI/E2E import từ `dist/`, nên chạy qua `npm test` (có build) thay vì gọi `vitest` trực tiếp sau khi sửa client.
 
 ## Kiến trúc (bị test kiểm tra)

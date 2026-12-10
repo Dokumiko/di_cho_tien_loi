@@ -405,7 +405,7 @@ Microservices, message broker, Kubernetes, thanh toán thật, tích hợp siêu
 
 1. Công nghệ đã chốt (Quyet_Dinh Q7): Node.js 22 + TypeScript strict + Express 4 + PostgreSQL ≥ 15; frontend SPA TypeScript thuần phục vụ cùng origin.
 2. Theo V-QD04 của TV2, polling 2 giây khi trang danh sách đang mở là phương án thiết kế cho UI-06, có dừng khi tab ẩn và không chồng request; đây chưa phải bằng chứng đạt NFR-01/p95. Khi tích hợp toàn nhóm, TV4/TV5 xác nhận hoặc điều chỉnh hợp đồng cập nhật nhưng giữ kiểm soát version/xung đột; không dùng WebSocket chỉ để đạt cảm giác realtime.
-3. Trong thiết kế TV2, V-QD04 chọn lịch 08:00 Asia/Ho_Chi_Minh và retry cấu hình qua task cùng DB; cửa sổ 0–3 ngày không đổi. Đây là lựa chọn thiết kế, chưa chứng minh đạt các ngưỡng hiệu năng. Timeout AI 10 giây và quyết định riêng của module AI vẫn chờ chủ module, không được TV2 tự chốt.
+3. Trong thiết kế TV2, V-QD04 đề xuất lịch quét hằng ngày ban đầu là 08:00 Asia/Ho_Chi_Minh và bản thử cấu hình mặc định thành **17:00** (`REMINDER_CRON=0 17 * * *`, `[BT-R04]`) kèm retry qua task cùng DB; cửa sổ 0–3 ngày không đổi. Đây là lựa chọn thiết kế, chưa chứng minh đạt các ngưỡng hiệu năng. Timeout AI 10 giây và quyết định riêng của module AI vẫn chờ chủ module, không được TV2 tự chốt.
 4. Các sequence diagram, lớp phân tích `boundary/control/entity`, class diagram và mô hình dữ liệu sẽ cụ thể hóa kiến trúc này. Không tạo class hoặc bảng mới nếu chưa có trách nhiệm và truy vết.
 5. Khi một lựa chọn làm thay đổi tên Actor, mã UC, trạng thái GT-04/GT-16–GT-21 hoặc ranh giới INT-01, phải cập nhật báo cáo mô hình hóa yêu cầu trước khi coding.
 
@@ -421,4 +421,4 @@ Microservices, message broker, Kubernetes, thanh toán thật, tích hợp siêu
 - [x] Có traceability tới UC, FR/NFR, DC và SP.
 - [x] Phân biệt phần mô tả kiến trúc, phần core triển khai và phần ngoài phạm vi.
 - [x] Đã có data model riêng tại `Thiet_Ke_Co_So_Du_Lieu.md`.
-- [x] Đã hợp nhất package/class/sequence/API toàn nhóm tại `Thiet_Ke_Chi_Tiet/Thiet_ke_chi_tiet_hop_nhat_de_xuat/` và đã hiện thực trong `src/`.
+- [x] Đã hợp nhất bản đề xuất thiết kế chi tiết (`TKCT-BT-1.0`) tại `Thiet_Ke_Chi_Tiet/Thiet_ke_chi_tiet_hop_nhat_de_xuat/` và hiện thực bản thử trong `src/` (mốc review chéo M3/M4 của nhóm gốc vẫn đang mở).

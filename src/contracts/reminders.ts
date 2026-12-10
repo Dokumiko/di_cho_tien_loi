@@ -142,6 +142,12 @@ export interface ReminderRepository {
   finishRun(runId: Id, summary: FinishReminderRunInput): Promise<RunSummary>;
 
   /**
+   * Reclaims orphaned RUNNING rows left behind by a crashed process before this instance starts:
+   * marks them PARTIAL when notified_count > 0, otherwise FAILED, with finished_at = finishedAt.
+   */
+  abandonStaleRunningRuns(finishedAt: Instant): Promise<number>;
+
+  /**
    * `includeRunning: false` ignores RUNNING rows: at startup any RUNNING row belongs to a
    * process that died mid-scan, and must not block today's catch-up.
    */

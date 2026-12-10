@@ -302,7 +302,7 @@ Không body.
 **`GET /api/v1/scopes/{scopeId}/meal-plans/{planId}/requirements`** · [Realization SQ-08](../Sequence/TV4.md#sq-08) · UI 11/12  
 **Lớp nhận:** `MealPlanningService.getRequirements` · **Truy vết:** ST-32, ST-33 · UC-08 chính/A1–A5/E1–E3.
 
-PUT thay toàn bộ slots; DRAFT→CONFIRMED, không trừ hoặc giữ chỗ kho.
+PUT thay toàn bộ slots; DRAFT→CONFIRMED, không trừ hoặc giữ chỗ kho. Bữa có `mealDate < businessDate` được bỏ qua khi tính nhu cầu/thiếu (đồng nhất với `E1–E2`).
 
 **Điều kiện chung của nhóm hợp đồng** ([§5](../API_Backend.md#api-plan)): Scope ghi / đọc · `?expectedVersion=...` / — → 204/200 RequirementsView; 409 stale / 422 `UNCONVERTIBLE_INGREDIENT` hoặc H4; chỉ D5 ẩn, giữ lịch sử, không giữ chỗ..
 
@@ -351,7 +351,7 @@ Không có JSON body.
 **`POST /api/v1/scopes/{scopeId}/meal-plans/{planId}/missing-preview`** · [Realization SQ-09](../Sequence/TV4.md#sq-09) · UI 12  
 **Lớp nhận:** `MissingGenerationService.preview` · **Truy vết:** ST-34 · UC-09 chính/A1–A4/E1–E3.
 
-Preview chỉ đọc; confirm TX-03 cả tập rỗng; replay receipt bất biến.
+Preview chỉ đọc; confirm TX-03 cả tập rỗng; replay receipt bất biến. Bữa có `mealDate < businessDate` được bỏ qua (đồng nhất với `D6`).
 
 **Điều kiện chung của nhóm hợp đồng** ([§5](../API_Backend.md#api-plan)): Có quyền ghi scope, plan và đích · TargetSelection → 200 ShortagePreview; 422 không quy đổi/invalid target, 404 ngoài; read-only..
 
@@ -425,7 +425,7 @@ Preview chỉ đọc; confirm TX-03 cả tập rỗng; replay receipt bất bi�
 **`POST /api/v1/scopes/{scopeId}/meal-plans/{planId}/missing-generations`** · [Realization SQ-09](../Sequence/TV4.md#sq-09) · UI 12  
 **Lớp nhận:** `MissingGenerationService.confirm` · **Truy vết:** ST-34 · UC-09 chính/A1–A4/E1–E3.
 
-Preview chỉ đọc; confirm TX-03 cả tập rỗng; replay receipt bất biến. Ví dụ sau khi tính lại đủ: vẫn ẩn dòng nguồn nếu còn, không tạo list rỗng; fingerprint minh họa đúng dạng, không phải hash tính sẵn.
+Preview chỉ đọc; confirm TX-03 cả tập rỗng; replay receipt bất biến. Bữa có `mealDate < businessDate` được bỏ qua (đồng nhất với `D6`). Ví dụ sau khi tính lại đủ: vẫn ẩn dòng nguồn nếu còn, không tạo list rỗng; fingerprint minh họa đúng dạng, không phải hash tính sẵn.
 
 **Điều kiện chung của nhóm hợp đồng** ([§5](../API_Backend.md#api-plan)): Quyền hiện tại H3 · `{target,snapshot,previewFingerprint,confirmed:true}` + key → 201 UPDATED mới, 200 NO_SHORTAGE mới hoặc replay; 409 `PREVIEW_CHANGED`/key, 422 nguồn; TX-03 delta **cả** tập rỗng..
 

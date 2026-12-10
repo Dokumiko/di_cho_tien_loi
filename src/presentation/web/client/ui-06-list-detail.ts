@@ -269,6 +269,9 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
           if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
             banner = { kind: 'error', message: error.message };
             render();
+            if (error instanceof ApiHttpError && error.status === 409) {
+              void loadListOnce();
+            }
           }
         }
       }
@@ -730,6 +733,9 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
           if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
             banner = { kind: 'error', message: error.message };
             render();
+            if (error instanceof ApiHttpError && error.status === 409) {
+              void loadListOnce();
+            }
           }
         }
       }

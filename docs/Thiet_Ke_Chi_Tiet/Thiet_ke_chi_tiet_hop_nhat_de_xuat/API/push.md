@@ -1,8 +1,8 @@
 # Thông báo đẩy (PWA Web Push)
 
-[Hồ sơ thiết kế](../README.md) · [Tài liệu hệ thống §9](../../../Tai_Lieu_He_Thong.md#9-pwa-và-thông-báo-đẩy) · Bổ sung ngày 10/12/2026, ngoài 92 operation gốc của TKCT-BT-1.0.
+[Hồ sơ thiết kế](../README.md) · [Tài liệu hệ thống §9](../../../Tai_Lieu_He_Thong.md#9-pwa-và-thông-báo-đẩy) · **Quy tắc bản thử `[BT-R04]`** (bổ sung 3 operation P01–P03 vào 92 operation gốc của TKCT-BT-1.0 thành 95 route).
 
-Cả ba operation yêu cầu đăng nhập (cookie `dctl_sid`). P02, P03 là POST nên cần thêm `Origin` hợp lệ và `X-CSRF-Token` như mọi thao tác ghi (H5). Lớp nhận: `PushController` → `PushSubscriptionService` → `WebPushGateway` (bảng `PUSH_SUBSCRIPTION`).
+Cả ba operation yêu cầu đăng nhập (cookie `dctl_sid`). P02, P03 là POST nên cần thêm `Origin` hợp lệ và `X-CSRF-Token` như mọi thao tác ghi (H5). Lớp nhận: `PushController` → `PushSubscriptionService` → `PostgresPushSubscriptionRepository` (bảng thứ 50 `PUSH_SUBSCRIPTION`); gửi push qua `WebPushGateway` implement `PushNotifier`. Giới hạn tối đa **10 đăng ký/tài khoản** (`MAX_SUBSCRIPTIONS_PER_ACCOUNT = 10`): khi vượt ngưỡng, hệ thống tự xóa các bản ghi cũ nhất theo `created_at`.
 
 Push là **bản sao** của nhắc hạn: thông báo trong hộp thư (N01) vẫn là nguồn chính, push lỗi hay bị tắt không làm mất nhắc hạn.
 
@@ -85,8 +85,13 @@ Chỉ xóa đăng ký **của chính người gọi**; endpoint của tài kho�
 
 ## Luồng gửi (không có HTTP trigger)
 
-1. INT-01 tạo `NOTIFICATION` + `EXPIRY_REMINDER` trong TX-04 và **commit**.
-2. Sau commit, `ExpiryReminderService` gọi `PushNotifier.notifyAccounts(recipientIds, {title, body, url: "#/notifications", tag: lotId})`.
-3. `WebPushGateway` đọc các đăng ký của người nhận, mã hóa (RFC 8291, `aes128gcm`), ký VAPID (RFC 8292), gửi song song với `TTL = 24h`, `Topic` theo lô.
-4. Dịch vụ đẩy trả 404/410 thì xóa đăng ký; lỗi khác chỉ ghi log, không retry, không ảnh hưởng kết quả `NOTIFIED`.
-5. Service worker (`/sw.js`) hiện thông báo; bấm vào thì mở/chuyển tới `#/notifications`.
+1. INT-01 tạo `NOTIFICATION` + `EXPIRY_REMINDER` + `NOTIFICATION_RECIPIENT` cho từng lô trong TX-04 và **commit** (lô rollback không bao giờ được đưa vào hàng chờ push).
+2. Sau khi xử lý xong toàn bộ lô của lượt chạy, `ExpiryReminderService.run()` gọi `reminderRepo.finishRun()` **trước** khi gửi push để trạng thái `REMINDER_RUN` và `finished_at` không bị giữ ở `RUNNING` vì độ trễ mạng.
+3. Nếu thời điểm chạy thuộc **giờ yên lặng (`22:00–06:00` giờ `Asia/Ho_Chi_Minh`)**, hệ thống bỏ qua bước push (hộp thư N01 vẫn giữ đầy đủ thông báo cho từng lô).
+4. Ngoài giờ yên lặng, `ExpiryReminderService` gom các lô vừa commit theo từng người nhận (mỗi người nhận **1 push tóm tắt/lượt chạy** qua `buildExpiryDigestCopy`) và gọi `PushNotifier.notifyAccounts([accountId], {title, body, url: "#/notifications", tag})` với `tag` tách theo loại kích hoạt:
+   - `SCHEDULED`: `expiry-digest-<businessDate>`
+   - `RETRY`: `expiry-retry-<runId>` (không ghi đè tin tổng hợp `SCHEDULED` trong ngày)
+   - `LOT_CHANGED`: `<lotId>`
+5. `WebPushGateway` đọc đăng ký qua `PostgresPushSubscriptionRepository`, mã hóa (RFC 8291, `aes128gcm`), ký VAPID (RFC 8292), gửi với giới hạn tối đa **10 kết nối đồng thời**, `TTL = 24h`, `Topic` dẫn xuất từ `tag`.
+6. Dịch vụ đẩy trả `404`/`410` thì xóa đăng ký; lỗi khác (`500`/timeout/mạng) chỉ ghi log đã làm sạch (`name`, `statusCode`, `message` che URL — không ghi `endpoint`/`headers`/`body`), không retry và không ảnh hưởng `REMINDER_RUN`.
+7. Service worker (`/sw.js`, trả `Cache-Control: no-cache`) hiện thông báo; bấm vào thì mở/chuyển tới `event.notification.data?.url ?? '#/notifications'`.

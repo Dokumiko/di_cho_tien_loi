@@ -22,19 +22,33 @@ type PushState =
   | 'off'
   | 'on';
 
+const SW_READY_TIMEOUT_MS = 5_000;
+
+let swRegistrationPromise: Promise<ServiceWorkerRegistration | null> | null = null;
+let swMessageListenerBound = false;
+
+export function resetPushClientStateForTest(): void {
+  swRegistrationPromise = null;
+  swMessageListenerBound = false;
+}
+
 export function registerServiceWorker(): void {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return;
   }
-  navigator.serviceWorker.register('/sw.js').catch(() => {
-    // Not fatal: the app works without a service worker, only install/push are unavailable.
-  });
-  navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
-    const data = event.data as { type?: unknown; url?: unknown } | null;
-    if (data?.type === 'open-route' && typeof data.url === 'string' && data.url.startsWith('#/')) {
-      window.location.hash = data.url;
-    }
-  });
+  swRegistrationPromise = navigator.serviceWorker
+    .register('/sw.js')
+    .then((reg) => reg)
+    .catch(() => null);
+  if (!swMessageListenerBound && typeof navigator.serviceWorker.addEventListener === 'function') {
+    swMessageListenerBound = true;
+    navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
+      const data = event.data as { type?: unknown; url?: unknown } | null;
+      if (data?.type === 'open-route' && typeof data.url === 'string' && data.url.startsWith('#/')) {
+        window.location.hash = data.url;
+      }
+    });
+  }
 }
 
 function isIos(): boolean {
@@ -56,7 +70,7 @@ function pushSupported(): boolean {
 }
 
 // Older Safari only accepts the VAPID key as bytes, not as the base64url string.
-function urlBase64ToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
+export function urlBase64ToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
   const binary = atob(
     (base64Url + '='.repeat((4 - (base64Url.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/')
   );
@@ -67,8 +81,64 @@ function urlBase64ToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
+export function hasMatchingApplicationServerKey(
+  sub: PushSubscription,
+  expectedPublicKeyBase64Url: string
+): boolean {
+  const raw = sub.options?.applicationServerKey;
+  if (!raw) {
+    return false;
+  }
+  const actual =
+    raw instanceof Uint8Array
+      ? raw
+      : ArrayBuffer.isView(raw)
+        ? new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)
+        : new Uint8Array(raw);
+  const expected = urlBase64ToUint8Array(expectedPublicKeyBase64Url);
+  if (actual.byteLength !== expected.byteLength) {
+    return false;
+  }
+  for (let i = 0; i < actual.byteLength; i += 1) {
+    if (actual[i] !== expected[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+async function resolveServiceWorkerRegistration(
+  timeoutMs: number = SW_READY_TIMEOUT_MS
+): Promise<ServiceWorkerRegistration> {
+  if (swRegistrationPromise !== null) {
+    const registered = await swRegistrationPromise;
+    if (!registered) {
+      throw new Error('SW_REGISTER_FAILED');
+    }
+  }
+  if (typeof navigator.serviceWorker.getRegistration === 'function') {
+    const existing = await navigator.serviceWorker.getRegistration();
+    if (existing && existing.active) {
+      return existing;
+    }
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('SW_READY_TIMEOUT')), timeoutMs);
+      })
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
 async function currentSubscription(): Promise<PushSubscription | null> {
-  const reg = await navigator.serviceWorker.ready;
+  const reg = await resolveServiceWorkerRegistration();
   return reg.pushManager.getSubscription();
 }
 
@@ -185,18 +255,25 @@ export function createPushCard(api: ApiClient): HTMLElement {
           state = permission === 'denied' ? 'denied' : 'off';
           return;
         }
-        const reg = await navigator.serviceWorker.ready;
-        const sub =
-          (await reg.pushManager.getSubscription()) ??
-          (await reg.pushManager.subscribe({
+        const reg = await resolveServiceWorkerRegistration();
+        let sub = await reg.pushManager.getSubscription();
+        if (sub && !hasMatchingApplicationServerKey(sub, key)) {
+          await api.unsubscribePush(sub.endpoint).catch(() => undefined);
+          await sub.unsubscribe();
+          sub = null;
+        }
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
             userVisibleOnly: true,
             applicationServerKey: urlBase64ToUint8Array(key)
-          }));
+          });
+        }
         await api.subscribePush(sub.toJSON());
         state = 'on';
         message = { kind: 'success', text: 'Đã bật. Nhắc hạn sẽ hiện trên thiết bị này.' };
       })
       .catch((error: unknown) => {
+        state = 'off';
         message = {
           kind: 'error',
           text:
@@ -239,11 +316,44 @@ export function createPushCard(api: ApiClient): HTMLElement {
       state = 'denied';
       return;
     }
-    const sub = Notification.permission === 'granted' ? await currentSubscription() : null;
+    let sub: PushSubscription | null = null;
+    if (Notification.permission === 'granted') {
+      try {
+        sub = await currentSubscription();
+      } catch {
+        state = 'off';
+        message = {
+          kind: 'error',
+          text: 'Không khởi tạo được trình chạy nền cho thông báo. Hãy tải lại trang hoặc thử lại.'
+        };
+        return;
+      }
+    }
     if (sub) {
+      if (!hasMatchingApplicationServerKey(sub, publicKey)) {
+        await api.unsubscribePush(sub.endpoint).catch(() => undefined);
+        await sub.unsubscribe().catch(() => undefined);
+        state = 'off';
+        message = {
+          kind: 'info',
+          text: 'Khóa thông báo của máy chủ đã đổi. Hãy bấm bật lại thông báo trên thiết bị này.'
+        };
+        return;
+      }
       // Re-bind to whoever is logged in now (the same browser may have been used by another account).
-      await api.subscribePush(sub.toJSON()).catch(() => undefined);
-      state = 'on';
+      try {
+        await api.subscribePush(sub.toJSON());
+        state = 'on';
+      } catch (error: unknown) {
+        state = 'off';
+        message = {
+          kind: 'error',
+          text:
+            error instanceof ApiHttpError
+              ? error.message
+              : 'Không đồng bộ được đăng ký thông báo với máy chủ. Hãy bấm bật lại.'
+        };
+      }
     } else {
       state = 'off';
     }

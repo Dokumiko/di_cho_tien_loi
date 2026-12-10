@@ -719,6 +719,8 @@ describe('UC-11 AI Recipe Suggestions R3 (SQ-11, [BT-R01], [BT-R02], AI-T01–AI
     const planBody = planRes.body as SuggestionView;
     expect(planBody.resultCode).not.toBe('EMPTY_INVENTORY');
     expect(planBody.requestId).not.toBeNull();
+    expect(planBody.usedFallback).toBe(false);
+    expect(planBody.sourceKind).toBe('AI');
     expect(planBody.candidates.length).toBeGreaterThan(0);
     for (const cand of planBody.candidates) {
       for (const ing of cand.ingredients) {
@@ -1286,5 +1288,96 @@ describe('UC-11 AI Recipe Suggestions R3 (SQ-11, [BT-R01], [BT-R02], AI-T01–AI
       rate: null,
       lastCollectedAt: null
     });
+  });
+
+  it('UC-11/AI-T01: prioritizeExpiry sorts ingredients by minExpiry; filters HARD-violating/UNKNOWN foods and @/UUID names from providerPayload', async () => {
+    mockProvider.setBehavior({ mode: 'DEFAULT' });
+    const freshUser = await registerConfirmProfileAndLogin(
+      app,
+      'ai_uc11_filter_user',
+      'ai_uc11_filter@example.invalid',
+      [{ ruleId: SEED_IDS.rules.allergyPeanut, strength: 'HARD' }]
+    );
+
+    // Seed two active foods with non-anonymous names (@ and UUID) to test AI anonymization guard (UC-11)
+    const emailFoodId = '40000000-0000-4000-8000-000000000061';
+    const uuidFoodId = '40000000-0000-4000-8000-000000000062';
+    await pool.query(
+      `INSERT INTO standard_food (food_id, category_id, code, name, storage_guide, safety_reviewed, status, version_no)
+       VALUES
+         ($1, $3, 'BAD_EMAIL_NAME', 'Gia vị test@admin.local', NULL, TRUE, 'ACTIVE', 1),
+         ($2, $3, 'BAD_UUID_NAME', 'Món 12345678-1234-4123-8123-123456789abc', NULL, TRUE, 'ACTIVE', 1)`,
+      [emailFoodId, uuidFoodId, SEED_IDS.categories.vegetables]
+    );
+    for (const fid of [emailFoodId, uuidFoodId]) {
+      for (const ruleId of Object.values(SEED_IDS.rules)) {
+        await pool.query(
+          `INSERT INTO food_rule (food_id, rule_id, assessment, evidence_note, version_no)
+           VALUES ($1, $2, 'COMPATIBLE', 'Test', 1)`,
+          [fid, ruleId]
+        );
+      }
+    }
+
+    // Add 3 lots to freshUser:
+    // - Cà chua expiring 2026-11-28 (later)
+    // - Rau muống expiring 2026-11-21 (soonest!)
+    // - emailFoodId expiring 2026-11-22 (contains '@' -> must be filtered from providerPayload.ingredients, no 500)
+    await addManualLot(app, freshUser, freshUser.personalScopeId, {
+      foodId: SEED_IDS.foods.tomato,
+      enteredName: 'Cà chua',
+      quantity: '300',
+      conversionId: SEED_IDS.conversions.gToG,
+      expiryDate: '2026-11-28',
+      key: 'uc11-filter-lot-1'
+    });
+    await addManualLot(app, freshUser, freshUser.personalScopeId, {
+      foodId: SEED_IDS.foods.waterSpinach,
+      enteredName: 'Rau muống',
+      quantity: '300',
+      conversionId: SEED_IDS.conversions.gToG,
+      expiryDate: '2026-11-21',
+      key: 'uc11-filter-lot-2'
+    });
+    await addManualLot(app, freshUser, freshUser.personalScopeId, {
+      foodId: emailFoodId,
+      enteredName: 'Gia vị test@admin.local',
+      quantity: '50',
+      conversionId: SEED_IDS.conversions.gToG,
+      expiryDate: '2026-11-22',
+      key: 'uc11-filter-lot-3'
+    });
+
+    const res = await request(app)
+      .post(`/api/v1/scopes/${freshUser.personalScopeId}/recipes/suggestions`)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Cookie', freshUser.cookie)
+      .set('X-CSRF-Token', freshUser.csrfToken)
+      .set('Content-Type', 'application/json')
+      .send({
+        dinerIds: [freshUser.accountId],
+        servings: '2',
+        cookDate: '2026-11-20',
+        prioritizeExpiry: true,
+        allowMissingIngredients: true,
+        preferFoodIds: [emailFoodId],
+        excludeFoodIds: [uuidFoodId]
+      });
+    expect(res.status).toBe(200);
+
+    const payload = mockProvider.getLastReceivedPayload()!;
+    // prioritizeExpiry=true puts Rau muống (minExpiry 2026-11-21) BEFORE Cà chua (2026-11-28)
+    expect(payload.ingredients.map((i) => i.catalogName)).toEqual(['Rau muống', 'Cà chua']);
+    // UC-11 anonymization: @ and UUID names were dropped from ingredients, preferFoodNames, excludeFoodNames, purchasableFoodNames
+    expect(payload.preferFoodNames).toEqual([]);
+    expect(payload.excludeFoodNames).toEqual([]);
+    const purchasable = payload.purchasableFoodNames ?? [];
+    expect(purchasable.some((n) => n.includes('@'))).toBe(false);
+    expect(UUID_SCAN_REGEX.test(JSON.stringify(payload))).toBe(false);
+    // UC-11/AI-T01: HARD peanut allergy excludes Đậu phộng (CONTAINS) and Nấm rừng chưa kiểm (UNKNOWN) from purchasableFoodNames
+    expect(purchasable).not.toContain('Đậu phộng');
+    expect(purchasable).not.toContain('Nấm rừng chưa kiểm');
+    // Safe non-stock food (Hành lá) IS included in purchasableFoodNames
+    expect(purchasable).toContain('Hành lá');
   });
 });

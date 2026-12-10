@@ -1,6 +1,6 @@
 # Tài liệu hệ thống: Đi chợ tiện lợi
 
-Phiên bản: 10/12/2026, nhánh `nguyen-manh-hiep/review-va-update`. Tài liệu này mô tả hệ thống **như đang chạy trong mã nguồn**: thành phần, luồng chính, dữ liệu, cấu hình, cách cài đặt, triển khai, vận hành và xử lý sự cố. Phần thiết kế gốc nằm ở [SRS](%23%20BÁO%20CÁO%20MÔ%20HÌNH%20HÓA%20YÊU%20CẦU.md), [Thiết kế kiến trúc](Thiet_Ke_Kien_Truc.md), [Thiết kế CSDL](Thiet_Ke_Co_So_Du_Lieu.md) và [Thiết kế chi tiết TKCT-BT-1.0](Thiet_Ke_Chi_Tiet/Thiet_Ke_Chi_Tiet_Hop_Nhat_De_Xuat.md). Nhận xét và các thay đổi trong nhánh này ở [Đánh giá chuyên gia](Danh_Gia_Chuyen_Gia.md).
+Phiên bản: 10/12/2026. Tài liệu này mô tả hệ thống **như đang chạy trong mã nguồn** (bản thử triển khai từ thiết kế hợp nhất **TKCT-BT-1.0**, gồm các quy tắc mở rộng bản thử `[BT-R01]`–`[BT-R04]`; mốc review chéo M3/M4 của nhóm gốc vẫn mở): thành phần, luồng chính, dữ liệu, cấu hình, cách cài đặt, triển khai, vận hành và xử lý sự cố. Phần thiết kế gốc nằm ở [SRS](%23%20BÁO%20CÁO%20MÔ%20HÌNH%20HÓA%20YÊU%20CẦU.md), [Thiết kế kiến trúc](Thiet_Ke_Kien_Truc.md), [Thiết kế CSDL](Thiet_Ke_Co_So_Du_Lieu.md) và [Thiết kế chi tiết TKCT-BT-1.0](Thiet_Ke_Chi_Tiet/Thiet_Ke_Chi_Tiet_Hop_Nhat_De_Xuat.md).
 
 ## Mục lục
 
@@ -30,7 +30,7 @@ Phiên bản: 10/12/2026, nhánh `nguyen-manh-hiep/review-va-update`. Tài liệ
 | Người dùng | Người dùng (cá nhân hoặc thành viên nhóm gia đình) và một Quản trị viên |
 | Giao diện | 20 màn hình `UI-01`–`UI-20`, responsive: dưới 600px chuyển sang thanh điều hướng dưới |
 | API | 95 operation REST dưới `/api/v1` (92 theo TKCT-BT-1.0 + 3 Web Push) |
-| CSDL | PostgreSQL ≥ 15, 50 bảng + 2 view, 3 migration |
+| CSDL | PostgreSQL ≥ 15, 50 bảng miền (47 gốc + 2 `[BT-R02]` + 1 `push_subscription` `[BT-R04]`; tổng 51 tính cả `schema_migrations`) + 2 view, 3 migration |
 | Tác vụ nền | Quét nhắc hạn 17:00 giờ Việt Nam, hàng đợi nhắc theo lô, dọn dữ liệu hết hạn lưu |
 | Thông báo | Hộp thư trong app (nguồn chính) và thông báo đẩy về điện thoại (tùy chọn) |
 
@@ -134,7 +134,7 @@ Quản lý danh mục thực phẩm, đơn vị, thư viện công thức; duy�
 | Thông báo, nhắc hạn, vận hành | `notification`, `expiry_reminder`, `reminder_task`, `reminder_run`, `operation_sample`, `system_alert`… | 002 |
 | Thông báo đẩy | `push_subscription` | 003 |
 
-- Tổng cộng 50 bảng và 2 view (`v_lot_balance`, `v_lot_state`). Từ điển dữ liệu đầy đủ ở [Thiết kế CSDL](Thiet_Ke_Co_So_Du_Lieu.md).
+- Tổng cộng 50 bảng miền (47 gốc + 2 `[BT-R02]` + 1 `push_subscription` `[BT-R04]`; tổng 51 bảng tính cả `schema_migrations`) và 2 view (`v_lot_balance`, `v_lot_state`). Từ điển dữ liệu đầy đủ ở [Thiết kế CSDL](Thiet_Ke_Co_So_Du_Lieu.md).
 - Số dư lô không lưu trực tiếp mà tính từ biến động qua view, nên lịch sử kho không bị mất.
 - Số lượng dùng `NUMERIC(18,6)` ở DB và `decimal.js` ở mã, không dùng số thực dấu phẩy động.
 - Ngày nghiệp vụ (hạn dùng, ngày nấu) là kiểu `DATE` theo giờ Việt Nam (+07:00, không có giờ mùa hè).
@@ -200,7 +200,7 @@ UI-14 ─► AIRecipeFacade ─► AIRecipeContextService (ẩn danh hóa kho + 
 | Chế độ | Bật khi | Hành vi |
 |---|---|---|
 | Nấu với đồ có sẵn | Mặc định | AI chỉ được dùng nguyên liệu trong kho. Kho trống thì trả `EMPTY_INVENTORY`, không gọi AI |
-| Lên thực đơn | Tick "Cho phép gợi ý món cần mua thêm nguyên liệu" (`allowMissingIngredients: true`) | AI được thêm tối đa 3 nguyên liệu cần mua cho mỗi món, chọn từ danh mục thực phẩm của hệ thống (tối đa 200 tên). Chạy được cả khi kho trống |
+| Lên thực đơn | Tick "Cho phép gợi ý món cần mua thêm nguyên liệu" (`allowMissingIngredients: true`) | Prompt LLM hướng dẫn mỗi món thêm tối đa 3 nguyên liệu cần mua từ danh mục chuẩn (`purchasableFoodNames`, tối đa 200 tên đã lọc sẵn đồ đang có, đồ loại trừ, tên chứa `@`/UUID và thực phẩm vi phạm/chưa có bằng chứng cho quy tắc cứng). Chạy được cả khi kho trống; server luôn hậu kiểm an toàn cứng và tính lại tồn/thiếu từ kho thật theo FEFO (không loại món chỉ vì thiếu nguyên liệu, bảo toàn `AI-T01` và `CSDL §5.5`) |
 
 **Hậu kiểm** (luôn chạy, kể cả với dự phòng): nguyên liệu phải ánh xạ được về danh mục và đơn vị quy đổi được; mọi nguyên liệu phải **tương thích** với dị ứng/chế độ ăn bắt buộc (thiếu bằng chứng cũng bị loại); số lượng "đã có" tính lại từ kho thật theo FEFO, không tin số AI trả. Món nấu được ngay xếp trước, rồi tới món dùng nhiều đồ sắp hết hạn.
 
@@ -234,7 +234,7 @@ UI-14 ─► AIRecipeFacade ─► AIRecipeContextService (ẩn danh hóa kho + 
 | Service worker | `public/sw.js` | Nhận `push` → hiện thông báo; bấm thông báo → mở hoặc chuyển tab sang `#/notifications` |
 | Giao diện | `client/push-client.ts`, thẻ "Thông báo trên điện thoại" ở UI-10 | Kiểm tra hỗ trợ, xin quyền, đăng ký, hủy; tự hủy khi đăng xuất |
 | API | `PushController` P01–P03 | Lấy khóa công khai, lưu và xóa đăng ký |
-| Gửi | `WebPushGateway` | Mã hóa và ký VAPID qua thư viện `web-push`, gửi tới dịch vụ đẩy |
+| Gửi & Lưu | `WebPushGateway` + `PostgresPushSubscriptionRepository` | Mã hóa và ký VAPID qua `web-push`, gửi với giới hạn tối đa 10 kết nối song song; giới hạn 10 đăng ký/tài khoản (cắt bản cũ nhất) |
 | Dữ liệu | bảng `push_subscription` | Một dòng mỗi trình duyệt/thiết bị |
 
 Service worker **cố ý không cache** trang hay API: mọi màn hình hiển thị dữ liệu kho/danh sách sống, bản cũ trong cache dễ gây hiểu sai hơn là báo mất mạng.
@@ -268,7 +268,7 @@ sequenceDiagram
 |---|---|
 | Hộp thư | Không đổi: mỗi lô một thông báo, là nguồn chính thức |
 | Gom push | Sau khi mọi lô của một lượt chạy đã commit, mỗi người nhận **một** push. Một món: nội dung như nhắc từng lô. Nhiều món: tiêu đề "N món sắp hết hạn", nội dung nêu tối đa 3 món gần hạn nhất rồi "và N món khác" (`buildExpiryDigestCopy`) |
-| Thẻ (tag) | Quét hằng ngày/thử lại: `expiry-digest-<ngày>` (tin sau thay tin trước cùng ngày). Khi thêm/sửa một lô: `lotId` |
+| Thẻ (tag) | Quét hằng ngày (`SCHEDULED`): `expiry-digest-<ngày>`; quét thử lại (`RETRY`): `expiry-retry-<runId>` (không ghi đè tin tổng hợp `SCHEDULED` trong ngày); khi thêm/sửa một lô (`LOT_CHANGED`): `lotId` |
 | Giờ yên lặng | 22:00–06:00 giờ nghiệp vụ (`isPushQuietHour`), áp cho mọi kích hoạt (`SCHEDULED`, `LOT_CHANGED`, `RETRY`, quét bù khi khởi động). Trong khung này chỉ ghi hộp thư; lô đó **không** được push lại sau (đã đánh dấu đã nhắc) |
 | Lỗi push | Không ảnh hưởng kết quả lượt chạy (`notifiedCount` vẫn đếm theo hộp thư) |
 
@@ -293,12 +293,12 @@ Lưu ý thực tế:
 - iOS yêu cầu mỗi push phải hiện thông báo thấy được (không có push im lặng); `sw.js` luôn gọi `showNotification`.
 - Android có thể làm thông báo đến trễ khi máy ở chế độ tiết kiệm pin.
 - Gỡ app hoặc xóa dữ liệu trình duyệt làm đăng ký hết hiệu lực. Dịch vụ đẩy trả 404/410 và máy chủ tự xóa dòng đó.
-- Mỗi thông báo có `tag` theo lô: nhắc lại cùng lô sẽ thay thông báo cũ chứ không chồng lên.
+- `tag` / RFC 8030 `Topic` phân tách theo loại kích hoạt như bảng §9.3 (`expiry-digest-<ngày>` cho `SCHEDULED`, `expiry-retry-<runId>` cho `RETRY`, `lotId` cho `LOT_CHANGED`) để không chồng thông báo cùng loại mà vẫn không để `RETRY` ghi đè tin tổng hợp trong ngày.
 
 ### 9.5. Bảo mật và riêng tư
 
 - **Chống SSRF:** máy chủ sẽ gửi HTTP tới `endpoint` lưu trong DB, nên `PushSubscriptionService` chỉ nhận URL `https` không port riêng, host thuộc `fcm.googleapis.com`, `android.googleapis.com`, `*.push.apple.com`, `*.push.services.mozilla.com`, `*.notify.windows.com`.
-- Nội dung push được mã hóa đầu cuối (RFC 8291); dịch vụ đẩy chỉ thấy bản mã. Nội dung chỉ gồm tên thực phẩm, hạn và tên phạm vi như thông báo trong hộp thư, không có dị ứng hay hồ sơ.
+- Nội dung push được mã hóa đầu cuối (RFC 8291); dịch vụ đẩy chỉ thấy bản mã. Nội dung chỉ gồm tên thực phẩm và hạn dùng như thông báo nhắc hạn trong hộp thư, không có dị ứng hay hồ sơ. Log lỗi push ở server chỉ ghi `name`, `statusCode`, `message` đã che URL (tuyệt đối không ghi `endpoint`, `headers`, `body`).
 - Chỉ gửi cho người đang là thành viên của phạm vi tại thời điểm nhắc (danh sách lấy từ `IAccessGuard.recipients`).
 - Đăng xuất thì giao diện gọi P03 và hủy đăng ký trên trình duyệt, để người sau dùng chung máy không nhận nhắc của tài khoản trước. Cùng trình duyệt đăng ký dưới tài khoản khác thì endpoint được gắn lại cho tài khoản mới.
 
@@ -326,7 +326,7 @@ VAPID_SUBJECT=mailto:<email liên hệ thật của nhóm>
 2. Khởi động lại server với `APP_BASE_URL=https://<tên>.trycloudflare.com` (bắt buộc, vì CSRF kiểm `Origin`) và `COOKIE_SECURE=true`.
 3. Android: mở địa chỉ trong Chrome, đăng nhập, vào Thông báo, bấm "Bật thông báo trên thiết bị này".
 4. iPhone: mở bằng Safari → Chia sẻ → Thêm vào Màn hình chính → mở app từ icon → đăng nhập → Thông báo → bấm bật.
-5. Tạo nhắc ngay: thêm vào kho một lô có hạn trong 3 ngày tới. Task `LOT_CHANGED` được xử lý trong khoảng 10 giây và thông báo hiện trên máy.
+5. Tạo nhắc ngay: thêm vào kho một lô có hạn trong 3 ngày tới. Task `LOT_CHANGED` được xử lý trong khoảng 10 giây và thông báo hiện trên máy *(lưu ý: trong khung giờ yên lặng 22:00–06:00 giờ VN, hệ thống chỉ ghi vào hộp thư trong app và không gửi push)*.
 
 Địa chỉ `trycloudflare.com` đổi mỗi lần chạy, nên đăng ký cũ và app đã cài cũng phải làm lại. Khi deploy thật (tên miền cố định, HTTPS), chỉ cần đặt `APP_BASE_URL`, `COOKIE_SECURE=true` và ba biến VAPID.
 
@@ -341,6 +341,7 @@ Tất cả qua biến môi trường (tệp `.env` được nạp tự động k
 | `APP_TIMEZONE` | `Asia/Ho_Chi_Minh` | Múi giờ nghiệp vụ |
 | `DATABASE_URL` / `TEST_DATABASE_URL` | DB `dichotienloi_dev` / `_test` | DB test bắt buộc có tên kết thúc bằng `_test` (test xóa toàn bộ schema) |
 | `SESSION_COOKIE_NAME`, `SESSION_TTL_HOURS`, `COOKIE_SECURE` | `dctl_sid`, `24`, `false` | Bật `COOKIE_SECURE=true` khi chạy sau HTTPS |
+| `TRUST_PROXY` | `false` | Tùy chọn Express `trust proxy`; mặc định tắt. Đặt `loopback` khi chạy sau reverse proxy cục bộ (ví dụ Tailscale Serve trong `demo.bat`) để `LoginLimiter` nhận đúng IP client |
 | `INVITATION_TTL_DAYS` | `7` | Hạn lời mời vào nhóm |
 | `LOGIN_RATE_LIMIT_MAX` / `_WINDOW_SEC` | `5` / `300` | Chống dò mật khẩu |
 | `AI_PROVIDER_MODE` | `mock` | `mock` hoặc `http` |
@@ -362,16 +363,18 @@ npm install
 # Tạo 2 DB UTF-8: dichotienloi_dev và dichotienloi_test (xem README §4)
 cp .env.example .env        # điền BOOTSTRAP_ADMIN_PASSWORD, tùy chọn AI và VAPID
 npm run build
+npm run seed:demo           # dữ liệu mẫu, chỉ chạy trên DB dev (chạy trước npm start hoặc ở terminal khác)
 npm start                   # http://localhost:3000
-npm run seed:demo           # dữ liệu mẫu, chỉ chạy trên DB dev
 ```
 
 Nếu chưa có PostgreSQL, có thể dùng Docker:
 
 ```bash
-docker run -d --name dctl-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=dichotienloi_dev -p 5432:5432 postgres:16-alpine
-docker exec dctl-pg psql -U postgres -c "CREATE DATABASE dichotienloi_test"
+docker run -d --name dctl-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=dichotienloi_dev -p 127.0.0.1:5432:5432 postgres:16-alpine
+docker exec dctl-pg createdb -U postgres dichotienloi_test
 ```
+
+Trên Windows có sẵn Docker Desktop, sau khi tạo `.env` có thể chạy nhanh bằng [`demo.bat`](../demo.bat) (tự bật container `dctl-pg` ở `127.0.0.1:5432:5432` đủ 2 DB `dichotienloi_dev`/`dichotienloi_test`, cài dependency nếu thiếu, `npm run build`, `npm run seed:demo`, khởi động server và tự mở Tailscale Serve HTTPS cổng `8443` với `TRUST_PROXY=loopback` nếu máy đang chạy Tailscale; chạy `demo.bat local` để bỏ qua Tailscale).
 
 Tài khoản demo sau `seed:demo`: xem bảng trong [README §4 bước 5](../README.md).
 
@@ -395,7 +398,7 @@ Kiểm tra sống: `GET /health` trả `{"status":"ok"}`.
 | `npm run test:unit` | Quy tắc miền, bộ lập lịch, danh sách host push | Không |
 | `npm test` | Unit + integration + E2E + blackbox + security (tự build trước) | Có, `TEST_DATABASE_URL` |
 
-Kết quả gần nhất (10/12/2026, PostgreSQL 16 trong Docker): **59 tệp, 434 test, tất cả đạt**.
+Kết quả gần nhất (10/12/2026, PostgreSQL cục bộ): **64 tệp, 481 test, tất cả đạt (100%)**.
 
 | Thư mục | Kiểm gì |
 |---|---|
@@ -430,7 +433,7 @@ Mỗi yêu cầu có `correlationId` trong phản hồi lỗi và trong log, dù
 - Không có chế độ offline: mất mạng thì giao diện báo lỗi, không hiện dữ liệu cũ.
 - Push không có retry riêng: lỗi tạm thời của dịch vụ đẩy thì bỏ qua lần đó, người dùng vẫn thấy nhắc trong hộp thư.
 - Gửi push chờ trong vòng xử lý nhắc hạn (tối đa 5 giây mỗi thiết bị); phù hợp quy mô gia đình, cần hàng đợi riêng nếu một phạm vi có hàng trăm thiết bị.
-- Đơn vị hiển thị một số chỗ còn mã thô (`piece`, `pack`), nhãn "AI · Đã hậu kiểm" vẫn hiện khi đang dùng provider giả lập (xem [Đánh giá chuyên gia §4b](Danh_Gia_Chuyen_Gia.md)).
+- Đơn vị hiển thị một số chỗ còn mã thô (`piece`, `pack`), nhãn "AI · Đã hậu kiểm" vẫn hiện khi đang dùng provider giả lập.
 - Chưa thử nhận push trên iPhone/Android thật trong đợt này (cần HTTPS, §9.7).
 
 ## 15. Nhật ký cập nhật 09–10/12/2026
@@ -445,4 +448,4 @@ Mỗi yêu cầu có `correlationId` trong phản hồi lỗi và trong log, dù
 | Đi chợ | Hộp thoại "Đã mua" tự đóng và tải lại khi xung đột phiên bản | §3.2 |
 | Giao diện | Bỏ 27 mã tài liệu nội bộ khỏi chữ hiển thị | — |
 | PWA, Web Push | Manifest, icon, service worker, bảng `push_subscription`, API P01–P03, gửi push sau khi nhắc hạn commit, thẻ bật/tắt ở UI-10 | §9, [API push.md](Thiet_Ke_Chi_Tiet/Thiet_ke_chi_tiet_hop_nhat_de_xuat/API/push.md), [Thiết kế CSDL §5.6](Thiet_Ke_Co_So_Du_Lieu.md), [Thiết kế kiến trúc §3.4](Thiet_Ke_Kien_Truc.md), SRS FR-27 |
-| Tài liệu | Đồng bộ SRS, kiến trúc, CSDL với mã nguồn; báo cáo đánh giá; tài liệu hệ thống này | [Đánh giá chuyên gia](Danh_Gia_Chuyen_Gia.md) |
+| Tài liệu | Đồng bộ SRS, kiến trúc, CSDL, TKCT-BT-1.0 (`[BT-R04]`) và tài liệu hệ thống này | [TKCT-BT-1.0](Thiet_Ke_Chi_Tiet/Thiet_ke_chi_tiet_hop_nhat_de_xuat/Quyet_Dinh.md) |

@@ -509,7 +509,11 @@ export function findConversionIdForStandardUnit(
 
 /** API trả số lượng dạng lưu trữ ("500.000000"); hiển thị thì bỏ số 0 thừa. */
 export function formatQtyWithUnit(quantity: string, unitLabel = ''): string {
-  const qty = quantity.includes('.') ? quantity.replace(/\.?0+$/, '') : quantity;
+  const trimmed = quantity.trim();
+  let qty = /^[+-]?\d+\.\d+$/.test(trimmed) ? trimmed.replace(/\.?0+$/, '') : trimmed;
+  if (/^-0(?:\.0+)?$/.test(qty)) {
+    qty = '0';
+  }
   return unitLabel ? `${qty} ${unitLabel}` : qty;
 }
 

@@ -389,7 +389,11 @@ const sharedShortageCalculator = new ShortageCalculator();
  */
 export function computePlanShortageLines(
   datedNeeds: readonly DatedNeed[],
-  lots: readonly LotView[]
+  lots: readonly LotView[],
+  businessDate?: BusinessDate
 ): ShortageLine[] {
-  return sharedShortageCalculator.calculate(datedNeeds, { lots });
+  return sharedShortageCalculator.calculate(datedNeeds, {
+    lots,
+    ...(businessDate !== undefined ? { businessDate } : {})
+  });
 }

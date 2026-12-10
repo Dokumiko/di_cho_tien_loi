@@ -299,7 +299,7 @@ Mức ưu tiên được gán cho từng yêu cầu ở cột "Ưu tiên" của 
 | GT-04 | Danh sách mua sắm có trạng thái *Đang lập → Đang mua → Hoàn tất*; mỗi mặt hàng có trạng thái *Chưa mua / Đã mua*. Mua thiếu được ghi lượng thực mua, phần còn lại vẫn *Chưa mua*. |
 | GT-05 | Khi xác nhận đã mua, người dùng cung cấp lượng thực mua; hạn sử dụng và vị trí lưu trữ phải được người dùng xác nhận trước khi lưu; giá trị gợi ý theo danh mục chỉ là tham khảo, không tự coi là hạn dùng thực tế. Việc nhập kho là tự động, gắn với mã giao dịch mua để chống nhập trùng. |
 | GT-06 | Kho quản lý theo **lô** (mỗi lần nhập là một lô có hạn dùng, vị trí riêng). Không tự gộp lô cùng tên. Chỉ quy đổi đơn vị cùng loại đại lượng (g↔kg, ml↔l); không tự quy đổi "quả/bó/gói" sang khối lượng. |
-| GT-07 | Ngày tính theo múi giờ Asia/Ho_Chi_Minh. Cơ chế nội bộ INT-01 quét hằng ngày (08:00 là giờ đề xuất, cần xác nhận) và kiểm tra ngay khi thêm/sửa hạn dùng; lô nhập vào khi đã ở trong cửa sổ 3 ngày được nhắc ngay. Thực phẩm quá hạn không tự bị xóa. |
+| GT-07 | Ngày tính theo múi giờ Asia/Ho_Chi_Minh. Cơ chế nội bộ INT-01 quét hằng ngày (đề xuất ban đầu 08:00; bản thử cấu hình mặc định 17:00 qua `REMINDER_CRON` theo `[BT-R04]`) và kiểm tra ngay khi thêm/sửa hạn dùng; lô nhập vào khi đã ở trong cửa sổ 3 ngày được nhắc ngay. Thực phẩm quá hạn không tự bị xóa. |
 | GT-08 | Giảm tồn có nguyên nhân: *sử dụng*, *loại bỏ do hết hạn*, *loại bỏ lý do khác*, *điều chỉnh do nhập sai*. Chỉ nguyên nhân *loại bỏ do hết hạn* được tính vào báo cáo lãng phí. |
 | GT-09 | Công thức có số khẩu phần và định lượng nguyên liệu. Khi tính nguyên liệu thiếu, không tính lô sẽ hết hạn trước ngày dự kiến nấu. Lập thực đơn không giữ chỗ hay trừ kho. |
 | GT-10 | Gợi ý AI được gửi qua AI Facade tới dịch vụ AI/LLM bên ngoài; nếu dịch vụ lỗi, hệ thống dùng phương án dự phòng là tìm kiếm công thức theo nguyên liệu (UC-10). |
@@ -1858,7 +1858,7 @@ stop
 |---|---|
 | Yêu cầu | FR-08, NFR-02, BR-04, GT-07, DC-04 |
 | Dữ liệu nguồn | Lô từ UC-06/UC-07: mã lô, phạm vi, lượng còn lại, hạn dùng và phiên bản; ngày hiện tại theo Asia/Ho_Chi_Minh. |
-| Kích hoạt | Theo lịch hằng ngày (08:00 là giờ đề xuất cần xác nhận); kiểm tra ngay sau commit thêm/sửa hạn của lô; xử lý lại lần thất bại. |
+| Kích hoạt | Theo lịch hằng ngày (đề xuất ban đầu 08:00; bản thử cấu hình mặc định 17:00 qua `REMINDER_CRON` theo `[BT-R04]`); kiểm tra ngay sau commit thêm/sửa hạn của lô; xử lý lại lần thất bại. |
 | Điều kiện vận hành | Có quyền dịch vụ nội bộ giới hạn để đọc lô và tạo thông báo đúng phạm vi; không cần người dùng đang mở trang web hoặc đang có phiên tương tác. |
 | Kết quả | Trạng thái hạn dùng hiện tại, thông báo nhắc hạn và dấu vết đã xử lý; không sửa số lượng, không ghi tiêu thụ/lãng phí. |
 | Ranh giới | Hoàn thành khi kết quả được lưu; người dùng đọc thông báo sau đó là hành vi UC-07, không phải bước bắt buộc để tiến trình kết thúc. |

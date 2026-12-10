@@ -3,9 +3,6 @@
  * Never injects raw HTML strings from user input or server payloads.
  */
 
-// ponytail: circular import with icons.ts is safe — createIcon only runs after both modules load.
-import { createIcon, type IconName } from './icons.js';
-
 const HTML_ESCAPE_MAP: Readonly<Record<string, string>> = {
   '&': '&amp;',
   '<': '&lt;',
@@ -153,12 +150,39 @@ export interface BannerOptions {
   readonly action?: Node;
 }
 
-const BANNER_ICON: Readonly<Record<BannerKind, IconName>> = {
-  error: 'alert-circle',
-  warn: 'alert-triangle',
-  success: 'check-circle',
-  info: 'info'
-};
+function createBannerIconSvg(kind: BannerKind): SVGSVGElement {
+  const svg = createSvgEl('svg', {
+    class: 'icon-svg icon-svg--md',
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.8',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true'
+  });
+  if (kind === 'error') {
+    svg.appendChild(createSvgEl('circle', { cx: '12', cy: '12', r: '9' }));
+    svg.appendChild(createSvgEl('line', { x1: '12', y1: '8', x2: '12', y2: '12' }));
+    svg.appendChild(createSvgEl('line', { x1: '12', y1: '16', x2: '12.01', y2: '16' }));
+  } else if (kind === 'warn') {
+    svg.appendChild(
+      createSvgEl('path', {
+        d: 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z'
+      })
+    );
+    svg.appendChild(createSvgEl('line', { x1: '12', y1: '9', x2: '12', y2: '13' }));
+    svg.appendChild(createSvgEl('line', { x1: '12', y1: '17', x2: '12.01', y2: '17' }));
+  } else if (kind === 'success') {
+    svg.appendChild(createSvgEl('circle', { cx: '12', cy: '12', r: '9' }));
+    svg.appendChild(createSvgEl('path', { d: 'm9 12 2 2 4-4' }));
+  } else {
+    svg.appendChild(createSvgEl('circle', { cx: '12', cy: '12', r: '9' }));
+    svg.appendChild(createSvgEl('line', { x1: '12', y1: '16', x2: '12', y2: '12' }));
+    svg.appendChild(createSvgEl('line', { x1: '12', y1: '8', x2: '12.01', y2: '8' }));
+  }
+  return svg;
+}
 
 export function createBanner(
   kind: BannerKind,
@@ -184,7 +208,7 @@ export function createBanner(
   const main = createEl(
     'div',
     { className: 'banner__main' },
-    options?.icon ?? createIcon(BANNER_ICON[kind], 'md'),
+    options?.icon ?? createBannerIconSvg(kind),
     content
   );
 

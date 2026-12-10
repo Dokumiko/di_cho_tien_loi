@@ -154,7 +154,7 @@ Chỉ ứng viên đã hậu kiểm; dự phòng cùng hậu kiểm; không ghi 
 }
 ```
 
-Trường tùy chọn `allowMissingIngredients` (boolean, mặc định `false`): `false` = chỉ gợi ý món nấu từ đồ có sẵn; `true` = cho phép mỗi món thêm tối đa 3 nguyên liệu cần mua, lấy từ danh mục chuẩn (dùng khi lên thực đơn). Ở cả hai chế độ, "đã có/thiếu" đều tính từ kho thật. Giá trị không phải boolean trả `400 MALFORMED_REQUEST`.
+Trường tùy chọn `allowMissingIngredients` (boolean, mặc định `false`): `false` = chỉ gợi ý món nấu từ đồ có sẵn (kho trống trả `EMPTY_INVENTORY`); `true` = prompt LLM hướng dẫn mỗi món được thêm tối đa 3 nguyên liệu cần mua lấy từ `purchasableFoodNames` (danh mục chuẩn đã lọc sẵn thực phẩm đang có, thực phẩm loại trừ, tên chứa `@`/UUID và thực phẩm vi phạm/thiếu bằng chứng cho `effectiveHardRules`), chạy được cả khi kho trống. Ở cả hai chế độ, server luôn chạy hậu kiểm an toàn cứng (`HARD`/`FOOD_RULE`) và tính lại lượng "đã có/thiếu" từ kho thật theo FEFO, không loại món chỉ vì thiếu nguyên liệu (`AI-T01`, `CSDL §5.5`). Giá trị không phải boolean trả `400 MALFORMED_REQUEST`.
 
 **Thành công mẫu · 200** (`response` trong [fixtures.json](fixtures.json))
 

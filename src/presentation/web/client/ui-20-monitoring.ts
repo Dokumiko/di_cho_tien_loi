@@ -648,7 +648,7 @@ export function mountUi20Monitoring(options: Ui20MountOptions): () => void {
     const aiDisplay = formatAiStatsDisplay(snapshot.ai);
     const runDisplay = formatRunStatsDisplay(snapshot.reminder);
 
-    // ponytail: màn giám sát cần số liệu cả trên điện thoại, nên giữ thẻ thống kê.
+    // Màn giám sát cần số liệu cả trên điện thoại, nên giữ thẻ thống kê.
     const kpiGrid = createKpiGrid([
       createStatCard({
         label: 'Nguồn đo khả dụng',

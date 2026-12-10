@@ -6,18 +6,31 @@ import { FixedClock } from '../../helpers/fixed-clock.js';
 
 /** Startup catch-up: crashed RUNNING rows must not block the scan; nothing runs before the default 17:00 VN. */
 function setup(runStatuses: readonly string[]) {
+  const statuses = [...runStatuses];
   const calls: string[] = [];
   const service = {
     run: async (trigger: string) => {
       calls.push(trigger);
-      return { runId: 'r', triggerType: trigger, status: 'SUCCEEDED' };
+      return { runId: 'r', triggerType: trigger, businessDate: '2026-11-18', status: 'SUCCEEDED' };
     }
   } as unknown as ExpiryReminderService;
   const repo = {
+    abandonStaleRunningRuns: async () => {
+      let count = 0;
+      for (let i = 0; i < statuses.length; i += 1) {
+        if (statuses[i] === 'RUNNING') {
+          statuses[i] = 'FAILED';
+          count += 1;
+        }
+      }
+      return count;
+    },
     hasScheduledRunForDate: async (_d: string, o?: { includeRunning?: boolean }) =>
-      runStatuses.some((s) => s !== 'RUNNING' || o?.includeRunning !== false)
+      statuses.some(
+        (s) => s === 'SUCCEEDED' || s === 'PARTIAL' || (s === 'RUNNING' && o?.includeRunning !== false)
+      )
   } as unknown as ReminderRepository;
-  return { calls, scheduler: (iso: string) => new ReminderScheduler(service, repo, new FixedClock(iso)) };
+  return { calls, statuses, scheduler: (iso: string) => new ReminderScheduler(service, repo, new FixedClock(iso)) };
 }
 
 describe('ReminderScheduler.runStartupCatchUp', () => {
@@ -48,5 +61,18 @@ describe('ReminderScheduler.runStartupCatchUp', () => {
     expect((await before.scheduler('2026-11-18T09:59:00.000Z').runStartupCatchUp()).scheduledRun).toBeNull();
     const at = setup([]);
     expect((await at.scheduler('2026-11-18T10:00:00.000Z').runStartupCatchUp()).scheduledRun).not.toBeNull();
+  });
+
+  it('reclaims orphaned RUNNING row on restart at 16:50 VN so 17:00 checkScheduledWindow still scans', async () => {
+    const { calls, statuses, scheduler } = setup(['RUNNING']);
+    const sched = scheduler('2026-11-18T09:50:00.000Z'); // 16:50 VN
+    const catchUp = await sched.runStartupCatchUp(new Date('2026-11-18T09:50:00.000Z'));
+    expect(catchUp.scheduledRun).toBeNull();
+    expect(statuses).toEqual(['FAILED']);
+
+    // At 17:00 VN, checkScheduledWindow sees no RUNNING/SUCCEEDED/PARTIAL run and executes SCHEDULED
+    const at17 = await sched.checkScheduledWindow(new Date('2026-11-18T10:00:00.000Z'));
+    expect(at17).not.toBeNull();
+    expect(calls).toContain('SCHEDULED');
   });
 });
