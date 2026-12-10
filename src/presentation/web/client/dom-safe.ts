@@ -3,6 +3,9 @@
  * Never injects raw HTML strings from user input or server payloads.
  */
 
+// ponytail: circular import with icons.ts is safe — createIcon only runs after both modules load.
+import { createIcon, type IconName } from './icons.js';
+
 const HTML_ESCAPE_MAP: Readonly<Record<string, string>> = {
   '&': '&amp;',
   '<': '&lt;',
@@ -150,6 +153,13 @@ export interface BannerOptions {
   readonly action?: Node;
 }
 
+const BANNER_ICON: Readonly<Record<BannerKind, IconName>> = {
+  error: 'alert-circle',
+  warn: 'alert-triangle',
+  success: 'check-circle',
+  info: 'info'
+};
+
 export function createBanner(
   kind: BannerKind,
   message: string,
@@ -174,7 +184,7 @@ export function createBanner(
   const main = createEl(
     'div',
     { className: 'banner__main' },
-    options?.icon ?? null,
+    options?.icon ?? createIcon(BANNER_ICON[kind], 'md'),
     content
   );
 

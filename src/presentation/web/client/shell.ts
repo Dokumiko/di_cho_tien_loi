@@ -232,19 +232,6 @@ const ADMIN_MOBILE_PRIMARY: readonly SidebarNavItem[] = [
   { id: 'ui-20', label: 'Giám sát', icon: 'activity', matches: ['ui-20'] }
 ];
 
-function bannerIconForKind(kind: BannerKind): SVGSVGElement {
-  switch (kind) {
-    case 'error':
-      return createIcon('alert-circle', 'md');
-    case 'warn':
-      return createIcon('alert-triangle', 'md');
-    case 'success':
-      return createIcon('check-circle', 'md');
-    default:
-      return createIcon('info', 'md');
-  }
-}
-
 export function shouldHandleHashChange(
   currentHash: string,
   lastRenderedHash: string | null
@@ -960,7 +947,7 @@ export class AppShell {
       const appMain = createEl('main', { className: 'app-main' });
       if (notice) {
         appMain.appendChild(
-          createBanner(notice.kind, notice.message, { icon: bannerIconForKind(notice.kind) })
+          createBanner(notice.kind, notice.message)
         );
       }
       appMain.appendChild(viewHost);

@@ -510,3 +510,24 @@ export function findConversionIdForStandardUnit(
 export function formatQtyWithUnit(quantity: string, unitLabel: string): string {
   return unitLabel ? `${quantity} ${unitLabel}` : quantity;
 }
+
+/** Icon + tone for a food category label; shared by shopping list and inventory. */
+export function pickCategoryIcon(label: string): { readonly icon: IconName; readonly toneClass: string } {
+  const normalized = label.toLowerCase();
+  if (normalized.includes('rau') || normalized.includes('củ') || normalized.includes('quả') || normalized.includes('trái')) {
+    return { icon: 'leaf', toneClass: 'produce-icon--veg' };
+  }
+  if (normalized.includes('thịt') || normalized.includes('cá') || normalized.includes('hải sản') || normalized.includes('đạm')) {
+    return { icon: 'drumstick', toneClass: 'produce-icon--protein' };
+  }
+  if (normalized.includes('sữa') || normalized.includes('bơ') || normalized.includes('phô mai')) {
+    return { icon: 'milk', toneClass: 'produce-icon--dairy' };
+  }
+  if (normalized.includes('trứng')) {
+    return { icon: 'egg', toneClass: 'produce-icon--dairy' };
+  }
+  if (normalized.includes('gạo') || normalized.includes('ngũ cốc') || normalized.includes('bánh') || normalized.includes('bún') || normalized.includes('mì')) {
+    return { icon: 'wheat', toneClass: 'produce-icon--veg' };
+  }
+  return { icon: 'utensils', toneClass: 'produce-icon--veg' };
+}

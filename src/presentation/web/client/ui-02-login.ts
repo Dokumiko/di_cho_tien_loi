@@ -29,19 +29,6 @@ export interface Ui02MountOptions {
   readonly onNavigateRegister: () => void;
 }
 
-function noticeIcon(kind: BannerKind): SVGSVGElement {
-  switch (kind) {
-    case 'error':
-      return createIcon('alert-circle', 'md');
-    case 'warn':
-      return createIcon('alert-triangle', 'md');
-    case 'success':
-      return createIcon('check-circle', 'md');
-    default:
-      return createIcon('info', 'md');
-  }
-}
-
 export function mountUi02Login(options: Ui02MountOptions): () => void {
   const { container, api } = options;
   clearChildren(container);
@@ -49,9 +36,7 @@ export function mountUi02Login(options: Ui02MountOptions): () => void {
   const statusSlot = createEl('div');
   if (options.initialNotice) {
     statusSlot.appendChild(
-      createBanner(options.initialNotice.kind, options.initialNotice.message, {
-        icon: noticeIcon(options.initialNotice.kind)
-      })
+      createBanner(options.initialNotice.kind, options.initialNotice.message)
     );
   }
 
@@ -230,21 +215,16 @@ export function mountUi02Login(options: Ui02MountOptions): () => void {
             ? 'Thông tin đăng nhập không đúng hoặc tài khoản không khả dụng.'
             : error.message;
         const banner = createBanner('error', message, {
-          title: 'Đăng nhập chưa thành công',
-          icon: createIcon('alert-circle', 'md')
+          title: 'Đăng nhập chưa thành công'
         });
         statusSlot.appendChild(banner);
         focusElement(banner);
       } else if (error instanceof ApiNetworkError) {
-        const banner = createBanner('error', error.message, {
-          icon: createIcon('alert-circle', 'md')
-        });
+        const banner = createBanner('error', error.message);
         statusSlot.appendChild(banner);
         focusElement(banner);
       } else {
-        const banner = createBanner('error', 'Không thể đăng nhập vào lúc này.', {
-          icon: createIcon('alert-circle', 'md')
-        });
+        const banner = createBanner('error', 'Không thể đăng nhập vào lúc này.');
         statusSlot.appendChild(banner);
         focusElement(banner);
       }

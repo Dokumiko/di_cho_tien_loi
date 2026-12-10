@@ -745,7 +745,7 @@ export function mountUi13Recipes(options: Ui13RecipesOptions): () => void {
       title: 'Thư viện công thức',
       subtitle: 'Tìm món ăn và đối chiếu nguyên liệu theo khẩu phần, ngày nấu và kho thực tế.',
       scopeLabel,
-      note: 'Đối chiếu kho chỉ đọc — không tự ghi đã nấu. Nhấn "Đã nấu · Ghi đã dùng…" để mở xem trước FEFO (I06) tại UI-09.',
+      note: 'Đối chiếu kho chỉ đọc — không tự ghi đã nấu. Nhấn "Đã nấu · Ghi đã dùng…" để xem trước các lô sẽ trừ (lô hết hạn sớm dùng trước).',
       actions: [
         createEl(
           'button',

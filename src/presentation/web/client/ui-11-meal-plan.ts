@@ -438,7 +438,7 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
       title: 'Kế hoạch bữa ăn',
       subtitle: 'Sắp xếp món ăn theo ngày và buổi, xác nhận thực đơn và đối chiếu nguyên liệu còn thiếu.',
       scopeLabel,
-      note: 'Lưu kế hoạch không tự trừ kho. Kho chỉ thay đổi khi bạn chủ động ghi nhận biến động ở UI-09.',
+      note: 'Lưu kế hoạch không tự trừ kho. Kho chỉ thay đổi khi bạn chủ động ghi nhận biến động kho.',
       actions: [
         createEl(
           'button',

@@ -28,7 +28,8 @@ import {
   createMeterBar,
   createPageHeader,
   createPaginationBar,
-  createSkeletonPlaceholder
+  createSkeletonPlaceholder,
+  pickCategoryIcon
 } from './components.js';
 import {
   clearChildren,
@@ -37,7 +38,7 @@ import {
   focusElement,
   openModalDialog
 } from './dom-safe.js';
-import { createIcon, type IconName } from './icons.js';
+import { createIcon } from './icons.js';
 import { ROUTES } from './router.js';
 import { validatePositiveDecimalInput } from './ui-05-lists.js';
 
@@ -115,26 +116,6 @@ function lotCardToneClass(state: LotStateDto): string {
     default:
       return '';
   }
-}
-
-function pickLotVisual(categoryLabel: string): { readonly icon: IconName; readonly iconClass: string } {
-  const normalized = categoryLabel.toLowerCase();
-  if (normalized.includes('thịt') || normalized.includes('cá') || normalized.includes('hải sản') || normalized.includes('đạm')) {
-    return { icon: 'drumstick', iconClass: 'produce-icon--protein' };
-  }
-  if (normalized.includes('sữa') || normalized.includes('bơ') || normalized.includes('phô mai')) {
-    return { icon: 'milk', iconClass: 'produce-icon--dairy' };
-  }
-  if (normalized.includes('trứng')) {
-    return { icon: 'egg', iconClass: 'produce-icon--dairy' };
-  }
-  if (normalized.includes('gạo') || normalized.includes('ngũ cốc') || normalized.includes('bánh')) {
-    return { icon: 'wheat', iconClass: 'produce-icon--veg' };
-  }
-  if (normalized.includes('rau') || normalized.includes('củ') || normalized.includes('quả') || normalized.includes('trái')) {
-    return { icon: 'leaf', iconClass: 'produce-icon--veg' };
-  }
-  return { icon: 'utensils', iconClass: 'produce-icon--veg' };
 }
 
 function buildFefoMeter(lot: LotViewDto): HTMLElement {
@@ -1334,7 +1315,7 @@ export function mountUi08Inventory(options: Ui08InventoryOptions): () => void {
       const produceGrid = createEl('div', { className: 'produce-grid' });
       for (const lot of lots) {
         const catName = categoryLabel(lot.categoryId);
-        const { icon, iconClass } = pickLotVisual(catName);
+        const { icon, toneClass } = pickCategoryIcon(catName);
         const toneCls = lotCardToneClass(lot.state);
         const selectedCls = selectedLotId === lot.lotId ? ' produce-card--selected' : '';
 
@@ -1348,7 +1329,7 @@ export function mountUi08Inventory(options: Ui08InventoryOptions): () => void {
           createEl(
             'div',
             { className: 'produce-card__head' },
-            createEl('span', { className: `produce-icon ${iconClass}` }, createIcon(icon, 'md')),
+            createEl('span', { className: `produce-icon ${toneClass}` }, createIcon(icon, 'md')),
             createEl('span', { className: lotStateBadgeClass(lot.state) }, lotStateLabel(lot.state))
           ),
           createEl(
