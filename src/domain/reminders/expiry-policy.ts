@@ -277,3 +277,44 @@ export function isAtOrAfterDailyTime(
   const current = getLocalHourMinute(date, timeZone);
   return current.hour > target.hour || (current.hour === target.hour && current.minute >= target.minute);
 }
+
+/** Giờ yên lặng của push: từ 22:00 đến trước 06:00 giờ nghiệp vụ. Hộp thư trong app vẫn ghi bình thường. */
+export const PUSH_QUIET_START_HOUR = 22;
+export const PUSH_QUIET_END_HOUR = 6;
+
+export function isPushQuietHour(date: Date, timeZone: string = APP_TIMEZONE): boolean {
+  const { hour } = getLocalHourMinute(date, timeZone);
+  return hour >= PUSH_QUIET_START_HOUR || hour < PUSH_QUIET_END_HOUR;
+}
+
+export interface ExpiryDigestItem {
+  readonly enteredName: string;
+  readonly expiryDate: BusinessDate;
+  readonly daysLeft: number;
+}
+
+/** Push tóm tắt chỉ nêu tên vài món gần hạn nhất, phần còn lại gộp thành "và N món khác". */
+export const EXPIRY_DIGEST_MAX_NAMES = 3;
+
+/**
+ * Nội dung 1 push tóm tắt cho mọi lô sắp hết hạn của một người trong một lần quét.
+ * Một món thì dùng lại nội dung nhắc từng lô.
+ */
+export function buildExpiryDigestCopy(items: readonly ExpiryDigestItem[]): ExpiryNotificationCopy {
+  if (items.length === 0) {
+    throw new Error('buildExpiryDigestCopy requires at least one item.');
+  }
+  if (items.length === 1) {
+    return buildExpiryNotificationCopy(items[0]!);
+  }
+  const sorted = [...items].sort((a, b) => a.daysLeft - b.daysLeft);
+  const shown = sorted.slice(0, EXPIRY_DIGEST_MAX_NAMES).map((item) => {
+    const name = item.enteredName.trim() || 'Thực phẩm';
+    return `${name} (${item.daysLeft === 0 ? 'hôm nay' : `còn ${item.daysLeft} ngày`})`;
+  });
+  const rest = sorted.length - shown.length;
+  return {
+    title: `${sorted.length} món sắp hết hạn`,
+    body: `${shown.join(', ')}${rest > 0 ? ` và ${rest} món khác` : ''}. Mở hộp thư để xem chi tiết.`
+  };
+}

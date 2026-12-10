@@ -62,7 +62,7 @@ Hệ thống tuân thủ kiến trúc **3 lớp** kết hợp **Dependency Inver
 | `AI_PROVIDER_MODE` | `mock` | `mock` (offline mặc định) hoặc `http` (gọi API OpenAI-compatible). |
 | `AI_API_URL`, `AI_API_KEY`, `AI_MODEL` | *(trống)* | Bắt buộc khi `AI_PROVIDER_MODE=http` (hỗ trợ Google AI Studio / OpenAI / Groq / Ollama). |
 | `AI_RATE_LIMIT_MAX` / `WINDOW_SEC` | `10` / `60` | Giới hạn tần suất gợi ý AI (`10` lần / `60` giây). |
-| `REMINDER_CRON` / `REMINDER_DRAIN_INTERVAL_MS` | `0 8 * * *` / `10000` | Lịch quét nhắc hạn `INT-01` và chu kỳ drain hàng đợi thông báo. |
+| `REMINDER_CRON` / `REMINDER_DRAIN_INTERVAL_MS` | `0 17 * * *` / `10000` | Lịch quét nhắc hạn `INT-01` và chu kỳ drain hàng đợi thông báo. |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | *(trống = tắt push)* | Khóa Web Push. Tạo bằng `npx web-push generate-vapid-keys`; `VAPID_SUBJECT` dạng `mailto:` hoặc `https://`. Điền đủ cả 3 hoặc để trống cả 3. Không commit khóa bí mật. |
 
 ---

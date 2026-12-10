@@ -16,7 +16,7 @@ export interface PushMessage {
   readonly body: string;
   /** Same-origin hash route the notification opens, e.g. `#/inbox`. */
   readonly url: string;
-  /** Same tag replaces an older notification instead of stacking (one per lot). */
+  /** Same tag replaces an older notification instead of stacking (daily expiry digest, or one lot). */
   readonly tag?: string;
 }
 

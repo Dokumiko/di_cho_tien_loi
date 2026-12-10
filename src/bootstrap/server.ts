@@ -35,7 +35,7 @@ export async function startServer(config: AppConfig = loadConfig()): Promise<Sta
       httpServer.on('error', reject);
     });
 
-    // Start INT-01 background scheduler (08:00 VN + startup catch-up + 10s task drain) and TTL cleanup scheduler
+    // Start INT-01 background scheduler (REMINDER_CRON, default 17:00 VN + startup catch-up + 10s task drain) and TTL cleanup scheduler
     container.reminderScheduler.start();
     container.ttlCleanupScheduler.start();
 

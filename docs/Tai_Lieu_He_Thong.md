@@ -31,7 +31,7 @@ Phiên bản: 10/12/2026, nhánh `nguyen-manh-hiep/review-va-update`. Tài liệ
 | Giao diện | 20 màn hình `UI-01`–`UI-20`, responsive: dưới 600px chuyển sang thanh điều hướng dưới |
 | API | 95 operation REST dưới `/api/v1` (92 theo TKCT-BT-1.0 + 3 Web Push) |
 | CSDL | PostgreSQL ≥ 15, 50 bảng + 2 view, 3 migration |
-| Tác vụ nền | Quét nhắc hạn 08:00 giờ Việt Nam, hàng đợi nhắc theo lô, dọn dữ liệu hết hạn lưu |
+| Tác vụ nền | Quét nhắc hạn 17:00 giờ Việt Nam, hàng đợi nhắc theo lô, dọn dữ liệu hết hạn lưu |
 | Thông báo | Hộp thư trong app (nguồn chính) và thông báo đẩy về điện thoại (tùy chọn) |
 
 **Công nghệ:** Node.js ≥ 22, TypeScript 5 (strict), Express 4, PostgreSQL (`pg`), `decimal.js` cho mọi số lượng, `argon2` (Argon2id) cho mật khẩu, `web-push` cho thông báo đẩy, Vitest + Supertest cho kiểm thử. Giao diện viết bằng TypeScript thuần, không framework.
@@ -107,7 +107,7 @@ Kho lưu theo **lô** (mỗi lần nhập là một lô có hạn riêng). Dùng
 
 ### 3.4. Nhắc hạn (INT-01, TX-04)
 
-Lô còn 0–3 ngày đến hạn được nhắc **một lần cho mỗi cặp (lô, hạn)**: mọi thành viên của phạm vi nhận một thông báo trong hộp thư, đồng thời nhận thông báo đẩy nếu đã bật trên thiết bị (§9). Chi tiết lịch chạy ở §6.
+Lô còn 0–3 ngày đến hạn được nhắc **một lần cho mỗi cặp (lô, hạn)**: mọi thành viên của phạm vi nhận một thông báo trong hộp thư. Thông báo đẩy (nếu đã bật trên thiết bị) được **gom**: mỗi lượt chạy, mỗi người nhận tối đa một push tóm tắt, và không push trong giờ yên lặng 22:00–06:00 (§9.3). Chi tiết lịch chạy ở §6.
 
 ### 3.5. Kế hoạch bữa ăn và tính thiếu (UC-08, UC-09, TX-03)
 
@@ -169,14 +169,14 @@ Cả hai bộ lập lịch chạy **trong cùng tiến trình** với web server
 
 | Kích hoạt | Khi nào | Làm gì |
 |---|---|---|
-| `SCHEDULED` | 08:00 giờ Việt Nam (`REMINDER_CRON`), mỗi ngày một lần | Quét toàn bộ lô theo lô 100, nhắc lô còn 0–3 ngày chưa từng nhắc với hạn hiện tại |
+| `SCHEDULED` | 17:00 giờ Việt Nam (`REMINDER_CRON`), mỗi ngày một lần — trước giờ tan làm để kịp tính bữa tối | Quét toàn bộ lô theo lô 100, nhắc lô còn 0–3 ngày chưa từng nhắc với hạn hiện tại |
 | `LOT_CHANGED` | Ngay sau khi thêm/sửa hạn một lô | Hàng đợi `reminder_task` được ghi trong cùng transaction, scheduler được đánh thức để xử lý lô đó |
 | `RETRY` | Mỗi `REMINDER_DRAIN_INTERVAL_MS` (10 giây) | Xử lý task đến hạn; lỗi thì thử lại sau 30 giây, 2 phút, 10 phút, 30 phút rồi phát cảnh báo |
 
 Quy tắc khởi động lại (catch-up):
 
-- Khởi động **sau 08:00** mà hôm nay chưa có lượt quét hoàn tất → quét ngay.
-- Khởi động **trước 08:00** → không quét, chờ đúng 08:00 (không gửi nhắc lúc nửa đêm).
+- Khởi động **sau 17:00** mà hôm nay chưa có lượt quét hoàn tất → quét ngay. Nếu lúc đó đang trong giờ yên lặng (22:00–06:00) thì chỉ ghi hộp thư, không push.
+- Khởi động **trước 17:00** → không quét, chờ đúng 17:00.
 - Lượt quét bị bỏ dở do tiến trình chết (dòng `reminder_run` còn `RUNNING`) **không** được tính là đã chạy.
 - Không gửi trùng: ràng buộc duy nhất `(lot_id, expiry_date)` trên `expiry_reminder`.
 
@@ -218,7 +218,7 @@ UI-14 ─► AIRecipeFacade ─► AIRecipeContextService (ẩn danh hóa kho + 
 | XSS | CSP `default-src 'self'`, không script inline; giao diện chỉ dùng `textContent`, không `innerHTML` |
 | Clickjacking | `X-Frame-Options: DENY`, `frame-ancestors 'none'` |
 | SQL injection | Chỉ dùng truy vấn tham số hóa |
-| SSRF qua Web Push | Chỉ nhận endpoint của FCM, Apple, Mozilla, Windows; `https`, không port riêng (§9.4) |
+| SSRF qua Web Push | Chỉ nhận endpoint của FCM, Apple, Mozilla, Windows; `https`, không port riêng (§9.5) |
 | Lộ dữ liệu sức khỏe cho AI | Ẩn danh hóa payload, kiểm tra tự động trước khi gửi |
 | Lộ bí mật | Khóa AI và khóa VAPID chỉ nằm trong `.env` (đã có trong `.gitignore`) |
 
@@ -253,15 +253,28 @@ sequenceDiagram
   B->>P: pushManager.subscribe(khóa công khai)
   P-->>B: endpoint + khóa p256dh/auth
   B->>S: P02 lưu đăng ký
-  Note over S: 08:00 hoặc khi thêm/sửa lô
-  S->>S: TX-04 ghi thông báo vào hộp thư, COMMIT
-  S->>P: POST endpoint (nội dung mã hóa, chữ ký VAPID, TTL 24h)
+  Note over S: 17:00 hoặc khi thêm/sửa lô
+  S->>S: TX-04 ghi thông báo vào hộp thư, COMMIT (từng lô)
+  S->>S: Gom các lô vừa nhắc theo người nhận; bỏ qua nếu 22:00–06:00
+  S->>P: POST endpoint (1 push tóm tắt/người, mã hóa, chữ ký VAPID, TTL 24h)
   P->>B: Đánh thức service worker
   B->>U: Hiện thông báo "Sắp hết hạn: …"
   U->>B: Bấm thông báo → mở #/notifications
 ```
 
-### 9.3. iPhone và Android
+### 9.3. Gom thông báo và giờ yên lặng
+
+| Quy tắc | Chi tiết |
+|---|---|
+| Hộp thư | Không đổi: mỗi lô một thông báo, là nguồn chính thức |
+| Gom push | Sau khi mọi lô của một lượt chạy đã commit, mỗi người nhận **một** push. Một món: nội dung như nhắc từng lô. Nhiều món: tiêu đề "N món sắp hết hạn", nội dung nêu tối đa 3 món gần hạn nhất rồi "và N món khác" (`buildExpiryDigestCopy`) |
+| Thẻ (tag) | Quét hằng ngày/thử lại: `expiry-digest-<ngày>` (tin sau thay tin trước cùng ngày). Khi thêm/sửa một lô: `lotId` |
+| Giờ yên lặng | 22:00–06:00 giờ nghiệp vụ (`isPushQuietHour`), áp cho mọi kích hoạt (`SCHEDULED`, `LOT_CHANGED`, `RETRY`, quét bù khi khởi động). Trong khung này chỉ ghi hộp thư; lô đó **không** được push lại sau (đã đánh dấu đã nhắc) |
+| Lỗi push | Không ảnh hưởng kết quả lượt chạy (`notifiedCount` vẫn đếm theo hộp thư) |
+
+Chưa làm (đợt sau): push khi người khác thêm món/mua xong trong danh sách dùng chung, nhắc lên danh sách cuối tuần, cài đặt giờ nhắc riêng cho từng người.
+
+### 9.4. iPhone và Android
 
 | | Android (Chrome, Edge, Samsung Internet, Firefox) | iPhone, iPad (Safari) |
 |---|---|---|
@@ -282,14 +295,14 @@ Lưu ý thực tế:
 - Gỡ app hoặc xóa dữ liệu trình duyệt làm đăng ký hết hiệu lực. Dịch vụ đẩy trả 404/410 và máy chủ tự xóa dòng đó.
 - Mỗi thông báo có `tag` theo lô: nhắc lại cùng lô sẽ thay thông báo cũ chứ không chồng lên.
 
-### 9.4. Bảo mật và riêng tư
+### 9.5. Bảo mật và riêng tư
 
 - **Chống SSRF:** máy chủ sẽ gửi HTTP tới `endpoint` lưu trong DB, nên `PushSubscriptionService` chỉ nhận URL `https` không port riêng, host thuộc `fcm.googleapis.com`, `android.googleapis.com`, `*.push.apple.com`, `*.push.services.mozilla.com`, `*.notify.windows.com`.
 - Nội dung push được mã hóa đầu cuối (RFC 8291); dịch vụ đẩy chỉ thấy bản mã. Nội dung chỉ gồm tên thực phẩm, hạn và tên phạm vi như thông báo trong hộp thư, không có dị ứng hay hồ sơ.
 - Chỉ gửi cho người đang là thành viên của phạm vi tại thời điểm nhắc (danh sách lấy từ `IAccessGuard.recipients`).
 - Đăng xuất thì giao diện gọi P03 và hủy đăng ký trên trình duyệt, để người sau dùng chung máy không nhận nhắc của tài khoản trước. Cùng trình duyệt đăng ký dưới tài khoản khác thì endpoint được gắn lại cho tài khoản mới.
 
-### 9.5. Bật trên máy chủ
+### 9.6. Bật trên máy chủ
 
 ```bash
 npx web-push generate-vapid-keys
@@ -305,7 +318,7 @@ VAPID_SUBJECT=mailto:<email liên hệ thật của nhóm>
 
 `VAPID_SUBJECT` phải là `mailto:` hoặc `https://`; nên dùng email hoặc tên miền thật vì dịch vụ đẩy của Apple có thể từ chối địa chỉ kiểu `localhost`. Đổi cặp khóa thì mọi đăng ký cũ hết hiệu lực, người dùng phải bật lại.
 
-### 9.6. Thử trên điện thoại thật
+### 9.7. Thử trên điện thoại thật
 
 Điện thoại không truy cập được `localhost` của máy tính và push cần HTTPS, nên cần một địa chỉ HTTPS:
 
@@ -335,7 +348,7 @@ Tất cả qua biến môi trường (tệp `.env` được nạp tự động k
 | `AI_PROVIDER_TIMEOUT_MS` | `10000` | Quá thời gian thì dùng dự phòng |
 | `AI_RATE_LIMIT_MAX` / `_WINDOW_SEC` | `10` / `60` | Giới hạn gợi ý AI mỗi người |
 | `UI_LIST_POLL_INTERVAL_MS`, `UI_MONITOR_POLL_INTERVAL_MS` | `2000`, `60000` | Chu kỳ làm mới giao diện |
-| `REMINDER_CRON`, `REMINDER_DRAIN_INTERVAL_MS` | `0 8 * * *`, `10000` | Giờ quét nhắc hạn hằng ngày, chu kỳ xử lý hàng đợi |
+| `REMINDER_CRON`, `REMINDER_DRAIN_INTERVAL_MS` | `0 17 * * *`, `10000` | Giờ quét nhắc hạn hằng ngày, chu kỳ xử lý hàng đợi |
 | `SESSION_RETENTION_DAYS`, `SAMPLE_RETENTION_DAYS`, `UNREFERENCED_AI_RETENTION_DAYS` | `7`, `30`, `30` | Thời gian giữ dữ liệu vận hành |
 | `BOOTSTRAP_ADMIN_USERNAME`, `_EMAIL`, `_PASSWORD` | `admin`, `admin@dichotienloi.local`, trống | Tài khoản quản trị tạo khi khởi động (mật khẩu 8–72 byte) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | trống (push tắt) | Khóa Web Push; điền đủ cả 3 hoặc để trống cả 3, sai thì server không khởi động |
@@ -392,7 +405,7 @@ Kết quả gần nhất (10/12/2026, PostgreSQL 16 trong Docker): **59 tệp, 4
 | `tests/blackbox` | BB-01..04 theo phân hoạch tương đương, giá trị biên |
 | `tests/security` | SQL injection, ranh giới package, số bảng và số route |
 
-Thông báo đẩy được kiểm bằng dịch vụ đẩy giả trong test; mã hóa và ký thật do thư viện `web-push` đảm nhiệm. Nhận push trên thiết bị thật phải thử tay theo §9.6.
+Thông báo đẩy được kiểm bằng dịch vụ đẩy giả trong test; mã hóa và ký thật do thư viện `web-push` đảm nhiệm. Nhận push trên thiết bị thật phải thử tay theo §9.7.
 
 ## 13. Vận hành và xử lý sự cố
 
@@ -401,10 +414,10 @@ Thông báo đẩy được kiểm bằng dịch vụ đẩy giả trong test; m
 | Mọi thao tác ghi trả 403 | `APP_BASE_URL` không khớp địa chỉ đang mở (ví dụ mở qua IP hoặc tunnel) | Đặt `APP_BASE_URL` đúng origin rồi khởi động lại |
 | Đăng nhập xong vẫn bị đá ra | `COOKIE_SECURE=true` nhưng đang chạy HTTP | Dùng HTTPS hoặc đặt `false` khi phát triển |
 | Server không khởi động, báo `VAPID` | Điền thiếu 1–2 trong 3 biến VAPID, hoặc subject sai dạng | Điền đủ cả 3 hoặc xóa cả 3 |
-| Thẻ push báo "Máy chủ chưa bật thông báo đẩy" | Chưa cấu hình VAPID | §9.5 |
+| Thẻ push báo "Máy chủ chưa bật thông báo đẩy" | Chưa cấu hình VAPID | §9.6 |
 | iPhone không thấy nút bật, chỉ thấy hướng dẫn | Đang mở bằng tab Safari | Thêm vào Màn hình chính và mở từ icon |
 | Đã bật nhưng không nhận push | Chưa có lô nào vào cửa sổ 0–3 ngày; máy tiết kiệm pin; khóa VAPID đã đổi | Thêm lô hạn gần để thử; xem log `[web-push]` của server; bật lại trên thiết bị |
-| Không có nhắc hạn sáng nay | Server tắt lúc 08:00 | Khởi động lại sau 08:00 sẽ tự quét bù; xem lượt chạy ở UI-20 |
+| Không có nhắc hạn chiều nay | Server tắt lúc 17:00 | Khởi động lại sau 17:00 sẽ tự quét bù (sau 22:00 chỉ vào hộp thư, không push); xem lượt chạy ở UI-20 |
 | Gợi ý AI luôn là "thư viện nội bộ" | `AI_PROVIDER_MODE=mock`, hoặc AI lỗi/quá 10 giây/hết hạn mức | Kiểm tra biến `AI_*`; tỷ lệ dự phòng hiển thị ở UI-20 |
 | Báo lỗi 429 khi gợi ý AI | Quá 10 lần/phút | Chờ theo `Retry-After` |
 | Khởi động báo checksum migration | Sửa tệp migration đã chạy | Không sửa migration cũ; thêm tệp `004_*.sql` mới |
@@ -418,7 +431,7 @@ Mỗi yêu cầu có `correlationId` trong phản hồi lỗi và trong log, dù
 - Push không có retry riêng: lỗi tạm thời của dịch vụ đẩy thì bỏ qua lần đó, người dùng vẫn thấy nhắc trong hộp thư.
 - Gửi push chờ trong vòng xử lý nhắc hạn (tối đa 5 giây mỗi thiết bị); phù hợp quy mô gia đình, cần hàng đợi riêng nếu một phạm vi có hàng trăm thiết bị.
 - Đơn vị hiển thị một số chỗ còn mã thô (`piece`, `pack`), nhãn "AI · Đã hậu kiểm" vẫn hiện khi đang dùng provider giả lập (xem [Đánh giá chuyên gia §4b](Danh_Gia_Chuyen_Gia.md)).
-- Chưa thử nhận push trên iPhone/Android thật trong đợt này (cần HTTPS, §9.6).
+- Chưa thử nhận push trên iPhone/Android thật trong đợt này (cần HTTPS, §9.7).
 
 ## 15. Nhật ký cập nhật 09–10/12/2026
 
@@ -428,7 +441,7 @@ Mỗi yêu cầu có `correlationId` trong phản hồi lỗi và trong log, dù
 | AI | Ưu tiên nguyên liệu sắp hết hạn trong prompt; chấp nhận số dạng JSON number; cảnh báo sức khỏe trên UI | §7, [SRS §6.8.3](%23%20BÁO%20CÁO%20MÔ%20HÌNH%20HÓA%20YÊU%20CẦU.md) |
 | AI | Hai chế độ: nấu với đồ có sẵn / lên thực đơn (`allowMissingIngredients`), chạy được khi kho trống; lọc tên danh mục có `@`/UUID | §7, [API recipe.md](Thiet_Ke_Chi_Tiet/Thiet_ke_chi_tiet_hop_nhat_de_xuat/API/recipe.md) |
 | Kế hoạch | Bỏ qua ngày đã qua khi tính thiếu | §3.5 |
-| Nhắc hạn | Catch-up không bị chặn bởi lượt chết dở; không quét trước 08:00 | §6.1 |
+| Nhắc hạn | Catch-up không bị chặn bởi lượt chết dở; không quét trước 17:00; push gom 1 tin/người/lượt, im lặng 22:00–06:00 | §6.1, §9.3 |
 | Đi chợ | Hộp thoại "Đã mua" tự đóng và tải lại khi xung đột phiên bản | §3.2 |
 | Giao diện | Bỏ 27 mã tài liệu nội bộ khỏi chữ hiển thị | — |
 | PWA, Web Push | Manifest, icon, service worker, bảng `push_subscription`, API P01–P03, gửi push sau khi nhắc hạn commit, thẻ bật/tắt ở UI-10 | §9, [API push.md](Thiet_Ke_Chi_Tiet/Thiet_ke_chi_tiet_hop_nhat_de_xuat/API/push.md), [Thiết kế CSDL §5.6](Thiet_Ke_Co_So_Du_Lieu.md), [Thiết kế kiến trúc §3.4](Thiet_Ke_Kien_Truc.md), SRS FR-27 |

@@ -160,7 +160,9 @@ describe('T-18 Integration: INT-01 ExpiryReminderService, ReminderScheduler & Re
     const noopWake: ReminderWakePort = { wake() {} };
     const cfg = loadConfig({
       DATABASE_URL: testDbUrl,
-      BOOTSTRAP_ADMIN_PASSWORD: ADMIN_PASSWORD
+      BOOTSTRAP_ADMIN_PASSWORD: ADMIN_PASSWORD,
+      // Các mốc giờ trong test này dựng quanh 08:00 VN; ghim lịch để không phụ thuộc giờ mặc định.
+      REMINDER_CRON: '0 8 * * *'
     });
     if (container) {
       await container.close();
@@ -447,7 +449,9 @@ describe('T-18 Integration: INT-01 ExpiryReminderService, ReminderScheduler & Re
     };
     const cfg = loadConfig({
       DATABASE_URL: testDbUrl,
-      BOOTSTRAP_ADMIN_PASSWORD: ADMIN_PASSWORD
+      BOOTSTRAP_ADMIN_PASSWORD: ADMIN_PASSWORD,
+      // Các mốc giờ trong test này dựng quanh 08:00 VN; ghim lịch để không phụ thuộc giờ mặc định.
+      REMINDER_CRON: '0 8 * * *'
     });
     const crashContainer = createContainer(cfg, {
       pool,

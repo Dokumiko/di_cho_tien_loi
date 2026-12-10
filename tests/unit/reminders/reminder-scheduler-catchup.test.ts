@@ -4,7 +4,7 @@ import { ReminderScheduler } from '../../../src/adapters/schedule/reminder-sched
 import type { ReminderRepository } from '../../../src/contracts/reminders.js';
 import { FixedClock } from '../../helpers/fixed-clock.js';
 
-/** Startup catch-up: crashed RUNNING rows must not block the scan; nothing runs before 08:00 VN. */
+/** Startup catch-up: crashed RUNNING rows must not block the scan; nothing runs before the default 17:00 VN. */
 function setup(runStatuses: readonly string[]) {
   const calls: string[] = [];
   const service = {
@@ -21,14 +21,14 @@ function setup(runStatuses: readonly string[]) {
 }
 
 describe('ReminderScheduler.runStartupCatchUp', () => {
-  it('scans after 08:00 VN even if a crashed run left a RUNNING row for today', async () => {
+  it('scans after 17:00 VN even if a crashed run left a RUNNING row for today', async () => {
     const { calls, scheduler } = setup(['RUNNING']);
-    const res = await scheduler('2026-11-18T02:00:00.000Z').runStartupCatchUp(); // 09:00 VN
+    const res = await scheduler('2026-11-18T11:00:00.000Z').runStartupCatchUp(); // 18:00 VN
     expect(res.scheduledRun).not.toBeNull();
     expect(calls).toContain('SCHEDULED');
   });
 
-  it('does not scan before 08:00 VN (restart at 01:30 must not send night-time reminders)', async () => {
+  it('does not scan before 17:00 VN (restart at 01:30 must not send night-time reminders)', async () => {
     const { calls, scheduler } = setup([]);
     const res = await scheduler('2026-11-17T18:30:00.000Z').runStartupCatchUp(); // 01:30 VN
     expect(res.scheduledRun).toBeNull();
@@ -38,8 +38,15 @@ describe('ReminderScheduler.runStartupCatchUp', () => {
 
   it('skips when a finished run already exists for today', async () => {
     const { calls, scheduler } = setup(['SUCCEEDED']);
-    const res = await scheduler('2026-11-18T02:00:00.000Z').runStartupCatchUp();
+    const res = await scheduler('2026-11-18T11:00:00.000Z').runStartupCatchUp();
     expect(res.scheduledRun).toBeNull();
     expect(calls).not.toContain('SCHEDULED');
+  });
+
+  it('default schedule is 17:00 VN: 16:59 does not scan, 17:00 does', async () => {
+    const before = setup([]);
+    expect((await before.scheduler('2026-11-18T09:59:00.000Z').runStartupCatchUp()).scheduledRun).toBeNull();
+    const at = setup([]);
+    expect((await at.scheduler('2026-11-18T10:00:00.000Z').runStartupCatchUp()).scheduledRun).not.toBeNull();
   });
 });

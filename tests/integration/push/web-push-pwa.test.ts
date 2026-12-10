@@ -161,6 +161,49 @@ describe('PWA Web Push (P01–P03 + INT-01 push copy)', () => {
     nextStatus = 201;
   });
 
+  it('gom push: nhiều lô trong 1 lần quét -> mỗi người 1 push tóm tắt; giờ yên lặng chỉ ghi hộp thư', async () => {
+    const u = await login('push_digest');
+    const endpoint = FCM + '-digest';
+    expect((await post(u, '/push/subscriptions', { endpoint, keys: KEYS })).status).toBe(204);
+    const names = ['Sữa tươi', 'Thịt bò', 'Cà rốt', 'Trứng gà', 'Đậu phụ'];
+    for (const [i, enteredName] of names.entries()) {
+      const lot = await post(u, `/scopes/${u.scopeId}/lots`, {
+        foodId: SEED_IDS.foods.tomato, enteredName, quantity: '100',
+        conversionId: SEED_IDS.conversions.gToG, expiryDate: '2026-11-27', storageLocation: 'Ngăn mát'
+      }).set('Idempotency-Key', `digest-lot-${i}`);
+      expect(lot.status).toBe(201);
+    }
+
+    sent.length = 0;
+    const run = await container.expiryReminderService.run('SCHEDULED', new Date('2026-11-25T10:00:00.000Z')); // 17:00 VN
+    expect(run.notifiedCount).toBe(5);
+    const mine = sent.filter((s) => s.endpoint === endpoint);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.payload.title).toBe('5 món sắp hết hạn');
+    expect(mine[0]!.payload.body).toContain('và 2 món khác');
+    expect(mine[0]!.payload.tag).toBe('expiry-digest-2026-11-25');
+    const inbox = await request(app).get('/api/v1/notifications').set('Cookie', u.cookie);
+    expect(inbox.body.total).toBe(5); // hộp thư vẫn mỗi lô một thông báo
+
+    // Quét lại cùng ngày: không nhắc trùng, không push
+    sent.length = 0;
+    await container.expiryReminderService.run('SCHEDULED', new Date('2026-11-25T10:05:00.000Z'));
+    expect(sent.filter((s) => s.endpoint === endpoint)).toHaveLength(0);
+
+    // 23:00 VN: lô mới vẫn vào hộp thư nhưng không push
+    const late = await post(u, `/scopes/${u.scopeId}/lots`, {
+      foodId: SEED_IDS.foods.tomato, enteredName: 'Nấm', quantity: '100',
+      conversionId: SEED_IDS.conversions.gToG, expiryDate: '2026-11-26', storageLocation: 'Ngăn mát'
+    }).set('Idempotency-Key', 'digest-lot-late');
+    sent.length = 0;
+    const night = await container.expiryReminderService.run('LOT_CHANGED', new Date('2026-11-25T16:00:00.000Z'), late.body.lines[0].lotId);
+    expect(night.notifiedCount).toBe(1);
+    expect(sent.filter((s) => s.endpoint === endpoint)).toHaveLength(0);
+    const inboxAfter = await request(app).get('/api/v1/notifications').set('Cookie', u.cookie);
+    expect(inboxAfter.body.total).toBe(6);
+    expect((await post(u, '/push/subscriptions/remove', { endpoint })).status).toBe(204);
+  });
+
   it('remove only deletes the caller own subscription', async () => {
     const a = await login('push_c');
     const b = await login('push_d');

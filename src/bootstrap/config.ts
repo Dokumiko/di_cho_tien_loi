@@ -160,7 +160,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       60_000,
       'UI_MONITOR_POLL_INTERVAL_MS'
     ),
-    reminderCron: env.REMINDER_CRON?.trim() || '0 8 * * *',
+    reminderCron: env.REMINDER_CRON?.trim() || '0 17 * * *',
     reminderDrainIntervalMs: parsePositiveInt(
       env.REMINDER_DRAIN_INTERVAL_MS,
       10_000,
