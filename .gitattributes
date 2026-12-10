@@ -1,0 +1,2 @@
+# Migration được kiểm checksum: luôn checkout với LF trên mọi máy.
+*.sql text eol=lf
