@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e5a60">
+<title>Thống kê | Đi chợ tiện lợi</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="app no-tabs">
+<header class="topbar">
+  <a class="iconbtn" href="account.html" aria-label="Quay lại Tài khoản" title="Quay lại Tài khoản"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+  <h1 class="topbar__title">Thống kê</h1>
+  
+</header>
+<main class="main">
+<nav class="chips" aria-label="Khoảng thời gian"><a class="chip" href="stats.html" aria-current="true">Tháng này</a><a class="chip" href="stats.html">Tháng trước</a><a class="chip" href="stats.html">3 tháng</a></nav>
+<section class="sec"><p class="big">Tháng 12, cả nhà dùng kịp 21 lần.</p><p class="lead">Bỏ 4 lần: 3 lần vì hết hạn, 1 lần vì hỏng. Tháng 11 bỏ 7 lần.</p></section>
+<section class="sec"><h2>Theo tuần</h2>
+<div class="bars" role="img" aria-label="Số lần dùng và bỏ theo tuần. Tuần 1: dùng 4, bỏ 2. Tuần 2: dùng 6, bỏ 1. Tuần 3: dùng 7, bỏ 1. Tuần 4: dùng 4, bỏ 0.">
+<div class="bar"><span class="bar__waste" style="height:24px"></span><span class="bar__used" style="height:56px"></span><span>Tuần 1</span></div><div class="bar"><span class="bar__waste" style="height:12px"></span><span class="bar__used" style="height:84px"></span><span>Tuần 2</span></div><div class="bar"><span class="bar__waste" style="height:12px"></span><span class="bar__used" style="height:98px"></span><span>Tuần 3</span></div><div class="bar"><span class="bar__used" style="height:56px"></span><span>Tuần 4</span></div>
+</div>
+<p class="legend"><span><span class="sw" aria-hidden="true"></span>Lần dùng</span><span><span class="sw sw--waste" aria-hidden="true"></span>Lần bỏ</span></p></section>
+<section class="sec"><h2>Hay bị bỏ</h2><ul class="list"><li><div class="row row--nolead row--nochev "><span class="row__main"><span class="row__title">Rau muống</span><span class="row__meta">Hết hạn cả 2 lần. Lần sau thử mua 1 bó.</span></span><span class="row__value"><b>2 lần</b></span></div></li><li><div class="row row--nolead row--nochev "><span class="row__main"><span class="row__title">Sữa chua</span><span class="row__meta">Hết hạn</span></span><span class="row__value"><b>1 lần</b></span></div></li><li><div class="row row--nolead row--nochev "><span class="row__main"><span class="row__title">Bánh mì gối</span><span class="row__meta">Hỏng, mốc</span></span><span class="row__value"><b>1 lần</b></span></div></li></ul></section>
+<section class="sec"><h2>Mua nhiều nhất</h2><ul class="list"><li><div class="row row--nolead row--nochev "><span class="row__main"><span class="row__title">Trứng gà</span></span><span class="row__value"><b>4 lần</b></span></div></li><li><div class="row row--nolead row--nochev "><span class="row__main"><span class="row__title">Rau muống</span></span><span class="row__value"><b>4 lần</b></span></div></li><li><div class="row row--nolead row--nochev "><span class="row__main"><span class="row__title">Thịt ba chỉ</span></span><span class="row__value"><b>3 lần</b></span></div></li></ul></section>
+</main>
+<nav class="tabbar" aria-label="Mục chính">
+  <a class="brand tabbar__brand" href="home.html"><span class="brand__mark"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span><span>Đi chợ tiện lợi</span></a>
+  <a class="tab" href="home.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><span>Hôm nay</span></a>
+  <a class="tab" href="lists.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 11-1 9"/><path d="m19 11-4-7"/><path d="M2 11h20"/><path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4"/><path d="M4.5 15.5h15"/><path d="m5 11 4-7"/><path d="m9 11 1 9"/></svg><span>Đi chợ</span></a>
+  <a class="tab" href="inventory.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6Z"/><path d="M5 10h14"/><path d="M15 7v6"/></svg><span>Tủ lạnh</span></a>
+  <a class="tab" href="meal-plan.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg><span>Bữa ăn</span></a>
+  <a class="tab tab--account" href="account.html" aria-current="page"><span class="avatar" aria-hidden="true">MA</span><span>Tài khoản</span></a>
+</nav>
+
+</body>
+</html>

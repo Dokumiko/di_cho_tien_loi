@@ -1,5 +1,5 @@
 /**
- * Pure SVG vector icon registry (24x24, 1.8px stroke, aria-hidden="true").
+ * Pure SVG vector icon registry (24x24, 1.75px stroke, aria-hidden="true").
  * Built strictly via createSvgEl (0 innerHTML, 0 CDN, CSP 'self' compliant).
  */
 
@@ -55,6 +55,14 @@ const ICON_PATHS = {
   bookmark: [
     ['path', { d: 'm19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16Z' }]
   ],
+  heart: [
+    [
+      'path',
+      {
+        d: 'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z'
+      }
+    ]
+  ],
   'bar-chart': [
     ['line', { x1: '18', y1: '20', x2: '18', y2: '10' }],
     ['line', { x1: '12', y1: '20', x2: '12', y2: '4' }],
@@ -102,6 +110,59 @@ const ICON_PATHS = {
   x: [
     ['line', { x1: '18', y1: '6', x2: '6', y2: '18' }],
     ['line', { x1: '6', y1: '6', x2: '18', y2: '18' }]
+  ],
+  sun: [
+    ['circle', { cx: '12', cy: '12', r: '4' }],
+    ['path', { d: 'M12 2v2' }],
+    ['path', { d: 'M12 20v2' }],
+    ['path', { d: 'm4.93 4.93 1.41 1.41' }],
+    ['path', { d: 'm17.66 17.66 1.41 1.41' }],
+    ['path', { d: 'M2 12h2' }],
+    ['path', { d: 'M20 12h2' }],
+    ['path', { d: 'm6.34 17.66-1.41 1.41' }],
+    ['path', { d: 'm19.07 4.93-1.41 1.41' }]
+  ],
+  basket: [
+    ['path', { d: 'm15 11-1 9' }],
+    ['path', { d: 'm19 11-4-7' }],
+    ['path', { d: 'M2 11h20' }],
+    ['path', { d: 'm3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4' }],
+    ['path', { d: 'M4.5 15.5h15' }],
+    ['path', { d: 'm5 11 4-7' }],
+    ['path', { d: 'm9 11 1 9' }]
+  ],
+  fridge: [
+    ['path', { d: 'M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6Z' }],
+    ['path', { d: 'M5 10h14' }],
+    ['path', { d: 'M15 7v6' }]
+  ],
+  meal: [
+    ['path', { d: 'M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2' }],
+    ['path', { d: 'M7 2v20' }],
+    ['path', { d: 'M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7' }]
+  ],
+  'chevron-left': [['path', { d: 'm15 18-6-6 6-6' }]],
+  'chevron-right': [['path', { d: 'm9 18 6-6-6-6' }]],
+  'chevron-down': [['path', { d: 'm6 9 6 6 6-6' }]],
+  'more-horizontal': [
+    ['circle', { cx: '12', cy: '12', r: '1' }],
+    ['circle', { cx: '19', cy: '12', r: '1' }],
+    ['circle', { cx: '5', cy: '12', r: '1' }]
+  ],
+  download: [
+    ['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }],
+    ['path', { d: 'm7 10 5 5 5-5' }],
+    ['path', { d: 'M12 15V3' }]
+  ],
+  share: [
+    ['path', { d: 'M12 2v13' }],
+    ['path', { d: 'm16 6-4-4-4 4' }],
+    ['path', { d: 'M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8' }]
+  ],
+  'plus-square': [
+    ['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }],
+    ['path', { d: 'M8 12h8' }],
+    ['path', { d: 'M12 8v8' }]
   ],
   'arrow-left': [
     ['line', { x1: '19', y1: '12', x2: '5', y2: '12' }],
@@ -224,7 +285,7 @@ export function createIcon(
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    'stroke-width': '1.8',
+    'stroke-width': '1.75',
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
     'aria-hidden': 'true'
@@ -234,5 +295,12 @@ export function createIcon(
     svg.appendChild(createSvgEl(shapeTag, shapeAttrs));
   }
 
+  return svg;
+}
+
+/** Kính lúp nằm trong ô tìm (`.search`): chồng lên ô có chủ ý nên gắn `data-overlap-ok` cho ui-audit. */
+export function createSearchIcon(): SVGSVGElement {
+  const svg = createIcon('search', { size: 'md', className: 'search__icon' });
+  svg.setAttribute('data-overlap-ok', '');
   return svg;
 }

@@ -372,6 +372,7 @@ describe('E2E-02 — INT-01 Expiry Reminder -> Inbox (N01–N03) -> I02 & UI-10'
   it('serves UI-10 inbox script with no INT-01 trigger button', async () => {
     const res = await request(app).get('/client/ui-10-inbox.js');
     expect(res.status).toBe(200);
-    expect(res.text).toContain('Không có nút chạy nhắc hạn.');
+    // v4 (AC-12): bỏ ghi chú kỹ thuật "Không có nút chạy nhắc hạn."; kiểm thẳng là không có nút đó.
+    expect(res.text).not.toMatch(/chạy nhắc hạn/i);
   });
 });

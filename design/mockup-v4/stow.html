@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e5a60">
+<title>Cất vào tủ | Đi chợ tiện lợi</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="app no-tabs">
+<header class="topbar">
+  <a class="iconbtn" href="list-detail.html" aria-label="Quay lại Đi chợ cuối tuần" title="Quay lại Đi chợ cuối tuần"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+  <h1 class="topbar__title">Cất vào tủ (5 món)</h1>
+  
+</header>
+<main class="main">
+<form id="cat" action="inventory.html#da-cat"></form>
+<p class="note">App đã điền sẵn lượng mua, hạn dùng và chỗ cất. Chạm món nào cần sửa.</p>
+<ul class="list"><li><a class="row row--nolead " href="#c-rau-muong"><span class="row__main"><span class="row__title">Rau muống</span><span class="row__meta">Ngăn mát</span></span><span class="row__value"><b>2 bó</b><span>hạn 14/12</span></span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li><a class="row row--nolead " href="#c-ca-rot"><span class="row__main"><span class="row__title">Cà rốt</span><span class="row__meta">Ngăn mát</span></span><span class="row__value"><b>3 củ</b><span>hạn 21/12</span></span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li><a class="row row--nolead " href="#c-ca-thu"><span class="row__main"><span class="row__title">Cá thu</span><span class="row__meta"><span class="fresh--soon">Mua 1/2 khúc. Khúc còn lại vẫn ở danh sách.</span></span></span><span class="row__value"><b>1 khúc</b><span>hạn 13/12</span></span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li><a class="row row--nolead " href="#c-trung-ga"><span class="row__main"><span class="row__title">Trứng gà</span><span class="row__meta">Ngăn mát</span></span><span class="row__value"><b>10 quả</b><span>hạn 25/12</span></span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li><a class="row row--nolead " href="#c-nuoc-mam"><span class="row__main"><span class="row__title">Nước mắm Nam Ngư</span><span class="row__meta">Tủ bếp</span></span><span class="row__value"><b>1 chai</b><span>hạn 11/12/2027</span></span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li></ul>
+<label class="check"><input type="checkbox" required form="cat"><span>Tôi đã kiểm tra hạn dùng trên bao bì</span></label>
+</main>
+<div class="actionbar"><div class="actionbar__in"><button class="btn btn--primary btn--block" type="submit" form="cat">Xác nhận cất 5 món</button><p class="actionbar__note">Cần tích ô kiểm tra hạn dùng trước khi xác nhận.</p></div></div>
+<nav class="tabbar" aria-label="Mục chính">
+  <a class="brand tabbar__brand" href="home.html"><span class="brand__mark"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span><span>Đi chợ tiện lợi</span></a>
+  <a class="tab" href="home.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><span>Hôm nay</span></a>
+  <a class="tab" href="lists.html" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 11-1 9"/><path d="m19 11-4-7"/><path d="M2 11h20"/><path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4"/><path d="M4.5 15.5h15"/><path d="m5 11 4-7"/><path d="m9 11 1 9"/></svg><span>Đi chợ</span></a>
+  <a class="tab" href="inventory.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6Z"/><path d="M5 10h14"/><path d="M15 7v6"/></svg><span>Tủ lạnh</span></a>
+  <a class="tab" href="meal-plan.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg><span>Bữa ăn</span></a>
+  <a class="tab tab--account" href="account.html"><span class="avatar" aria-hidden="true">MA</span><span>Tài khoản</span></a>
+</nav>
+<div class="sheet" id="c-rau-muong" role="dialog" aria-labelledby="c-rau-muong-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="c-rau-muong-t">Rau muống</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="pair"><div class="field"><label class="label" for="f272">Lượng mua thực tế</label><input class="input" id="f272" type="text" inputmode="decimal" value="2"></div><div class="field"><label class="label" for="f273">Đơn vị</label><select class="select" id="f273"><option selected>bó</option><option>củ</option><option>quả</option><option>g</option><option>kg</option><option>khúc</option><option>con</option><option>hộp</option><option>hộp 1 lít</option><option>chai</option><option>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f274">Hạn dùng</label><input class="input" id="f274" type="text" value="14/12/2026" inputmode="numeric"><p class="hint">Rau ăn lá để ngăn mát được khoảng 3 ngày.</p></div><fieldset class="field"><legend class="label">Cất ở đâu?</legend><div class="choices"><label class="choice"><input type="radio" name="g275" checked><span>Ngăn mát</span></label><label class="choice"><input type="radio" name="g275"><span>Ngăn đá</span></label><label class="choice"><input type="radio" name="g275"><span>Tủ bếp</span></label></div></fieldset></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="#">Lưu</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div>
+<div class="sheet" id="c-ca-rot" role="dialog" aria-labelledby="c-ca-rot-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="c-ca-rot-t">Cà rốt</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="pair"><div class="field"><label class="label" for="f276">Lượng mua thực tế</label><input class="input" id="f276" type="text" inputmode="decimal" value="3"></div><div class="field"><label class="label" for="f277">Đơn vị</label><select class="select" id="f277"><option>bó</option><option selected>củ</option><option>quả</option><option>g</option><option>kg</option><option>khúc</option><option>con</option><option>hộp</option><option>hộp 1 lít</option><option>chai</option><option>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f278">Hạn dùng</label><input class="input" id="f278" type="text" value="21/12/2026" inputmode="numeric"><p class="hint">Củ để ngăn mát được khoảng 10 ngày.</p></div><fieldset class="field"><legend class="label">Cất ở đâu?</legend><div class="choices"><label class="choice"><input type="radio" name="g279" checked><span>Ngăn mát</span></label><label class="choice"><input type="radio" name="g279"><span>Ngăn đá</span></label><label class="choice"><input type="radio" name="g279"><span>Tủ bếp</span></label></div></fieldset></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="#">Lưu</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div>
+<div class="sheet" id="c-ca-thu" role="dialog" aria-labelledby="c-ca-thu-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="c-ca-thu-t">Cá thu</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="pair"><div class="field"><label class="label" for="f280">Lượng mua thực tế</label><input class="input" id="f280" type="text" inputmode="decimal" value="1"></div><div class="field"><label class="label" for="f281">Đơn vị</label><select class="select" id="f281"><option>bó</option><option>củ</option><option>quả</option><option>g</option><option>kg</option><option selected>khúc</option><option>con</option><option>hộp</option><option>hộp 1 lít</option><option>chai</option><option>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f282">Hạn dùng</label><input class="input" id="f282" type="text" value="13/12/2026" inputmode="numeric"><p class="hint">Cá tươi để ngăn mát 2 ngày, ngăn đá 3 tháng.</p></div><fieldset class="field"><legend class="label">Cất ở đâu?</legend><div class="choices"><label class="choice"><input type="radio" name="g283" checked><span>Ngăn mát</span></label><label class="choice"><input type="radio" name="g283"><span>Ngăn đá</span></label><label class="choice"><input type="radio" name="g283"><span>Tủ bếp</span></label></div></fieldset></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="#">Lưu</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div>
+<div class="sheet" id="c-trung-ga" role="dialog" aria-labelledby="c-trung-ga-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="c-trung-ga-t">Trứng gà</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="pair"><div class="field"><label class="label" for="f284">Lượng mua thực tế</label><input class="input" id="f284" type="text" inputmode="decimal" value="10"></div><div class="field"><label class="label" for="f285">Đơn vị</label><select class="select" id="f285"><option>bó</option><option>củ</option><option selected>quả</option><option>g</option><option>kg</option><option>khúc</option><option>con</option><option>hộp</option><option>hộp 1 lít</option><option>chai</option><option>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f286">Hạn dùng</label><input class="input" id="f286" type="text" value="25/12/2026" inputmode="numeric"><p class="hint">Trứng để ngăn mát khoảng 2 tuần.</p></div><fieldset class="field"><legend class="label">Cất ở đâu?</legend><div class="choices"><label class="choice"><input type="radio" name="g287" checked><span>Ngăn mát</span></label><label class="choice"><input type="radio" name="g287"><span>Ngăn đá</span></label><label class="choice"><input type="radio" name="g287"><span>Tủ bếp</span></label></div></fieldset></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="#">Lưu</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div>
+<div class="sheet" id="c-nuoc-mam" role="dialog" aria-labelledby="c-nuoc-mam-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="c-nuoc-mam-t">Nước mắm Nam Ngư</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="pair"><div class="field"><label class="label" for="f288">Lượng mua thực tế</label><input class="input" id="f288" type="text" inputmode="decimal" value="1"></div><div class="field"><label class="label" for="f289">Đơn vị</label><select class="select" id="f289"><option>bó</option><option>củ</option><option>quả</option><option>g</option><option>kg</option><option>khúc</option><option>con</option><option>hộp</option><option>hộp 1 lít</option><option selected>chai</option><option>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f290">Hạn dùng</label><input class="input" id="f290" type="text" value="11/12/2027" inputmode="numeric"><p class="hint">Xem hạn in trên nhãn chai.</p></div><fieldset class="field"><legend class="label">Cất ở đâu?</legend><div class="choices"><label class="choice"><input type="radio" name="g291"><span>Ngăn mát</span></label><label class="choice"><input type="radio" name="g291"><span>Ngăn đá</span></label><label class="choice"><input type="radio" name="g291" checked><span>Tủ bếp</span></label></div></fieldset></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="#">Lưu</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,20 +1,31 @@
 /**
- * UI-01 Đăng ký (TKCT-BT-1.0, UC-01, A01).
- * - Full-Bleed Sunlit Split-Screen layout matching approved Showcase.
- * - 201 -> navigates to UI-02 without auto-login.
- * - 409/422 -> maps field errors beside fields, keeps displayName/username/email, clears passwords.
+ * UI-01 Đăng ký (UC-01, A01) theo design/mockup-v4/register.html.
+ * - 201 → về Đăng nhập (không tự đăng nhập), kèm lời báo đã tạo tài khoản.
+ * - 409/422 → lỗi cạnh từng ô; giữ tên, tên đăng nhập, email; xoá hai ô mật khẩu.
+ * - Quy tắc mật khẩu 8–72 byte UTF-8 vẫn do máy chủ quyết; màn chỉ nói bằng lời thường (AC-12).
  */
 
-import { ApiHttpError, ApiNetworkError, type ApiClient, type RegisterRequestDto } from './api-client.js';
-import { createAuthSplitLayout } from './components.js';
+import { ApiHttpError, type ApiClient, type RegisterRequestDto } from './api-client.js';
 import {
-  clearChildren,
-  createBanner,
-  createEl,
-  focusElement,
-  utf8ByteLength
-} from './dom-safe.js';
-import { createIcon } from './icons.js';
+  commonAuthErrorMessage,
+  createAuthBrand,
+  createAuthMessage,
+  createPasswordInput
+} from './auth-ui.js';
+import { clearChildren, createEl, focusElement, utf8ByteLength, type BannerKind } from './dom-safe.js';
+import { ROUTES } from './router.js';
+import { createButton } from './ui-kit.js';
+
+const MIN_PASSWORD_BYTES = 8;
+const MAX_PASSWORD_BYTES = 72;
+
+/** Lời báo mật khẩu chưa hợp lệ; chữ có dấu tốn nhiều byte hơn nên "quá dài" không nêu con số. */
+export function passwordProblem(password: string): string | null {
+  const bytes = utf8ByteLength(password);
+  if (bytes < MIN_PASSWORD_BYTES) return 'Mật khẩu cần ít nhất 8 ký tự.';
+  if (bytes > MAX_PASSWORD_BYTES) return 'Mật khẩu dài quá. Hãy rút ngắn lại (chữ có dấu được tính dài hơn).';
+  return null;
+}
 
 export interface RegisterFieldValidationResult {
   readonly valid: boolean;
@@ -25,250 +36,126 @@ export function validateRegisterForm(input: RegisterRequestDto): RegisterFieldVa
   const errors: Record<string, string> = {};
 
   if (input.displayName.trim().length === 0) {
-    errors.displayName = 'Vui lòng nhập tên hiển thị.';
+    errors.displayName = 'Nhập họ và tên.';
   }
   if (input.username.trim().length < 3) {
-    errors.username = 'Tên đăng nhập tối thiểu 3 ký tự.';
+    errors.username = 'Tên đăng nhập cần ít nhất 3 ký tự.';
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim())) {
-    errors.email = 'Email không đúng định dạng.';
+    errors.email = 'Email chưa đúng, ví dụ: minhanh@gmail.com.';
   }
-
-  const pwBytes = utf8ByteLength(input.password);
-  if (pwBytes < 8 || pwBytes > 72) {
-    errors.password = 'Mật khẩu phải từ 8 đến 72 byte UTF-8.';
+  const pwProblem = passwordProblem(input.password);
+  if (pwProblem) {
+    errors.password = pwProblem;
   }
   if (input.confirmPassword !== input.password) {
-    errors.confirmPassword = 'Mật khẩu nhập lại không khớp.';
+    errors.confirmPassword = 'Hai mật khẩu chưa giống nhau.';
   }
 
-  return {
-    valid: Object.keys(errors).length === 0,
-    fieldErrors: errors
-  };
+  return { valid: Object.keys(errors).length === 0, fieldErrors: errors };
 }
 
 export interface Ui01MountOptions {
   readonly container: HTMLElement;
   readonly api: ApiClient;
+  readonly initialNotice?: { readonly kind: BannerKind; readonly message: string } | null;
   readonly onRegistered: (message: string) => void;
-  readonly onNavigateLogin: () => void;
 }
 
-function createPasswordToggle(input: HTMLInputElement, fieldLabel: string): HTMLButtonElement {
-  let visible = false;
-  const btn = createEl(
-    'button',
-    {
-      className: 'btn btn--sm',
-      attrs: {
-        type: 'button',
-        'aria-pressed': 'false',
-        'aria-label': `Hiện ${fieldLabel}`
-      }
-    },
-    createIcon('eye', 'sm'),
-    'Hiện'
-  );
-
-  btn.addEventListener('click', () => {
-    visible = !visible;
-    input.type = visible ? 'text' : 'password';
-    btn.setAttribute('aria-pressed', String(visible));
-    btn.setAttribute('aria-label', `${visible ? 'Ẩn' : 'Hiện'} ${fieldLabel}`);
-    clearChildren(btn);
-    btn.appendChild(createIcon(visible ? 'eye-off' : 'eye', 'sm'));
-    btn.appendChild(document.createTextNode(visible ? 'Ẩn' : 'Hiện'));
-  });
-
-  return btn;
-}
+type Field = 'displayName' | 'username' | 'email' | 'password' | 'confirmPassword';
 
 export function mountUi01Register(options: Ui01MountOptions): () => void {
   const { container, api } = options;
   clearChildren(container);
 
-  const statusSlot = createEl('div');
+  const statusSlot = createEl('div', { className: 'auth__status' });
+  if (options.initialNotice) {
+    statusSlot.appendChild(createAuthMessage(options.initialNotice.kind, options.initialNotice.message));
+  }
 
-  const displayNameInput = createEl('input', {
-    id: 'reg-display-name',
-    className: 'input',
-    attrs: {
-      type: 'text',
-      name: 'displayName',
-      autocomplete: 'name',
-      placeholder: 'Ví dụ: Minh Anh',
-      required: true
-    }
-  });
-  const usernameInput = createEl('input', {
-    id: 'reg-username',
-    className: 'input',
-    attrs: {
-      type: 'text',
-      name: 'username',
-      autocomplete: 'username',
-      placeholder: 'Tối thiểu 3 ký tự',
-      required: true
-    }
-  });
-  const emailInput = createEl('input', {
-    id: 'reg-email',
-    className: 'input',
-    attrs: {
-      type: 'email',
-      name: 'email',
-      autocomplete: 'email',
-      placeholder: 'minh.anh@example.com',
-      required: true
-    }
-  });
-  const passwordInput = createEl('input', {
+  const textInput = (id: string, name: Field, type: string, autocomplete: string, placeholder?: string): HTMLInputElement =>
+    createEl('input', {
+      id,
+      className: 'input',
+      attrs: { type, name, autocomplete, placeholder, required: true }
+    });
+
+  const password = createPasswordInput({
     id: 'reg-password',
-    className: 'input',
-    attrs: {
-      type: 'password',
-      name: 'password',
-      autocomplete: 'new-password',
-      placeholder: 'Từ 8 đến 72 byte UTF-8',
-      required: true
-    }
+    name: 'password',
+    autocomplete: 'new-password',
+    spokenName: 'mật khẩu'
   });
-  const confirmPasswordInput = createEl('input', {
+  const confirm = createPasswordInput({
     id: 'reg-confirm-password',
-    className: 'input',
-    attrs: {
-      type: 'password',
-      name: 'confirmPassword',
-      autocomplete: 'new-password',
-      placeholder: 'Nhập lại mật khẩu',
-      required: true
-    }
+    name: 'confirmPassword',
+    autocomplete: 'new-password',
+    spokenName: 'mật khẩu nhập lại'
   });
 
-  const errorSlots: Record<string, HTMLElement> = {
-    displayName: createEl('div', { id: 'err-reg-displayName', className: 'field-error' }),
-    username: createEl('div', { id: 'err-reg-username', className: 'field-error' }),
-    email: createEl('div', { id: 'err-reg-email', className: 'field-error' }),
-    password: createEl('div', { id: 'err-reg-password', className: 'field-error' }),
-    confirmPassword: createEl('div', { id: 'err-reg-confirmPassword', className: 'field-error' })
+  const inputs: Record<Field, HTMLInputElement> = {
+    displayName: textInput('reg-display-name', 'displayName', 'text', 'name', 'Ví dụ: Nguyễn Minh Anh'),
+    username: textInput('reg-username', 'username', 'text', 'username'),
+    email: textInput('reg-email', 'email', 'email', 'email'),
+    password: password.input,
+    confirmPassword: confirm.input
+  };
+  inputs.username.setAttribute('autocapitalize', 'none');
+
+  const errorSlot = (f: Field): HTMLElement => createEl('div', { id: `err-reg-${f}`, className: 'field-error' });
+  const errorSlots: Record<Field, HTMLElement> = {
+    displayName: errorSlot('displayName'),
+    username: errorSlot('username'),
+    email: errorSlot('email'),
+    password: errorSlot('password'),
+    confirmPassword: errorSlot('confirmPassword')
   };
 
-  const inputsByField: Record<string, HTMLInputElement> = {
-    displayName: displayNameInput,
-    username: usernameInput,
-    email: emailInput,
-    password: passwordInput,
-    confirmPassword: confirmPasswordInput
-  };
+  const submitBtn = createButton('Tạo tài khoản', { kind: 'primary', block: true, type: 'submit' });
 
-  const submitBtn = createEl(
-    'button',
-    { className: 'btn btn--primary btn--full', attrs: { type: 'submit' } },
-    'Tạo tài khoản'
-  );
-  const toLoginBtn = createEl(
-    'button',
-    {
-      className: 'btn btn--sm',
-      attrs: { type: 'button' },
-      on: { click: () => options.onNavigateLogin() }
-    },
-    'Đăng nhập'
-  );
+  function field(name: Field, label: string, control: HTMLElement, hint?: string): HTMLElement {
+    return createEl(
+      'div',
+      { className: 'field' },
+      createEl('label', { className: 'label', attrs: { for: inputs[name].id } }, label),
+      control,
+      hint ? createEl('p', { className: 'hint' }, hint) : null,
+      errorSlots[name]
+    );
+  }
 
   function clearFieldErrors(): void {
-    for (const [field, slot] of Object.entries(errorSlots)) {
-      slot.textContent = '';
-      inputsByField[field]?.removeAttribute('aria-invalid');
-      inputsByField[field]?.removeAttribute('aria-describedby');
+    for (const f of Object.keys(inputs) as Field[]) {
+      errorSlots[f].textContent = '';
+      inputs[f].removeAttribute('aria-invalid');
+      inputs[f].removeAttribute('aria-describedby');
     }
   }
 
   function applyFieldErrors(errors: Readonly<Record<string, string>>): void {
-    let firstTarget: HTMLInputElement | null = null;
-    for (const [field, message] of Object.entries(errors)) {
-      const slot = errorSlots[field];
-      const input = inputsByField[field];
-      if (slot && input) {
-        slot.textContent = message;
-        input.setAttribute('aria-invalid', 'true');
-        input.setAttribute('aria-describedby', slot.id);
-        if (!firstTarget) {
-          firstTarget = input;
-        }
-      }
+    let first: HTMLInputElement | null = null;
+    for (const [f, text] of Object.entries(errors)) {
+      const input = inputs[f as Field];
+      if (!input) continue;
+      errorSlots[f as Field].textContent = text;
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-describedby', errorSlots[f as Field].id);
+      first ??= input;
     }
-    if (firstTarget) {
-      focusElement(firstTarget);
-    }
+    focusElement(first);
+  }
+
+  function showMessage(text: string): HTMLElement {
+    clearChildren(statusSlot);
+    const box = createAuthMessage('error', text);
+    statusSlot.appendChild(box);
+    return box;
   }
 
   function clearPasswords(): void {
-    passwordInput.value = '';
-    confirmPasswordInput.value = '';
+    password.clear();
+    confirm.clear();
   }
-
-  const form = createEl(
-    'form',
-    {
-      className: 'auth-form',
-      attrs: { novalidate: true },
-      on: {
-        submit: (event) => {
-          event.preventDefault();
-          void handleSubmit();
-        }
-      }
-    },
-    createEl(
-      'div',
-      { className: 'field-group' },
-      createEl('label', { attrs: { for: 'reg-display-name' } }, 'Tên hiển thị'),
-      displayNameInput,
-      errorSlots.displayName
-    ),
-    createEl(
-      'div',
-      { className: 'field-group' },
-      createEl('label', { attrs: { for: 'reg-username' } }, 'Tên đăng nhập'),
-      usernameInput,
-      errorSlots.username
-    ),
-    createEl(
-      'div',
-      { className: 'field-group' },
-      createEl('label', { attrs: { for: 'reg-email' } }, 'Email'),
-      emailInput,
-      errorSlots.email
-    ),
-    createEl(
-      'div',
-      { className: 'field-group' },
-      createEl('label', { attrs: { for: 'reg-password' } }, 'Mật khẩu'),
-      createEl(
-        'div',
-        { className: 'password-row' },
-        passwordInput,
-        createPasswordToggle(passwordInput, 'mật khẩu')
-      ),
-      createEl('span', { className: 'field-hint' }, 'Từ 8 đến 72 byte UTF-8. Email và tên đăng nhập chưa được dùng.'),
-      errorSlots.password
-    ),
-    createEl(
-      'div',
-      { className: 'field-group' },
-      createEl('label', { attrs: { for: 'reg-confirm-password' } }, 'Nhập lại mật khẩu'),
-      createEl(
-        'div',
-        { className: 'password-row' },
-        confirmPasswordInput,
-        createPasswordToggle(confirmPasswordInput, 'mật khẩu nhập lại')
-      ),
-      errorSlots.confirmPassword
-    ),
-    submitBtn
-  );
 
   let submitting = false;
 
@@ -276,24 +163,20 @@ export function mountUi01Register(options: Ui01MountOptions): () => void {
     if (submitting) {
       return;
     }
-
     clearChildren(statusSlot);
     clearFieldErrors();
 
     const payload: RegisterRequestDto = {
-      displayName: displayNameInput.value,
-      username: usernameInput.value,
-      email: emailInput.value,
-      password: passwordInput.value,
-      confirmPassword: confirmPasswordInput.value
+      displayName: inputs.displayName.value,
+      username: inputs.username.value,
+      email: inputs.email.value,
+      password: inputs.password.value,
+      confirmPassword: inputs.confirmPassword.value
     };
 
     const validation = validateRegisterForm(payload);
     if (!validation.valid) {
       clearPasswords();
-      statusSlot.appendChild(
-        createBanner('error', 'Vui lòng kiểm tra lại các trường thông tin bên dưới.')
-      );
       applyFieldErrors(validation.fieldErrors);
       return;
     }
@@ -301,35 +184,26 @@ export function mountUi01Register(options: Ui01MountOptions): () => void {
     submitting = true;
     submitBtn.disabled = true;
     submitBtn.textContent = 'Đang tạo tài khoản…';
-
     try {
       await api.register(payload);
       clearPasswords();
-      options.onRegistered('Đăng ký thành công. Vui lòng đăng nhập để sử dụng phạm vi cá nhân.');
+      options.onRegistered('Đã tạo tài khoản. Đăng nhập để bắt đầu.');
     } catch (error) {
       clearPasswords();
-      if (error instanceof ApiHttpError) {
+      const common = commonAuthErrorMessage(error);
+      if (common === null && error instanceof ApiHttpError && error.fieldErrors.length > 0) {
         const mapped: Record<string, string> = {};
         for (const fe of error.fieldErrors) {
-          if (!mapped[fe.field]) {
-            mapped[fe.field] = fe.message;
-          }
+          // Lời của máy chủ cho mật khẩu nói "bytes UTF-8": thay bằng lời thường theo đúng mật khẩu đã gửi.
+          mapped[fe.field] ??=
+            fe.field === 'password'
+              ? passwordProblem(payload.password) ?? 'Mật khẩu chưa dùng được, hãy thử mật khẩu khác.'
+              : fe.message;
         }
-        const banner = createBanner('error', error.message);
-        statusSlot.appendChild(banner);
-        if (Object.keys(mapped).length > 0) {
-          applyFieldErrors(mapped);
-        } else {
-          focusElement(banner);
-        }
-      } else if (error instanceof ApiNetworkError) {
-        const banner = createBanner('error', error.message);
-        statusSlot.appendChild(banner);
-        focusElement(banner);
+        showMessage('Kiểm tra lại các ô được báo bên dưới.');
+        applyFieldErrors(mapped);
       } else {
-        const banner = createBanner('error', 'Không thể đăng ký vào lúc này.');
-        statusSlot.appendChild(banner);
-        focusElement(banner);
+        focusElement(showMessage(common ?? 'Chưa tạo được tài khoản lúc này. Thử lại sau ít phút.'));
       }
     } finally {
       submitting = false;
@@ -338,31 +212,41 @@ export function mountUi01Register(options: Ui01MountOptions): () => void {
     }
   }
 
+  const form = createEl(
+    'form',
+    {
+      className: 'form',
+      attrs: { novalidate: true },
+      on: {
+        submit: (event) => {
+          event.preventDefault();
+          void handleSubmit();
+        }
+      }
+    },
+    field('displayName', 'Họ và tên', inputs.displayName),
+    field('username', 'Tên đăng nhập', inputs.username, 'Người nhà dùng tên này để mời bạn vào nhóm.'),
+    field('email', 'Email', inputs.email),
+    field('password', 'Mật khẩu', password.row, 'Ít nhất 8 ký tự.'),
+    field('confirmPassword', 'Nhập lại mật khẩu', confirm.row),
+    submitBtn
+  );
+
   container.appendChild(
-    createAuthSplitLayout({
-      headline: 'Bắt đầu bếp nhà gọn gàng, cả nhà cùng tiện.',
-      lead: 'Tạo tài khoản cá nhân để quản lý danh sách đi chợ, theo dõi hạn dùng từng lô thực phẩm và sẵn sàng tham gia nhóm gia đình.',
-      formContent: [
-        createEl(
-          'div',
-          {},
-          createEl('h2', {}, 'Đăng ký tài khoản'),
-          createEl(
-            'p',
-            { className: 'card__sub' },
-            'Sau khi đăng ký, bạn sẽ có phạm vi Cá nhân riêng và đăng nhập để bắt đầu.'
-          )
-        ),
-        statusSlot,
-        form,
-        createEl(
-          'div',
-          { className: 'auth-footer-links' },
-          createEl('span', {}, 'Đã có tài khoản?'),
-          toLoginBtn
-        )
-      ]
-    })
+    createEl(
+      'div',
+      { className: 'auth' },
+      createAuthBrand(),
+      createEl('h1', { className: 'pitch' }, 'Tạo tài khoản'),
+      statusSlot,
+      form,
+      createEl(
+        'p',
+        { className: 'alt' },
+        'Đã có tài khoản? ',
+        createEl('a', { attrs: { href: ROUTES['ui-02'].hash } }, 'Đăng nhập')
+      )
+    )
   );
 
   return () => {

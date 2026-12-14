@@ -1,13 +1,12 @@
 /**
- * UI-20 Giám sát hệ thống (TKCT-BT-1.0, UC-16 A1–A4/E1–E3, ST-42, O01–O03).
+ * UI-20 Giám sát hệ thống (TKCT-BT-1.0, UC-16 A1–A4/E1–E3, ST-42, O01–O03), giao diện v4
+ * (mockup-v4 admin-monitoring.html, T08).
  * - Làm mới định kỳ UI_MONITOR_POLL_INTERVAL_MS=60000 khi trang mở (không WebSocket).
- * - Tích hợp KPI Cards + biểu đồ trạng thái nguồn đo SVG thuần (createMetricStatusChart):
- *   chỉ vẽ thanh giá trị khi status === 'AVAILABLE'; khi EMPTY ("Chưa có mẫu") hoặc
- *   MISSING ("Thiếu nguồn" + lastCollectedAt) hiển thị rãnh rỗng + "—", KHÔNG vẽ 0% giả.
- * - Mở chi tiết cảnh báo (O02): chỉ đọc, không tự đổi trạng thái.
- * - Ghi nhận xử lý (O03): 3 lựa chọn (Giữ nguyên | Đã nhận | Đã giải quyết);
- *   chỉ Đã giải quyết yêu cầu bằng chứng; 409 tải lại chi tiết, không tự retry POST.
- * - Không có nút kích hoạt INT-01, không mở kho người dùng.
+ * - Số liệu: chỉ hiện giá trị khi nguồn đo có số; chưa có mẫu hoặc mất số liệu thì "—" kèm lời giải
+ *   thích, KHÔNG hiện 0% giả.
+ * - Cảnh báo dạng dòng phẳng; bấm dòng mở chi tiết (O02, chỉ đọc) và ghi cách xử lý (O03):
+ *   Giữ nguyên | Đã nhận | Đã giải quyết (bắt buộc bằng chứng); 409 tải lại, không tự gửi lại.
+ * - Không có nút chạy nhắc hạn, không mở tủ lạnh người dùng. Không mã chỉ số, không giờ ISO (AC-12).
  */
 
 import {
@@ -22,29 +21,23 @@ import {
   type MonitoringSnapshotDto,
   type RunStatsDto
 } from './api-client.js';
-import { createMetricStatusChart, type MetricChartStatus } from './charts.js';
 import {
-  DEFAULT_UI_MONITOR_POLL_INTERVAL_MS,
-  getClientRuntimeConfig
-} from './client-config.js';
-import {
-  createBadge,
-  createCard,
-  createEmptyState,
-  createKpiGrid,
-  createPageHeader,
-  createPaginationBar,
-  createSkeletonPlaceholder,
-  createStatCard,
-  type SemanticTone
-} from './components.js';
-import {
-  clearChildren,
-  createBanner,
-  createEl,
-  focusElement
-} from './dom-safe.js';
-import { createIcon } from './icons.js';
+  adminErrorText,
+  adminField,
+  createAdminPage,
+  createAdminTable,
+  createAdminTools,
+  createEmptyRow,
+  createFacts,
+  createStatusCell,
+  formatAdminTime,
+  showAdminFlash
+} from './admin-kit.js';
+import type { MetricChartStatus } from './charts.js';
+import { DEFAULT_UI_MONITOR_POLL_INTERVAL_MS, getClientRuntimeConfig } from './client-config.js';
+import { createPaginationBar, createSkeletonPlaceholder } from './components.js';
+import { clearChildren, createEl } from './dom-safe.js';
+import { createButton } from './ui-kit.js';
 
 export const UI_MONITOR_POLL_INTERVAL_MS = DEFAULT_UI_MONITOR_POLL_INTERVAL_MS;
 const MAX_RANGE_MS = 31 * 24 * 60 * 60 * 1000;
@@ -81,18 +74,10 @@ export function formatMetricDisplay(metric: MetricViewDto): {
 
 export interface FormattedSubsystemStatsDisplay {
   readonly statusLabel: string;
-  readonly badgeTone: SemanticTone;
   readonly kpiValue: string;
   readonly kpiHint: string;
-  readonly kpiTone: 'ok' | 'info' | 'danger' | 'warn' | 'family' | 'muted';
-  readonly cardValue: string;
   readonly chartStatus: MetricChartStatus;
-  readonly chartValue: number | null;
-  readonly chartMax: number;
   readonly chartDisplayValue: string;
-  readonly chartTone: 'ok' | 'warn' | 'danger' | 'info';
-  readonly chartReferenceLabel?: string;
-  readonly lastCollectedAt: string | null;
 }
 
 export function formatAiStatsDisplay(ai: AiStatsDto): FormattedSubsystemStatsDisplay {
@@ -100,37 +85,22 @@ export function formatAiStatsDisplay(ai: AiStatsDto): FormattedSubsystemStatsDis
     const lastSeen = ai.lastCollectedAt ? ` (mốc cuối: ${ai.lastCollectedAt})` : '';
     return {
       statusLabel: `Thiếu nguồn${lastSeen}`,
-      badgeTone: 'danger',
       kpiValue: '—',
       kpiHint: ai.lastCollectedAt
         ? `Thiếu nguồn đo AI (mốc cuối: ${ai.lastCollectedAt})`
         : 'Thiếu nguồn đo AI (MISSING)',
-      kpiTone: 'danger',
-      cardValue: '—',
       chartStatus: 'MISSING',
-      chartValue: null,
-      chartMax: 1,
       chartDisplayValue: '—',
-      chartTone: 'info',
-      lastCollectedAt: ai.lastCollectedAt
     };
   }
 
   if (ai.status === 'EMPTY' || ai.requests === null || ai.requests <= 0) {
     return {
       statusLabel: 'Chưa có mẫu',
-      badgeTone: 'muted',
       kpiValue: '—',
       kpiHint: 'Chưa có yêu cầu AI trong kỳ',
-      kpiTone: 'muted',
-      cardValue: '—',
       chartStatus: 'EMPTY',
-      chartValue: null,
-      chartMax: 1,
       chartDisplayValue: '—',
-      chartTone: 'info',
-      chartReferenceLabel: 'Chưa có mẫu AI trong kỳ',
-      lastCollectedAt: ai.lastCollectedAt
     };
   }
 
@@ -144,18 +114,10 @@ export function formatAiStatsDisplay(ai: AiStatsDto): FormattedSubsystemStatsDis
 
   return {
     statusLabel: 'Khả dụng',
-    badgeTone: 'ok',
     kpiValue: String(requests),
     kpiHint: `Trực tiếp ${direct} · Fallback ${fallback} (${fallbackPct}%)`,
-    kpiTone: fallback > 0 ? 'warn' : 'info',
-    cardValue: `${requests} yêu cầu`,
     chartStatus: 'AVAILABLE',
-    chartValue: direct,
-    chartMax: Math.max(1, requests),
     chartDisplayValue: `${direct}/${requests} trực tiếp`,
-    chartTone: fallback > 0 ? 'warn' : 'ok',
-    chartReferenceLabel: `Phản hồi trực tiếp / tổng yêu cầu (fallback ${fallbackPct}%)`,
-    lastCollectedAt: ai.lastCollectedAt
   };
 }
 
@@ -164,19 +126,12 @@ export function formatRunStatsDisplay(reminder: RunStatsDto): FormattedSubsystem
     const lastSeen = reminder.lastCollectedAt ? ` (mốc cuối: ${reminder.lastCollectedAt})` : '';
     return {
       statusLabel: `Thiếu nguồn${lastSeen}`,
-      badgeTone: 'danger',
       kpiValue: '—',
       kpiHint: reminder.lastCollectedAt
         ? `Thiếu nguồn đo nhắc hạn (mốc cuối: ${reminder.lastCollectedAt})`
         : 'Thiếu nguồn đo nhắc hạn (MISSING)',
-      kpiTone: 'danger',
-      cardValue: '—',
       chartStatus: 'MISSING',
-      chartValue: null,
-      chartMax: 1,
       chartDisplayValue: '—',
-      chartTone: 'info',
-      lastCollectedAt: reminder.lastCollectedAt
     };
   }
 
@@ -184,21 +139,13 @@ export function formatRunStatsDisplay(reminder: RunStatsDto): FormattedSubsystem
   if (reminder.status === 'EMPTY' || reminder.runs === null || reminder.runs.total <= 0) {
     return {
       statusLabel: 'Chưa có mẫu',
-      badgeTone: 'muted',
       kpiValue: '—',
       kpiHint:
         reminder.pendingTaskCount !== null && reminder.pendingTaskCount > 0
           ? `Chưa có lượt chạy trong kỳ · Chờ xử lý ${reminder.pendingTaskCount}`
           : 'Chưa có lượt chạy nhắc hạn trong kỳ',
-      kpiTone: pending > 0 ? 'warn' : 'muted',
-      cardValue: '—',
       chartStatus: 'EMPTY',
-      chartValue: null,
-      chartMax: 1,
       chartDisplayValue: '—',
-      chartTone: 'info',
-      chartReferenceLabel: 'Chưa có lượt chạy nhắc hạn trong kỳ',
-      lastCollectedAt: reminder.lastCollectedAt
     };
   }
 
@@ -207,27 +154,15 @@ export function formatRunStatsDisplay(reminder: RunStatsDto): FormattedSubsystem
   const succeededRuns = pageItems.filter((r) => r.status === 'SUCCEEDED').length;
   const partialRuns = pageItems.filter((r) => r.status === 'PARTIAL').length;
   const failedRuns = pageItems.filter((r) => r.status === 'FAILED').length;
-  const sampleCount = Math.max(1, pageItems.length);
   const chartStatus: MetricChartStatus = partialRuns > 0 ? 'PARTIAL' : 'AVAILABLE';
 
   return {
     statusLabel: partialRuns > 0 ? 'Xử lý một phần' : 'Khả dụng',
-    badgeTone: failedRuns > 0 ? 'danger' : partialRuns > 0 ? 'warn' : 'ok',
     kpiValue: String(totalRuns),
     kpiHint: `Hoàn tất ${succeededRuns} · Một phần ${partialRuns} · Lỗi ${failedRuns} · Hàng đợi ${pending}`,
-    kpiTone: failedRuns > 0 ? 'danger' : partialRuns > 0 ? 'warn' : 'ok',
-    cardValue: `${totalRuns} lượt`,
     chartStatus,
-    chartValue: pageItems.length > 0 ? succeededRuns : null,
-    chartMax: sampleCount,
     chartDisplayValue:
       pageItems.length > 0 ? `${succeededRuns}/${pageItems.length} hoàn tất` : `${totalRuns} lượt`,
-    chartTone: failedRuns > 0 ? 'danger' : partialRuns > 0 ? 'warn' : 'ok',
-    chartReferenceLabel:
-      pageItems.length < totalRuns
-        ? `Hoàn tất (${pageItems.length} lượt gần nhất / tổng ${totalRuns})`
-        : 'Lượt hoàn tất / tổng lượt chạy',
-    lastCollectedAt: reminder.lastCollectedAt
   };
 }
 
@@ -299,51 +234,6 @@ export function alertStatusLabel(status: AlertStatusDto): string {
   }
 }
 
-function alertStatusTone(status: AlertStatusDto): SemanticTone {
-  switch (status) {
-    case 'OPEN':
-      return 'danger';
-    case 'ACKNOWLEDGED':
-      return 'warn';
-    case 'RESOLVED':
-      return 'ok';
-  }
-}
-
-function alertSeverityTone(severity: AlertSeverityDto): SemanticTone {
-  switch (severity) {
-    case 'CRITICAL':
-    case 'ERROR':
-      return 'danger';
-    case 'WARNING':
-      return 'warn';
-    case 'INFO':
-      return 'info';
-  }
-}
-
-function metricStatusTone(metric: MetricViewDto): SemanticTone {
-  if (metric.status === 'MISSING') return 'danger';
-  if (metric.status === 'EMPTY' || metric.value === null) return 'muted';
-  return 'ok';
-}
-
-function computeMetricChartTone(metric: MetricViewDto): 'ok' | 'warn' | 'danger' | 'info' {
-  if (metric.status !== 'AVAILABLE' || metric.value === null) {
-    return 'info';
-  }
-  const num = Number(metric.value);
-  if (metric.unit === 'ratio') {
-    const pct = num * 100;
-    if (pct >= 5) return 'danger';
-    if (pct >= 1) return 'warn';
-    return 'ok';
-  }
-  if (num >= 1000) return 'danger';
-  if (num >= 500) return 'warn';
-  return 'ok';
-}
-
 export function validateMonitoringRange(fromIso: string, toIso: string): string | null {
   if (!fromIso.trim() && !toIso.trim()) {
     return null;
@@ -383,47 +273,113 @@ export function validateAlertActionInput(input: {
 const ALERT_ACTION_OPTIONS: readonly {
   readonly value: '' | 'ACKNOWLEDGED' | 'RESOLVED';
   readonly title: string;
-  readonly desc: string;
 }[] = [
-  {
-    value: '',
-    title: 'Giữ nguyên trạng thái',
-    desc: 'Chỉ bổ sung ghi chú theo dõi, không đổi trạng thái cảnh báo.'
-  },
-  {
-    value: 'ACKNOWLEDGED',
-    title: 'Đã nhận',
-    desc: 'Xác nhận quản trị viên đã tiếp nhận xử lý cảnh báo.'
-  },
-  {
-    value: 'RESOLVED',
-    title: 'Đã giải quyết',
-    desc: 'Bắt buộc nhập bằng chứng xác minh sự cố đã khắc phục.'
-  }
+  { value: '', title: 'Giữ nguyên' },
+  { value: 'ACKNOWLEDGED', title: 'Đang xử lý' },
+  { value: 'RESOLVED', title: 'Đã xong' }
 ];
+
+const SEVERITY_LABEL: Readonly<Record<AlertSeverityDto, string>> = {
+  INFO: 'Thông tin',
+  WARNING: 'Cảnh báo',
+  ERROR: 'Lỗi',
+  CRITICAL: 'Nghiêm trọng'
+};
+
+function severityTone(severity: AlertSeverityDto): 'ok' | 'soon' | 'late' {
+  if (severity === 'INFO') return 'ok';
+  if (severity === 'WARNING') return 'soon';
+  return 'late';
+}
+
+function alertStatusTone(status: AlertStatusDto): 'late' | 'soon' | 'ok' {
+  if (status === 'OPEN') return 'late';
+  if (status === 'ACKNOWLEDGED') return 'soon';
+  return 'ok';
+}
+
+/** Tên phần hệ thống đời thường (mã phân hệ không hiện ra màn). */
+export function subsystemLabel(subsystem: string): string {
+  const key = subsystem.trim().toUpperCase();
+  if (key === 'AI') return 'Gợi ý món';
+  if (key === 'REMINDER') return 'Nhắc hạn';
+  return 'Hệ thống';
+}
+
+/**
+ * Tiêu đề cảnh báo dựng ở máy khách từ phần hệ thống + mức (AC-12): câu tóm tắt gốc của máy chủ
+ * chỉ hiện trong mục thu gọn "Chi tiết kỹ thuật" của khung chi tiết.
+ */
+export function alertTitle(alert: { readonly subsystem: string; readonly severity: AlertSeverityDto }): string {
+  const part = subsystemLabel(alert.subsystem).toLowerCase();
+  return alert.severity === 'INFO' ? `Thông báo về ${part}` : `Sự cố ${part}`;
+}
+
+const METRIC_LABEL: Readonly<Record<MetricViewDto['code'], string>> = {
+  API_P95: 'Thời gian phản hồi (95% yêu cầu)',
+  API_ERROR_RATE: 'Tỉ lệ lỗi máy chủ'
+};
+
+function missingHint(lastCollectedAt: string | null): string {
+  const at = formatAdminTime(lastCollectedAt);
+  return at ? `Mất số liệu, lần cuối ${at}` : 'Mất số liệu';
+}
+
+interface Kpi {
+  readonly label: string;
+  readonly value: string;
+  readonly hint: string;
+}
+
+/** Ô số liệu trên màn: không dùng nhãn kỹ thuật, không giờ ISO (AC-12). */
+export function buildMonitoringKpis(snapshot: MonitoringSnapshotDto): readonly Kpi[] {
+  const kpis: Kpi[] = snapshot.metrics.map((m) => {
+    if (m.status === 'MISSING') return { label: METRIC_LABEL[m.code] ?? 'Chỉ số', value: '—', hint: missingHint(m.lastCollectedAt) };
+    if (m.status === 'EMPTY' || m.value === null) return { label: METRIC_LABEL[m.code] ?? 'Chỉ số', value: '—', hint: 'Chưa có mẫu' };
+    return { label: METRIC_LABEL[m.code] ?? 'Chỉ số', value: formatMetricDisplay(m).valueLabel, hint: '1 giờ qua' };
+  });
+
+  const ai = formatAiStatsDisplay(snapshot.ai);
+  kpis.push({
+    label: 'Gợi ý món',
+    value: ai.chartStatus === 'AVAILABLE' ? ai.chartDisplayValue : '—',
+    hint:
+      ai.chartStatus === 'MISSING'
+        ? missingHint(snapshot.ai.lastCollectedAt)
+        : ai.chartStatus === 'EMPTY'
+          ? 'Chưa có yêu cầu trong kỳ'
+          : `${snapshot.ai.fallbackRequests ?? 0} lần dùng chế độ dự phòng`
+  });
+
+  const run = formatRunStatsDisplay(snapshot.reminder);
+  kpis.push({
+    label: 'Nhắc hạn',
+    value: run.chartStatus === 'MISSING' || run.chartStatus === 'EMPTY' ? '—' : run.chartDisplayValue,
+    hint: run.chartStatus === 'MISSING' ? missingHint(snapshot.reminder.lastCollectedAt) : run.kpiHint
+  });
+  return kpis;
+}
+
+type RangeKey = '' | '24h' | '7d' | '30d';
+const RANGE_MS: Readonly<Record<Exclude<RangeKey, ''>, number>> = {
+  '24h': 24 * 60 * 60 * 1000,
+  '7d': 7 * 24 * 60 * 60 * 1000,
+  '30d': 30 * 24 * 60 * 60 * 1000
+};
 
 export interface Ui20MountOptions {
   readonly container: HTMLElement;
   readonly api: ApiClient;
   readonly pollIntervalMs?: number;
-  readonly onOpenCatalog?: () => void;
-  readonly onOpenAccounts?: () => void;
 }
 
 export function mountUi20Monitoring(options: Ui20MountOptions): () => void {
-  const {
-    container,
-    api,
-    pollIntervalMs = getClientRuntimeConfig().uiMonitorPollIntervalMs,
-    onOpenCatalog,
-    onOpenAccounts
-  } = options;
+  const { container, api, pollIntervalMs = getClientRuntimeConfig().uiMonitorPollIntervalMs } = options;
   let disposed = false;
   let loadInFlight = false;
   let requestSeq = 0;
 
-  let fromInputValue = '';
-  let toInputValue = '';
+  let rangeKey: RangeKey = '';
   let severityFilter: '' | AlertSeverityDto = '';
   let subsystemFilter = '';
   let currentPage = 1;
@@ -435,180 +391,74 @@ export function mountUi20Monitoring(options: Ui20MountOptions): () => void {
   let draftNote = '';
   let draftEvidence = '';
 
-  const statusSlot = createEl('div');
-  const filterSlot = createEl('div');
-  const dashboardSlot = createEl('div');
-  const alertsSlot = createEl('div');
-  const detailSlot = createEl('div');
-
-  const pollSec = Math.max(1, Math.round(pollIntervalMs / 1000));
-  const headerActions: HTMLElement[] = [
-    createBadge(`Tự làm mới mỗi ${pollSec}s`, 'info', 'clock')
-  ];
-  if (onOpenCatalog) {
-    headerActions.push(
-      createEl(
-        'button',
-        {
-          className: 'btn control',
-          attrs: { type: 'button' },
-          on: { click: () => onOpenCatalog() }
-        },
-        createIcon('database', 'sm'),
-        'Chuyển Dữ liệu nền'
-      )
-    );
-  }
-  if (onOpenAccounts) {
-    headerActions.push(
-      createEl(
-        'button',
-        {
-          className: 'btn control',
-          attrs: { type: 'button' },
-          on: { click: () => onOpenAccounts() }
-        },
-        createIcon('user-cog', 'sm'),
-        'Chuyển Tài khoản'
-      )
-    );
-  }
-
+  const page = createAdminPage({ title: 'Giám sát', emptyDetail: 'Chọn một cảnh báo để ghi cách xử lý.' });
   clearChildren(container);
-  container.appendChild(
-    createEl(
-      'div',
-      { className: 'stack-lg' },
-      createPageHeader({
-        title: 'Giám sát hệ thống',
-        subtitle: 'Đọc trạng thái nguồn đo, theo dõi cảnh báo và ghi nhận xử lý sự cố.',
-        note: 'Chưa có mẫu hoặc thiếu nguồn không phải 0%. Đọc chi tiết không tự đổi trạng thái. Không có nút chạy tác vụ nhắc hạn.',
-        actions: headerActions
-      }),
-      statusSlot,
-      filterSlot,
-      dashboardSlot,
-      createEl('div', { className: 'panel-grid' }, alertsSlot, detailSlot)
-    )
-  );
+  container.appendChild(page.root);
 
-  function showStatus(kind: 'info' | 'success' | 'warn' | 'error', message: string): void {
-    clearChildren(statusSlot);
-    const banner = createBanner(kind, message);
-    statusSlot.appendChild(banner);
-    if (kind === 'error' || kind === 'warn') {
-      focusElement(banner);
-    }
-  }
-
-  function renderFilters(): void {
-    clearChildren(filterSlot);
-    const fromInput = createEl('input', {
-      id: 'ui20-from',
-      className: 'input',
-      attrs: { type: 'text', value: fromInputValue, placeholder: 'Từ (ISO-8601, tùy chọn)' }
-    }) as HTMLInputElement;
-    const toInput = createEl('input', {
-      id: 'ui20-to',
-      className: 'input',
-      attrs: { type: 'text', value: toInputValue, placeholder: 'Đến (ISO-8601, tùy chọn)' }
-    }) as HTMLInputElement;
-    const severitySelect = createEl(
-      'select',
-      { id: 'ui20-severity', className: 'input' },
-      createEl('option', { attrs: { value: '' } }, 'Mọi mức độ'),
-      createEl('option', { attrs: { value: 'INFO' } }, 'INFO'),
-      createEl('option', { attrs: { value: 'WARNING' } }, 'WARNING'),
-      createEl('option', { attrs: { value: 'ERROR' } }, 'ERROR'),
-      createEl('option', { attrs: { value: 'CRITICAL' } }, 'CRITICAL')
-    ) as HTMLSelectElement;
-    severitySelect.value = severityFilter;
-    const subsystemInput = createEl('input', {
-      id: 'ui20-subsystem',
-      className: 'input',
-      attrs: { type: 'text', value: subsystemFilter, placeholder: 'Phân hệ (vd: reminder)' }
-    }) as HTMLInputElement;
-
-    const form = createEl(
-      'form',
-      {
-        className: 'stack-md',
-        on: {
-          submit: (e) => {
-            e.preventDefault();
-            const rangeError = validateMonitoringRange(fromInput.value, toInput.value);
-            if (rangeError) {
-              showStatus('error', rangeError);
-              return;
-            }
-            clearChildren(statusSlot);
-            fromInputValue = fromInput.value.trim();
-            toInputValue = toInput.value.trim();
-            severityFilter = severitySelect.value as '' | AlertSeverityDto;
-            subsystemFilter = subsystemInput.value.trim();
-            void loadDashboard(1);
+  function renderTools(): void {
+    clearChildren(page.tools);
+    page.tools.appendChild(
+      createAdminTools({
+        filters: [
+          {
+            id: 'ui20-range',
+            label: 'Khoảng thời gian',
+            value: rangeKey,
+            options: [
+              { value: '', label: 'Gần đây' },
+              { value: '24h', label: '24 giờ qua' },
+              { value: '7d', label: '7 ngày qua' },
+              { value: '30d', label: '30 ngày qua' }
+            ]
+          },
+          {
+            id: 'ui20-severity',
+            label: 'Mức',
+            value: severityFilter,
+            options: [
+              { value: '', label: 'Mọi mức' },
+              ...(['INFO', 'WARNING', 'ERROR', 'CRITICAL'] as const).map((s) => ({ value: s, label: SEVERITY_LABEL[s] }))
+            ]
+          },
+          {
+            id: 'ui20-subsystem',
+            label: 'Phần',
+            value: subsystemFilter,
+            options: [
+              { value: '', label: 'Mọi phần' },
+              { value: 'AI', label: 'Gợi ý món' },
+              { value: 'REMINDER', label: 'Nhắc hạn' }
+            ]
           }
+        ],
+        onApply: ({ filters }) => {
+          rangeKey = (filters[0] ?? '') as RangeKey;
+          severityFilter = (filters[1] ?? '') as '' | AlertSeverityDto;
+          subsystemFilter = filters[2] ?? '';
+          void loadDashboard(1);
         }
-      },
-      createEl(
-        'div',
-        { className: 'fields' },
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui20-from' } }, 'Từ mốc (ISO-8601, tối đa 31 ngày)'),
-          fromInput
-        ),
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui20-to' } }, 'Đến mốc (ISO-8601)'),
-          toInput
-        ),
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui20-severity' } }, 'Mức độ cảnh báo'),
-          severitySelect
-        ),
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui20-subsystem' } }, 'Phân hệ'),
-          subsystemInput
-        )
-      ),
-      createEl(
-        'div',
-        { className: 'actions' },
-        createEl(
-          'button',
-          { className: 'btn btn--primary control primary', attrs: { type: 'submit' } },
-          createIcon('refresh', 'sm'),
-          'Làm mới dữ liệu'
-        )
-      )
+      })
     );
-
-    filterSlot.appendChild(createCard({ body: form }));
   }
 
-  async function loadDashboard(page = currentPage, isAutoPoll = false): Promise<void> {
-    if (isAutoPoll && loadInFlight) {
-      return;
-    }
+  function rangeQuery(): { from?: string; to?: string } {
+    if (!rangeKey) return {};
+    const to = new Date();
+    return { from: new Date(to.getTime() - RANGE_MS[rangeKey]).toISOString(), to: to.toISOString() };
+  }
+
+  async function loadDashboard(nextPage = currentPage, isAutoPoll = false): Promise<void> {
+    if (isAutoPoll && loadInFlight) return;
     const seq = ++requestSeq;
     loadInFlight = true;
-    currentPage = page;
+    currentPage = nextPage;
     if (!snapshot) {
-      clearChildren(dashboardSlot);
-      dashboardSlot.appendChild(createSkeletonPlaceholder('Đang tải dữ liệu giám sát…', 4));
+      clearChildren(page.list);
+      page.list.appendChild(createSkeletonPlaceholder('Đang tải số liệu…', 4));
     }
-
     try {
       const data = await api.getMonitoringDashboard({
-        from: fromInputValue || undefined,
-        to: toInputValue || undefined,
+        ...rangeQuery(),
         severity: severityFilter || undefined,
         subsystem: subsystemFilter || undefined,
         page: currentPage,
@@ -616,600 +466,265 @@ export function mountUi20Monitoring(options: Ui20MountOptions): () => void {
       });
       if (disposed || seq !== requestSeq) return;
       snapshot = data;
-      renderDashboard();
-      renderAlertsPanel();
-      if (!isAutoPoll || !selectedAlert) {
-        renderAlertDetail();
-      }
+      const at = formatAdminTime(data.generatedAt);
+      page.setNote(at ? `Cập nhật ${at}` : '');
+      renderKpis();
+      renderAlerts();
+      if (!isAutoPoll && selectedAlert) renderAlertDetail();
     } catch (error) {
       if (disposed || seq !== requestSeq) return;
       if (error instanceof ApiHttpError && error.status === 401) {
         poller.stop();
         return;
       }
-      showStatus('error', error instanceof Error ? error.message : 'Không tải được bảng giám sát.');
+      clearChildren(page.list);
+      const text = adminErrorText(error, 'Chưa tải được số liệu giám sát.');
+      if (text) showAdminFlash(page.flash, 'error', text);
     } finally {
-      if (seq === requestSeq) {
-        loadInFlight = false;
-      }
+      if (seq === requestSeq) loadInFlight = false;
     }
   }
 
-  function renderDashboard(): void {
-    clearChildren(dashboardSlot);
+  function renderKpis(): void {
+    clearChildren(page.top);
     if (!snapshot) return;
-
-    const availableMetrics = snapshot.metrics.filter((m) => m.status === 'AVAILABLE').length;
-    const missingMetrics = snapshot.metrics.filter((m) => m.status === 'MISSING').length;
-    const openAlertsCount =
-      snapshot.alerts === null
-        ? null
-        : snapshot.alerts.items.filter((a) => a.status === 'OPEN').length;
-    const aiDisplay = formatAiStatsDisplay(snapshot.ai);
-    const runDisplay = formatRunStatsDisplay(snapshot.reminder);
-
-    // Màn giám sát cần số liệu cả trên điện thoại, nên giữ thẻ thống kê.
-    const kpiGrid = createKpiGrid([
-      createStatCard({
-        label: 'Nguồn đo khả dụng',
-        value: `${availableMetrics}/${snapshot.metrics.length}`,
-        hint: missingMetrics > 0 ? `${missingMetrics} nguồn thiếu dữ liệu` : 'Không có nguồn mất kết nối',
-        tone: missingMetrics > 0 ? 'danger' : availableMetrics > 0 ? 'ok' : 'muted',
-        icon: 'activity'
-      }),
-      createStatCard({
-        label: 'Yêu cầu AI trong kỳ',
-        value: aiDisplay.kpiValue,
-        hint: aiDisplay.kpiHint,
-        tone: aiDisplay.kpiTone,
-        icon: 'sparkles'
-      }),
-      createStatCard({
-        label: 'Lượt chạy nhắc hạn',
-        value: runDisplay.kpiValue,
-        hint: runDisplay.kpiHint,
-        tone: runDisplay.kpiTone,
-        icon: 'bell'
-      }),
-      createStatCard({
-        label: 'Cảnh báo đang mở (trang này)',
-        value: openAlertsCount === null ? '—' : String(openAlertsCount),
-        hint:
-          snapshot.alerts === null
-            ? 'Nguồn cảnh báo thiếu (MISSING)'
-            : `Tổng ${snapshot.alerts.total} cảnh báo khớp bộ lọc`,
-        tone: openAlertsCount === null || openAlertsCount > 0 ? 'danger' : 'ok',
-        icon: 'alert-triangle'
-      })
-    ]);
-    kpiGrid.classList.add('kpi-grid--keep');
-
-    const metricCards: HTMLElement[] = snapshot.metrics.map((m) => {
-      const formatted = formatMetricDisplay(m);
-      const isAvailable = m.status === 'AVAILABLE' && m.value !== null;
-      const numericValue = isAvailable
-        ? m.unit === 'ratio'
-          ? Number(m.value) * 100
-          : Number(m.value)
-        : null;
-      const maxValue =
-        m.unit === 'ratio' ? 100 : Math.max(1000, numericValue !== null ? numericValue * 1.2 : 1000);
-
-      const chartEl = createMetricStatusChart({
-        label: m.code,
-        status: m.status,
-        value: numericValue,
-        maxValue,
-        displayValue: formatted.valueLabel,
-        tone: computeMetricChartTone(m),
-        referenceLabel:
-          m.status === 'AVAILABLE'
-            ? m.unit === 'ratio'
-              ? 'Tỷ lệ thực đo (0–100%)'
-              : 'Độ trễ thực đo (ms)'
-            : undefined,
-        lastCollectedAt: m.lastCollectedAt
-      });
-
-      return createEl(
-        'article',
-        { className: 'metric-card' },
-        createEl(
-          'div',
-          { className: 'metric-card__head' },
-          createEl('strong', {}, m.code),
-          createBadge(formatted.statusLabel, metricStatusTone(m))
-        ),
-        createEl('div', { className: 'metric-card__val tabular' }, formatted.valueLabel),
-        chartEl,
-        createEl(
-          'div',
-          { className: 'field-hint' },
-          `Nguồn: ${m.source}${m.lastCollectedAt ? ` · Mốc cuối: ${m.lastCollectedAt}` : ''}`
-        )
-      );
-    });
-
-    const aiChart = createMetricStatusChart({
-      label: 'Tỷ lệ AI phản hồi trực tiếp',
-      status: aiDisplay.chartStatus,
-      value: aiDisplay.chartValue,
-      maxValue: aiDisplay.chartMax,
-      displayValue: aiDisplay.chartDisplayValue,
-      tone: aiDisplay.chartTone,
-      referenceLabel: aiDisplay.chartReferenceLabel,
-      lastCollectedAt: aiDisplay.lastCollectedAt
-    });
-
-    metricCards.push(
+    page.top.appendChild(
       createEl(
-        'article',
-        { className: 'metric-card' },
-        createEl(
-          'div',
-          { className: 'metric-card__head' },
-          createEl('strong', {}, 'Phân hệ AI'),
-          createBadge(aiDisplay.statusLabel, aiDisplay.badgeTone)
-        ),
-        createEl('div', { className: 'metric-card__val tabular' }, aiDisplay.cardValue),
-        aiChart,
-        createEl(
-          'div',
-          { className: 'field-hint' },
-          `${aiDisplay.kpiHint}${aiDisplay.lastCollectedAt ? ` · Mốc cuối: ${aiDisplay.lastCollectedAt}` : ''}`
-        )
-      )
-    );
-
-    const reminderChart = createMetricStatusChart({
-      label: 'Lượt chạy nhắc hạn',
-      status: runDisplay.chartStatus,
-      value: runDisplay.chartValue,
-      maxValue: runDisplay.chartMax,
-      displayValue: runDisplay.chartDisplayValue,
-      tone: runDisplay.chartTone,
-      referenceLabel: runDisplay.chartReferenceLabel,
-      lastCollectedAt: runDisplay.lastCollectedAt
-    });
-
-    metricCards.push(
-      createEl(
-        'article',
-        { className: 'metric-card' },
-        createEl(
-          'div',
-          { className: 'metric-card__head' },
-          createEl('strong', {}, 'Tác vụ nhắc hạn'),
-          createBadge(runDisplay.statusLabel, runDisplay.badgeTone)
-        ),
-        createEl('div', { className: 'metric-card__val tabular' }, runDisplay.cardValue),
-        reminderChart,
-        createEl(
-          'div',
-          { className: 'field-hint' },
-          `${runDisplay.kpiHint}${runDisplay.lastCollectedAt ? ` · Mốc cuối: ${runDisplay.lastCollectedAt}` : ''}`
-        )
-      )
-    );
-
-    dashboardSlot.appendChild(
-      createEl(
-        'div',
-        { className: 'stack-md' },
-        createEl(
-          'div',
-          { className: 'meta-line' },
-          createBadge(`Cập nhật lúc: ${snapshot.generatedAt}`, 'muted', 'clock')
-        ),
-        kpiGrid,
-        createCard({
-          title: 'Trạng thái nguồn đo hệ thống (O01)',
-          subtitle: 'Biểu đồ thanh chỉ vẽ giá trị khi nguồn đo khả dụng; nguồn trống hoặc thiếu luôn hiển thị rãnh rỗng và dấu "—".',
-          body: createEl('div', { className: 'admin-metric-grid' }, ...metricCards)
-        })
-      )
-    );
-  }
-
-  function renderAlertsPanel(): void {
-    clearChildren(alertsSlot);
-    if (!snapshot) return;
-
-    if (snapshot.alerts === null) {
-      alertsSlot.appendChild(
-        createCard({
-          title: 'Danh sách cảnh báo',
-          headerRight: createBadge('Thiếu nguồn (MISSING)', 'danger'),
-          body: createBanner('warn', 'Nguồn cảnh báo tạm thời không khả dụng (MISSING).')
-        })
-      );
-      return;
-    }
-
-    if (snapshot.alerts.items.length === 0) {
-      alertsSlot.appendChild(
-        createCard({
-          title: 'Danh sách cảnh báo',
-          headerRight: createBadge('0 cảnh báo', 'ok'),
-          body: createEmptyState({
-            icon: 'check-circle',
-            title: 'Không có cảnh báo nào trong khoảng lọc',
-            description: 'Hệ thống không ghi nhận cảnh báo phù hợp với điều kiện lọc hiện tại.'
-          })
-        })
-      );
-      return;
-    }
-
-    const tbody = createEl('tbody');
-    for (const a of snapshot.alerts.items) {
-      const isSelected = selectedAlert?.alert.alertId === a.alertId;
-      tbody.appendChild(
-        createEl(
-          'tr',
-          { className: isSelected ? 'admin-row--selected' : '' },
-          createEl('td', { attrs: { 'data-label': 'Phân hệ' } }, createEl('strong', {}, a.subsystem)),
+        'dl',
+        { className: 'adm-kpis' },
+        ...buildMonitoringKpis(snapshot).map((k) =>
           createEl(
-            'td',
-            { attrs: { 'data-label': 'Mức độ' } },
-            createBadge(a.severity, alertSeverityTone(a.severity))
-          ),
-          createEl('td', { attrs: { 'data-label': 'Tóm tắt' } }, a.summary),
-          createEl(
-            'td',
-            { attrs: { 'data-label': 'Trạng thái' } },
-            createEl(
-              'div',
-              { className: 'meta-line' },
-              createBadge(alertStatusLabel(a.status), alertStatusTone(a.status)),
-              createEl('span', { className: 'field-hint tabular' }, `v${a.version}`)
-            )
-          ),
-          createEl(
-            'td',
-            { attrs: { 'data-label': 'Thao tác' } },
-            createEl(
-              'button',
-              {
-                className: isSelected ? 'btn btn--primary control primary' : 'btn control',
-                attrs: { type: 'button' },
-                on: { click: () => void openAlertDetail(a.alertId) }
-              },
-              isSelected ? 'Đang xem' : 'Mở cảnh báo'
-            )
+            'div',
+            { className: 'adm-kpi' },
+            createEl('dt', {}, k.label),
+            createEl('dd', {}, k.value),
+            createEl('dd', { className: 'adm-kpi__hint' }, k.hint)
           )
         )
-      );
-    }
-
-    const table = createEl(
-      'table',
-      { className: 'data-table' },
-      createEl(
-        'thead',
-        {},
-        createEl(
-          'tr',
-          {},
-          createEl('th', { attrs: { scope: 'col' } }, 'Phân hệ'),
-          createEl('th', { attrs: { scope: 'col' } }, 'Mức độ'),
-          createEl('th', { attrs: { scope: 'col' } }, 'Tóm tắt'),
-          createEl('th', { attrs: { scope: 'col' } }, 'Trạng thái'),
-          createEl('th', { attrs: { scope: 'col' } }, 'Thao tác')
-        )
-      ),
-      tbody
-    );
-
-    alertsSlot.appendChild(
-      createCard({
-        title: 'Danh sách cảnh báo',
-        headerRight: createBadge(`${snapshot.alerts.total} cảnh báo`, 'info'),
-        body: table,
-        footer: createPaginationBar({
-          page: snapshot.alerts.page,
-          pageSize: snapshot.alerts.pageSize,
-          total: snapshot.alerts.total,
-          onPageChange: (nextPage) => {
-            void loadDashboard(nextPage);
-          }
-        })
-      })
+      )
     );
   }
 
-  async function openAlertDetail(alertId: string): Promise<void> {
+  function renderAlerts(): void {
+    clearChildren(page.list);
+    if (!snapshot) return;
+    if (snapshot.alerts === null) {
+      page.list.appendChild(createEl('p', { className: 'notice' }, 'Chưa đọc được danh sách cảnh báo. Trang tự thử lại sau ít phút.'));
+      return;
+    }
+    if (snapshot.alerts.items.length === 0) {
+      page.list.appendChild(createEmptyRow('Không có cảnh báo nào trong khoảng đang xem.'));
+      return;
+    }
+    page.list.appendChild(
+      createAdminTable({
+        caption: 'Danh sách cảnh báo',
+        columns: [{ label: 'Cảnh báo' }, { label: 'Mức' }, { label: 'Lúc' }, { label: 'Trạng thái', minor: true }],
+        rows: snapshot.alerts.items.map((a) => ({
+          key: a.alertId,
+          title: alertTitle(a),
+          sub: subsystemLabel(a.subsystem),
+          cells: [
+            createStatusCell(severityTone(a.severity), SEVERITY_LABEL[a.severity]),
+            formatAdminTime(a.occurredAt),
+            createStatusCell(alertStatusTone(a.status), alertStatusLabel(a.status))
+          ],
+          selected: selectedAlert?.alert.alertId === a.alertId,
+          onOpen: () => void openAlertDetail(a.alertId)
+        }))
+      })
+    );
+    const pager = createPaginationBar({
+      page: snapshot.alerts.page,
+      pageSize: snapshot.alerts.pageSize,
+      total: snapshot.alerts.total,
+      onPageChange: (next) => void loadDashboard(next)
+    });
+    if (pager) page.list.appendChild(pager);
+  }
+
+  /** Mở chi tiết; sau 409 giữ nháp đang gõ và hiện câu báo trong khung MỚI. */
+  async function openAlertDetail(alertId: string, conflictNotice?: string): Promise<void> {
     try {
       const detail = await api.getMonitoringAlert(alertId);
       if (disposed) return;
       selectedAlert = detail;
-      draftNewStatus = '';
-      draftNote = '';
-      draftEvidence = '';
-      renderAlertsPanel();
-      renderAlertDetail();
+      if (!conflictNotice) {
+        draftNewStatus = '';
+        draftNote = '';
+        draftEvidence = '';
+      }
+      renderAlerts();
+      renderAlertDetail(conflictNotice);
     } catch (error) {
       if (disposed) return;
-      if (error instanceof ApiHttpError && error.status === 401) {
-        return;
-      }
-      showStatus('error', error instanceof Error ? error.message : 'Không tải được chi tiết cảnh báo.');
+      if (conflictNotice) page.detail.close();
+      const text = adminErrorText(error, 'Chưa mở được cảnh báo này.');
+      if (text) showAdminFlash(page.flash, 'error', text);
     }
   }
 
-  function renderAlertDetail(): void {
-    clearChildren(detailSlot);
-    if (!selectedAlert) {
-      detailSlot.appendChild(
-        createCard({
-          title: 'Chi tiết cảnh báo & Ghi nhận xử lý',
-          body: createEmptyState({
-            icon: 'activity',
-            title: 'Chưa chọn cảnh báo',
-            description: 'Chọn một cảnh báo từ bảng bên trái để xem thông tin chi tiết (chỉ đọc) và ghi nhận xử lý.'
-          })
-        })
-      );
-      return;
-    }
+  function renderAlertDetail(notice?: string): void {
     const detail = selectedAlert;
+    if (!detail) return;
+    const formFlash = createEl('div', { className: 'adm-detail__flash' });
 
     const noteInput = createEl('textarea', {
       id: 'ui20-action-note',
       className: 'input',
-      attrs: { rows: '3', placeholder: 'Nhập ghi chú xử lý (1–2000 ký tự)…' },
+      attrs: { rows: '3', placeholder: 'Ví dụ: tăng thời gian chờ, đã báo nhà cung cấp' },
       on: {
         input: () => {
           draftNote = noteInput.value;
         }
       }
-    }) as HTMLTextAreaElement;
+    });
     noteInput.value = draftNote;
 
     const evidenceInput = createEl('input', {
       id: 'ui20-action-evidence',
       className: 'input',
-      attrs: {
-        type: 'text',
-        value: draftEvidence,
-        placeholder: 'Nhập bằng chứng xác minh (bắt buộc khi Đã giải quyết)…'
-      },
+      attrs: { type: 'text', value: draftEvidence },
       on: {
         input: () => {
           draftEvidence = evidenceInput.value;
         }
       }
-    }) as HTMLInputElement;
+    });
+    const evidenceField = adminField('ui20-action-evidence', 'Cách đã kiểm tra là ổn', evidenceInput, 'Bắt buộc khi chọn Đã xong.');
+    if (draftNewStatus !== 'RESOLVED') evidenceField.classList.add('is-hidden');
 
-    const evidenceGroup = createEl(
+    const choices = createEl(
       'div',
-      { className: draftNewStatus === 'RESOLVED' ? 'field-group' : 'field-group is-hidden' },
-      createEl('label', { attrs: { for: 'ui20-action-evidence' } }, 'Bằng chứng xác minh (bắt buộc khi Đã giải quyết)'),
-      evidenceInput
+      { className: 'choices' },
+      ...ALERT_ACTION_OPTIONS.map((opt) => {
+        const radio = createEl('input', {
+          id: `ui20-act-${opt.value || 'keep'}`,
+          attrs: { type: 'radio', name: 'ui20-alert-status', value: opt.value, checked: draftNewStatus === opt.value },
+          on: {
+            change: () => {
+              if (!radio.checked) return;
+              draftNewStatus = opt.value;
+              if (draftNewStatus === 'RESOLVED') evidenceField.classList.remove('is-hidden');
+              else evidenceField.classList.add('is-hidden');
+            }
+          }
+        });
+        return createEl('label', { className: 'choice' }, radio, createEl('span', {}, opt.title));
+      })
     );
 
-    const actionCards: HTMLElement[] = [];
-    const syncActionUI = (): void => {
-      if (draftNewStatus === 'RESOLVED') {
-        evidenceGroup.classList.remove('is-hidden');
-      } else {
-        evidenceGroup.classList.add('is-hidden');
-      }
-      actionCards.forEach((cardEl, idx) => {
-        const opt = ALERT_ACTION_OPTIONS[idx];
-        if (!opt) return;
-        if (opt.value === draftNewStatus) {
-          cardEl.classList.add('radio-card--selected');
-        } else {
-          cardEl.classList.remove('radio-card--selected');
+    const saveBtn: HTMLButtonElement = createButton('Lưu ghi chú', {
+      kind: 'primary',
+      block: true,
+      onClick: () => {
+        draftNote = noteInput.value;
+        draftEvidence = evidenceInput.value;
+        const nextStatus = draftNewStatus === '' ? null : draftNewStatus;
+        const err = validateAlertActionInput({ note: draftNote, newStatus: nextStatus, verificationEvidence: draftEvidence });
+        if (err) {
+          showAdminFlash(formFlash, 'error', err);
+          return;
         }
-      });
-    };
-
-    const radioGrid = createEl('div', { className: 'radio-card-grid' });
-    for (const opt of ALERT_ACTION_OPTIONS) {
-      const radioId = `ui20-act-${opt.value || 'keep'}`;
-      const radio = createEl('input', {
-        id: radioId,
-        attrs: {
-          type: 'radio',
-          name: 'ui20-alert-status',
-          value: opt.value,
-          checked: draftNewStatus === opt.value
-        },
-        on: {
-          change: () => {
-            if (radio.checked) {
-              draftNewStatus = opt.value;
-              syncActionUI();
-            }
-          }
-        }
-      }) as HTMLInputElement;
-      const card = createEl(
-        'label',
-        {
-          className: `radio-card${draftNewStatus === opt.value ? ' radio-card--selected' : ''}`,
-          attrs: { for: radioId }
-        },
-        radio,
-        createEl(
-          'span',
-          { className: 'radio-card__body' },
-          createEl('strong', {}, opt.title),
-          createEl('span', { className: 'field-hint' }, opt.desc)
-        )
-      );
-      actionCards.push(card);
-      radioGrid.appendChild(card);
-    }
-
-    const submitBtn = createEl(
-      'button',
-      {
-        className: 'btn btn--primary control primary',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            draftNote = noteInput.value;
-            draftEvidence = evidenceInput.value;
-
-            const nextStatus = draftNewStatus === '' ? null : draftNewStatus;
-            const err = validateAlertActionInput({
-              note: draftNote,
-              newStatus: nextStatus,
-              verificationEvidence: draftEvidence
-            });
-            if (err) {
-              showStatus('error', err);
+        const cmd: AlertActionCommandDto = {
+          expectedVersion: detail.alert.version,
+          note: draftNote.trim(),
+          newStatus: nextStatus,
+          verificationEvidence: draftEvidence.trim() || null
+        };
+        saveBtn.disabled = true;
+        void (async () => {
+          try {
+            const updated = await api.recordMonitoringAlertAction(detail.alert.alertId, cmd);
+            if (disposed) return;
+            selectedAlert = updated;
+            draftNewStatus = '';
+            draftNote = '';
+            draftEvidence = '';
+            showAdminFlash(page.flash, 'success', 'Đã ghi cách xử lý.');
+            // loadDashboard (không phải lượt tự làm mới) tự vẽ lại khung chi tiết.
+            await loadDashboard(currentPage);
+          } catch (error) {
+            if (disposed) return;
+            const text = adminErrorText(error, 'Chưa lưu được ghi chú.');
+            if (error instanceof ApiHttpError && error.status === 409) {
+              await loadDashboard(currentPage);
+              await openAlertDetail(detail.alert.alertId, text ?? 'Chưa lưu được ghi chú.');
               return;
             }
-
-            const cmd: AlertActionCommandDto = {
-              expectedVersion: detail.alert.version,
-              note: draftNote.trim(),
-              newStatus: nextStatus,
-              verificationEvidence: draftEvidence.trim() || null
-            };
-
-            submitBtn.disabled = true;
-            void (async () => {
-              try {
-                const updated = await api.recordMonitoringAlertAction(detail.alert.alertId, cmd);
-                if (disposed) return;
-                selectedAlert = updated;
-                draftNewStatus = '';
-                draftNote = '';
-                draftEvidence = '';
-                showStatus(
-                  'success',
-                  `Đã ghi nhận xử lý (${alertStatusLabel(updated.alert.status)} · v${updated.alert.version}).`
-                );
-                await loadDashboard(currentPage);
-                renderAlertDetail();
-              } catch (error) {
-                if (disposed) return;
-                if (error instanceof ApiHttpError) {
-                  if (error.status === 401) {
-                    return;
-                  }
-                  if (error.status === 409) {
-                    showStatus(
-                      'warn',
-                      `${error.message} Đã tải lại chi tiết cảnh báo; không tự thử lại.`
-                    );
-                    await openAlertDetail(detail.alert.alertId);
-                    await loadDashboard(currentPage);
-                    return;
-                  }
-                  showStatus('error', error.message);
-                  return;
-                }
-                showStatus('error', error instanceof Error ? error.message : 'Ghi nhận xử lý thất bại.');
-              } finally {
-                if (!disposed) {
-                  submitBtn.disabled = false;
-                }
-              }
-            })();
+            if (text) showAdminFlash(formFlash, 'error', text);
+          } finally {
+            saveBtn.disabled = false;
           }
-        }
-      },
-      'Lưu ghi nhận (O03)'
-    ) as HTMLButtonElement;
+        })();
+      }
+    });
 
-    const actionsHistory =
+    const history =
       detail.actions.length === 0
-        ? createEl('p', { className: 'empty-state' }, 'Chưa có ghi nhận xử lý nào.')
+        ? createEl('p', { className: 'hint' }, 'Chưa có ghi chú xử lý nào.')
         : createEl(
             'ul',
-            { className: 'timeline' },
+            { className: 'adm-timeline' },
             ...detail.actions.map((act) =>
               createEl(
                 'li',
-                { className: 'timeline__item' },
-                createEl(
-                  'span',
-                  {},
-                  `${act.note}${act.verificationEvidence ? ` [Bằng chứng: ${act.verificationEvidence}]` : ''}`
-                ),
-                createEl('span', { className: 'timeline__time' }, act.createdAt)
+                {},
+                createEl('b', {}, formatAdminTime(act.createdAt)),
+                `: ${act.note}${act.verificationEvidence ? ` (đã kiểm tra: ${act.verificationEvidence})` : ''}`
               )
             )
           );
 
-    const kvGrid = createEl(
-      'div',
-      { className: 'detail-kv' },
-      createEl(
-        'div',
-        { className: 'detail-kv__item' },
-        createEl('span', { className: 'detail-kv__label' }, 'Phân hệ / Mức độ'),
-        createEl('span', { className: 'detail-kv__val' }, `${detail.alert.subsystem} · ${detail.alert.severity}`)
-      ),
-      createEl(
-        'div',
-        { className: 'detail-kv__item' },
-        createEl('span', { className: 'detail-kv__label' }, 'Trạng thái & Phiên bản'),
-        createEl(
-          'span',
-          { className: 'detail-kv__val tabular' },
-          `${alertStatusLabel(detail.alert.status)} (v${detail.alert.version})`
-        )
-      ),
-      createEl(
-        'div',
-        { className: 'detail-kv__item' },
-        createEl('span', { className: 'detail-kv__label' }, 'Phạm vi ảnh hưởng'),
-        createEl(
-          'span',
-          { className: 'detail-kv__val' },
-          detail.affected.runId
-            ? `Run ${detail.affected.runId} · ${detail.affected.lotCount ?? 0} lô · ${detail.affected.retryStatus ?? '—'}`
-            : 'Không gắn lượt chạy cụ thể'
-        )
-      )
-    );
+    const affected = detail.affected.runId
+      ? `Một lượt nhắc hạn${detail.affected.lotCount !== null ? `, ${detail.affected.lotCount} món đồ trong tủ` : ''}`
+      : 'Không gắn với lượt chạy nào';
 
-    detailSlot.appendChild(
-      createCard({
-        title: `Cảnh báo: ${detail.alert.summary}`,
-        subtitle: `Mã cảnh báo: ${detail.alert.alertId}`,
-        headerRight: createEl(
-          'div',
-          { className: 'meta-line' },
-          createBadge('Chỉ đọc (O02)', 'info'),
-          createBadge(alertStatusLabel(detail.alert.status), alertStatusTone(detail.alert.status))
+    page.detail.open({
+      title: alertTitle(detail.alert),
+      body: [
+        formFlash,
+        createFacts([
+          ['Phần', subsystemLabel(detail.alert.subsystem)],
+          ['Mức', SEVERITY_LABEL[detail.alert.severity]],
+          ['Lúc', formatAdminTime(detail.alert.occurredAt)],
+          ['Trạng thái', alertStatusLabel(detail.alert.status)],
+          ['Ảnh hưởng', affected]
+        ]),
+        createEl(
+          'details',
+          { className: 'adm-more' },
+          createEl('summary', {}, 'Chi tiết kỹ thuật'),
+          createEl('p', { className: 'adm-snippet' }, detail.alert.summary)
         ),
-        body: [
-          kvGrid,
-          createEl('div', { className: 'subpanel' }, createEl('h3', {}, 'Lịch sử ghi nhận'), actionsHistory),
+        createEl('div', { className: 'field' }, createEl('span', { className: 'label' }, 'Đã ghi'), history),
+        createEl(
+          'div',
+          { className: 'form' },
           createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('span', { className: 'label' }, 'Ghi nhận xử lý cảnh báo (O03)'),
-            radioGrid
+            'fieldset',
+            { className: 'field adm-group' },
+            createEl('legend', { className: 'label' }, 'Trạng thái'),
+            choices
           ),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', { attrs: { for: 'ui20-action-note' } }, 'Ghi chú xử lý (1–2000 ký tự)'),
-            noteInput
-          ),
-          evidenceGroup
-        ],
-        footer: createEl('div', { className: 'actions' }, submitBtn)
-      })
-    );
+          adminField('ui20-action-note', 'Cách đã xử lý', noteInput),
+          evidenceField
+        )
+      ],
+      foot: [saveBtn],
+      onClose: () => {
+        selectedAlert = null;
+        if (!disposed) renderAlerts();
+      }
+    });
+    if (notice) showAdminFlash(formFlash, 'warn', notice);
   }
 
   const poller = new MonitoringPoller({
     intervalMs: pollIntervalMs,
     isVisible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
     onTick: async () => {
-      if (!disposed) {
-        await loadDashboard(currentPage, true);
-      }
+      if (!disposed) await loadDashboard(currentPage, true);
     }
   });
 
@@ -1219,7 +734,7 @@ export function mountUi20Monitoring(options: Ui20MountOptions): () => void {
     }
   };
 
-  renderFilters();
+  renderTools();
   void loadDashboard(1);
 
   poller.start();
@@ -1230,6 +745,7 @@ export function mountUi20Monitoring(options: Ui20MountOptions): () => void {
   return () => {
     disposed = true;
     poller.stop();
+    page.dispose();
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     }

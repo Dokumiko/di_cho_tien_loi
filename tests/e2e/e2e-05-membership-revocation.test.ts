@@ -254,20 +254,20 @@ describe('T-12: UI-04 Nhóm, UI-19 Quản trị tài khoản & E2E-05 Membership
     expect(validateAdminReason('   ')).not.toBeNull();
     expect(validateAdminReason('Vi phạm quy định')).toBeNull();
     expect(accountStatusLabel('LOCKED')).toBe('Đã khóa');
-    expect(
-      formatGroupImpactLine({
-        groupId: 'grp-1',
-        action: 'TRANSFER_LEADER',
-        successorAccountId: 'acc-2'
-      })
-    ).toContain('Chuyển quyền trưởng nhóm sang acc-2');
-    expect(
-      formatGroupImpactLine({
-        groupId: 'grp-2',
-        action: 'DEACTIVATE_GROUP',
-        successorAccountId: null
-      })
-    ).toContain('Ngừng hoạt động nhóm');
+    // T08 (AC-12): câu tác động không còn lộ id. Biết người nhận thì hiện 'Tên (@tên đăng nhập)',
+    // không biết thì nói 'một thành viên khác' — vẫn phải báo có người nhận quyền.
+    const transferLine = formatGroupImpactLine(
+      { groupId: 'grp-1', action: 'TRANSFER_LEADER', successorAccountId: 'acc-2' },
+      [{ accountId: 'acc-2', displayName: 'Quốc Bảo', username: 'quoc_bao' }]
+    );
+    expect(transferLine).toContain('quyền trưởng nhóm chuyển sang Quốc Bảo (@quoc_bao)');
+    expect(transferLine).not.toContain('acc-2');
+    const unknownSuccessor = formatGroupImpactLine({ groupId: 'grp-1', action: 'TRANSFER_LEADER', successorAccountId: 'acc-2' });
+    expect(unknownSuccessor).toContain('quyền trưởng nhóm chuyển sang một thành viên khác');
+    expect(unknownSuccessor).not.toContain('acc-2');
+    const closeLine = formatGroupImpactLine({ groupId: 'grp-2', action: 'DEACTIVATE_GROUP', successorAccountId: null });
+    expect(closeLine).toContain('nhóm ngừng hoạt động');
+    expect(closeLine).not.toContain('grp-2');
   });
 
   it('E2E-05 (DB-T02/03/16/17): removed member stale tab gets uniform 404, executes UF-05 back to Personal, and ADMIN knowing UUID gets 404', async () => {

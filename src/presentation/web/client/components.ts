@@ -3,11 +3,11 @@
  * Zero innerHTML, zero inline style attributes, zero web-storage calls.
  */
 
-import type { CatalogOptionDto } from './api-client.js';
-import { createEl, createSvgEl, type ChildNodeInput } from './dom-safe.js';
+import { ApiHttpError, ApiNetworkError, type CatalogOptionDto } from './api-client.js';
+import { createEl, type ChildNodeInput } from './dom-safe.js';
 import { createIcon, type IconName } from './icons.js';
 
-export type SemanticTone = 'ok' | 'warn' | 'danger' | 'info' | 'culinary' | 'family' | 'muted';
+export type SemanticTone = 'ok' | 'warn' | 'danger' | 'info' | 'muted';
 
 export function getInitials(displayName: string): string {
   const parts = displayName
@@ -53,7 +53,7 @@ export function createPageHeader(options: PageHeaderOptions): HTMLElement {
     { className: 'page-header__title-row' },
     createEl('h1', {}, options.title),
     options.scopeLabel
-      ? createBadge(options.scopeLabel, options.scopeTone ?? 'family')
+      ? createBadge(options.scopeLabel, options.scopeTone ?? 'muted')
       : null
   );
 
@@ -82,130 +82,6 @@ export function createPageHeader(options: PageHeaderOptions): HTMLElement {
     { className: 'page-header-wrap' },
     headerRow,
     createEl('p', { className: 'note' }, options.note)
-  );
-}
-
-export interface StatCardOptions {
-  readonly label: string;
-  readonly value: string;
-  readonly hint?: string;
-  readonly tone?: 'ok' | 'info' | 'danger' | 'warn' | 'family' | 'muted';
-  readonly icon?: IconName;
-}
-
-export function createStatCard(options: StatCardOptions): HTMLElement {
-  const tone = options.tone ?? 'muted';
-  const toneClass = tone === 'muted' ? '' : ` stat-card--${tone}`;
-  const iconToneClass = tone === 'muted' ? 'stat-icon--info' : `stat-icon--${tone}`;
-
-  return createEl(
-    'div',
-    { className: `stat-card${toneClass}` },
-    createEl(
-      'div',
-      { className: 'stat-card__top' },
-      createEl('span', {}, options.label),
-      options.icon
-        ? createEl('span', { className: `stat-icon ${iconToneClass}` }, createIcon(options.icon, 'sm'))
-        : null
-    ),
-    createEl('div', { className: 'stat-card__value tabular' }, options.value),
-    options.hint ? createEl('div', { className: 'stat-card__hint' }, options.hint) : null
-  );
-}
-
-export function createKpiGrid(cards: readonly HTMLElement[]): HTMLElement {
-  return createEl('div', { className: 'kpi-grid' }, ...cards);
-}
-
-export interface MeterBarOptions {
-  readonly value?: number;
-  readonly max?: number;
-  readonly percent?: number;
-  readonly tone?: 'ok' | 'warn' | 'danger' | 'info';
-  readonly label: string;
-  readonly valueText: string;
-  readonly unknown?: boolean;
-  readonly expired?: boolean;
-}
-
-export function createMeterBar(options: MeterBarOptions): HTMLElement {
-  const unknown = options.unknown === true;
-  const expired = options.expired === true;
-  const computedPercent =
-    typeof options.percent === 'number'
-      ? options.percent
-      : options.max && options.max > 0 && typeof options.value === 'number'
-        ? (options.value / options.max) * 100
-        : 0;
-  const clamped = unknown || expired ? 0 : Math.max(0, Math.min(100, Math.round(computedPercent)));
-  const tone = options.tone ?? 'ok';
-
-  const svg = createSvgEl('svg', {
-    class: 'meter-svg',
-    viewBox: '0 0 100 8',
-    preserveAspectRatio: 'none',
-    role: 'img',
-    'aria-label': `${options.label}: ${options.valueText}`
-  });
-
-  if (unknown) {
-    svg.appendChild(
-      createSvgEl('rect', {
-        class: 'meter-track--unknown',
-        x: '0.75',
-        y: '0.75',
-        width: '98.5',
-        height: '6.5',
-        rx: '3.25'
-      })
-    );
-  } else if (expired) {
-    svg.appendChild(
-      createSvgEl('rect', {
-        class: 'meter-track--expired',
-        x: '0.75',
-        y: '0.75',
-        width: '98.5',
-        height: '6.5',
-        rx: '3.25'
-      })
-    );
-  } else {
-    svg.appendChild(
-      createSvgEl('rect', {
-        class: 'meter-track',
-        x: '0',
-        y: '0',
-        width: '100',
-        height: '8',
-        rx: '4'
-      })
-    );
-    if (clamped > 0) {
-      svg.appendChild(
-        createSvgEl('rect', {
-          class: `meter-fill--${tone}`,
-          x: '0',
-          y: '0',
-          width: String(clamped),
-          height: '8',
-          rx: '4'
-        })
-      );
-    }
-  }
-
-  return createEl(
-    'div',
-    { className: 'meter-block' },
-    createEl(
-      'div',
-      { className: 'meter-block__head' },
-      createEl('span', {}, options.label),
-      createEl('span', { className: 'meter-block__val' }, options.valueText)
-    ),
-    svg
   );
 }
 
@@ -350,84 +226,6 @@ export function createPaginationBar(options: PaginationBarOptions): HTMLElement 
   );
 }
 
-export interface AuthSplitLayoutOptions {
-  readonly headline: string;
-  readonly lead: string;
-  readonly formContent: ChildNodeInput | readonly ChildNodeInput[];
-}
-
-export function createAuthSplitLayout(options: AuthSplitLayoutOptions): HTMLElement {
-  const left = createEl(
-    'section',
-    { className: 'auth-sunlit', attrs: { 'aria-label': 'Giới thiệu Đi chợ tiện lợi' } },
-    createEl(
-      'div',
-      { className: 'auth-brand-row' },
-      createEl('div', { className: 'auth-brand-badge' }, createIcon('brand-leaf', 'lg')),
-      createEl('span', { className: 'auth-brand-name' }, 'Đi chợ tiện lợi')
-    ),
-    createEl('h1', { className: 'auth-headline' }, options.headline),
-    createEl('p', { className: 'auth-lead' }, options.lead),
-    createEl(
-      'div',
-      { className: 'auth-bento' },
-      createEl(
-        'div',
-        { className: 'bento-tile bento-tile--warn' },
-        createEl(
-          'div',
-          { className: 'bento-tile__top' },
-          createEl('span', { className: 'bento-icon bento-icon--warn' }, createIcon('clock', 'sm')),
-          'Nhắc hạn sớm'
-        ),
-        createEl(
-          'p',
-          { className: 'field-hint' },
-          'Theo dõi hạn dùng từng lô riêng biệt, ưu tiên dùng trước khi hỏng.'
-        )
-      ),
-      createEl(
-        'div',
-        { className: 'bento-tile bento-tile--family' },
-        createEl(
-          'div',
-          { className: 'bento-tile__top' },
-          createEl('span', { className: 'bento-icon bento-icon--family' }, createIcon('shield-check', 'sm')),
-          'An toàn dị ứng'
-        ),
-        createEl(
-          'p',
-          { className: 'field-hint' },
-          'Kiểm tra ràng buộc ăn uống theo quyền từng thành viên khi gợi ý món.'
-        )
-      ),
-      createEl(
-        'div',
-        { className: 'bento-tile bento-tile--wide' },
-        createEl(
-          'div',
-          { className: 'bento-tile__top' },
-          createEl('span', { className: 'bento-icon bento-icon--ok' }, createIcon('shopping-bag', 'sm')),
-          'Cả nhà cùng đi chợ đồng bộ'
-        ),
-        createBadge('Mua xong nhập thẳng vào tủ lạnh', 'ok')
-      )
-    )
-  );
-
-  const formNodes: readonly ChildNodeInput[] = Array.isArray(options.formContent)
-    ? options.formContent
-    : [options.formContent];
-
-  const right = createEl(
-    'section',
-    { className: 'auth-form-side' },
-    createEl('div', { className: 'auth-form-box' }, ...formNodes)
-  );
-
-  return createEl('div', { className: 'auth-fullbleed' }, left, right);
-}
-
 /**
  * Resolve human-readable food label from K01 FOOD options without exposing raw 36-char UUIDs.
  */
@@ -517,6 +315,93 @@ export function formatQtyWithUnit(quantity: string, unitLabel = ''): string {
   return unitLabel ? `${qty} ${unitLabel}` : qty;
 }
 
+/** Tên hoặc mã của đơn vị đo → ký hiệu. */
+const MEASURE_SYMBOLS: Readonly<Record<string, string>> = {
+  g: 'g',
+  gam: 'g',
+  kg: 'kg',
+  kilogam: 'kg',
+  mg: 'mg',
+  miligam: 'mg',
+  ml: 'ml',
+  'mililít': 'ml',
+  mililit: 'ml',
+  l: 'l',
+  'lít': 'l',
+  lit: 'l'
+};
+
+/** Mã đơn vị đếm mà máy chủ có thể trả thay cho tên. */
+const COUNT_CODE_NAMES: Readonly<Record<string, string>> = { piece: 'cái', pack: 'gói' };
+
+/**
+ * Đơn vị để hiện: đơn vị đo dùng ký hiệu (g, kg, ml, l), đơn vị đếm dùng tên ("bó", "hộp").
+ * Nhận nhãn quy đổi ("Gam (g)", "Kilogam (kg → g)", "Bó (bo)"), tên ("Gam") hoặc mã ("g", "piece").
+ */
+export function unitSymbol(label: string | null | undefined): string {
+  const raw = (label ?? '').trim();
+  const match = /^(.*?)\s*\(\s*([^\s)→]+)[^)]*\)$/.exec(raw);
+  const name = (match ? (match[1] ?? '') : raw).trim().toLocaleLowerCase('vi');
+  const code = (match?.[2] ?? '').toLowerCase();
+  return MEASURE_SYMBOLS[code] ?? MEASURE_SYMBOLS[name] ?? COUNT_CODE_NAMES[name] ?? name;
+}
+
+/** "500.000000" + "Gam" → "500 g"; "2" + "Bó (bo)" → "2 bó". */
+export function formatQty(quantity: string, unitLabel?: string | null): string {
+  return formatQtyWithUnit(quantity, unitSymbol(unitLabel));
+}
+
+// ---------------------------------------------------------------------------
+// Câu báo lỗi đời thường (AC-12): không bao giờ hiện lời của máy chủ.
+// ---------------------------------------------------------------------------
+
+export const NETWORK_TEXT = 'Chưa kết nối được máy chủ. Kiểm tra mạng rồi thử lại.';
+
+/** Mất phản hồi khi lệnh ghi có khoá chống lặp (BR-03): bấm lại gửi đúng nội dung cũ. */
+export const UNSURE_TEXT = 'Chưa nhận được trả lời. Bấm lại nút để gửi lại đúng như vừa rồi, app không ghi hai lần.';
+
+/** Mất phản hồi khi lệnh ghi không có khoá chống lặp: app đã tải lại để người dùng tự xem. */
+export const UNSURE_RELOAD_TEXT =
+  'Chưa nhận được trả lời nên chưa rõ đã lưu chưa. App đã tải lại, xem rồi làm lại nếu cần.';
+
+/** 422 PAST_COOK_DATE: ngày nấu đã qua theo giờ VN. */
+export const PAST_DATE_TEXT = 'Ngày này đã qua, chọn hôm nay hoặc ngày tới.';
+
+const STATUS_TEXT: Readonly<Record<number, string>> = {
+  401: 'Phiên đăng nhập đã hết hạn. Đăng nhập lại rồi làm tiếp.',
+  403: 'Bạn không có quyền làm việc này.',
+  404: 'Mục này không còn nữa, có thể đã bị xoá ở nơi khác.',
+  409: 'Dữ liệu vừa được sửa ở nơi khác. Tải lại rồi làm lại.'
+};
+
+export interface PlainErrorOverrides {
+  /** Câu riêng theo mã lỗi máy chủ của màn (ưu tiên nhất). */
+  readonly codes?: Readonly<Record<string, string>>;
+  /** Câu riêng theo mã HTTP, thay câu chung. */
+  readonly status?: Readonly<Record<number, string>>;
+  /** Câu khi mất mạng / mất phản hồi. */
+  readonly network?: string;
+}
+
+/**
+ * Lỗi → câu đời thường. Mất mạng, 401/403/404/409 và 429 (nêu số giây khi máy chủ báo) có câu chung;
+ * mã riêng của màn truyền qua `overrides`; còn lại dùng `fallback` theo ngữ cảnh nút vừa bấm.
+ */
+export function plainErrorText(error: unknown, fallback: string, overrides: PlainErrorOverrides = {}): string {
+  if (error instanceof ApiNetworkError) return overrides.network ?? NETWORK_TEXT;
+  if (!(error instanceof ApiHttpError)) return fallback;
+  const codes = overrides.codes ?? {};
+  if (Object.prototype.hasOwnProperty.call(codes, error.code)) return codes[error.code] ?? fallback;
+  if (error.code === 'PAST_COOK_DATE') return PAST_DATE_TEXT;
+  if (error.status === 429 && error.retryAfterSec) {
+    return `Bạn thao tác hơi nhanh. Thử lại sau ${error.retryAfterSec} giây.`;
+  }
+  const status = overrides.status ?? {};
+  if (Object.prototype.hasOwnProperty.call(status, error.status)) return status[error.status] ?? fallback;
+  if (error.status === 429) return 'Bạn thao tác hơi nhanh. Thử lại sau ít phút.';
+  return STATUS_TEXT[error.status] ?? fallback;
+}
+
 export function formatDateTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
@@ -551,34 +436,4 @@ export function pickCategoryIcon(label: string): { readonly icon: IconName; read
     return { icon: 'wheat', toneClass: 'produce-icon--veg' };
   }
   return { icon: 'utensils', toneClass: 'produce-icon--veg' };
-}
-
-/**
- * Nút chỉ hiện trên điện thoại (CSS .mobile-only): bật/tắt .is-open ở khối .mobile-collapsible
- * gần nhất, để hiện các phần tử .mobile-extra vốn bị ẩn trên màn hẹp.
- * Màn nào tự vẽ lại theo chu kỳ thì truyền `open`/`onToggle` để giữ trạng thái qua mỗi lần vẽ.
- */
-export function createMobileMoreToggle(
-  label: string,
-  ariaLabel = label,
-  open = false,
-  onToggle?: (open: boolean) => void
-): HTMLButtonElement {
-  const btn = createEl(
-    'button',
-    {
-      className: 'btn btn--sm mobile-only',
-      attrs: { type: 'button', 'aria-expanded': String(open), 'aria-label': ariaLabel },
-      on: {
-        click: () => {
-          const box = btn.closest('.mobile-collapsible');
-          const next = box?.classList.toggle('is-open') ?? false;
-          btn.setAttribute('aria-expanded', String(next));
-          onToggle?.(next);
-        }
-      }
-    },
-    label
-  ) as HTMLButtonElement;
-  return btn;
 }

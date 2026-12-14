@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e5a60">
+<title>Dọn tủ | Đi chợ tiện lợi</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="app no-tabs">
+<header class="topbar">
+  <a class="iconbtn" href="inventory.html" aria-label="Quay lại Tủ lạnh" title="Quay lại Tủ lạnh"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+  <h1 class="topbar__title">Dọn tủ</h1>
+  
+</header>
+<main class="main">
+<p class="note">Gia đình Minh Anh, 9 món cần xem. Xử lý từng món, hoặc hỏi nấu gì để dùng hết.</p>
+<div class="flash" id="da-bo-het" role="status"><p>Đã bỏ 2 món quá hạn: sữa chua, bánh mì gối.</p><a href="#">Hoàn tác</a></div><div class="flash" id="da-bo" role="status"><p>Đã ghi bỏ.</p><a href="#">Hoàn tác</a></div>
+<div class="flash" id="xong-sua-chua" role="status"><p>Đã ghi dùng hết sữa chua.</p><a href="#">Hoàn tác</a></div><div class="flash" id="xong-banh-mi" role="status"><p>Đã ghi dùng hết bánh mì gối.</p><a href="#">Hoàn tác</a></div><div class="flash" id="xong-dau-phu" role="status"><p>Đã ghi dùng hết đậu phụ.</p><a href="#">Hoàn tác</a></div><div class="flash" id="xong-ca-loc" role="status"><p>Đã ghi dùng hết cá lóc.</p><a href="#">Hoàn tác</a></div><div class="flash" id="xong-rau-ngo" role="status"><p>Đã ghi dùng hết rau ngổ.</p><a href="#">Hoàn tác</a></div><div class="flash" id="xong-ca-chua" role="status"><p>Đã ghi dùng hết cà chua.</p><a href="#">Hoàn tác</a></div><div class="flash" id="xong-thit-ba-chi" role="status"><p>Đã ghi dùng hết thịt ba chỉ.</p><a href="#">Hoàn tác</a></div><div class="flash" id="xong-hanh-la" role="status"><p>Đã ghi dùng hết hành lá.</p><a href="#">Hoàn tác</a></div><div class="flash" id="xong-trung-ga" role="status"><p>Đã ghi dùng hết trứng gà.</p><a href="#">Hoàn tác</a></div>
+<section class="sec"><div class="sec__head"><h2 class="group-h"><span class="dot dot--late" aria-hidden="true"></span>Đã quá hạn <span class="count">(2)</span></h2></div>
+<a class="btn btn--secondary btn--block" href="#bo-het">Bỏ tất cả đồ quá hạn</a>
+<ul class="list"><li class="crow"><div class="crow__main"><span class="row__title">Sữa chua</span><span class="row__meta">4 hộp <span class="fresh--late">quá hạn 2 ngày</span></span></div><div class="crow__btns"><a class="btn btn--secondary" href="#xong-sua-chua">Dùng hết</a><a class="btn btn--secondary" href="#bo-sua-chua">Bỏ</a></div></li><li class="crow"><div class="crow__main"><span class="row__title">Bánh mì gối</span><span class="row__meta">1 túi <span class="fresh--late">quá hạn 1 ngày</span></span></div><div class="crow__btns"><a class="btn btn--secondary" href="#xong-banh-mi">Dùng hết</a><a class="btn btn--secondary" href="#bo-banh-mi">Bỏ</a></div></li></ul></section>
+<section class="sec"><div class="sec__head"><h2 class="group-h"><span class="dot dot--soon" aria-hidden="true"></span>Hôm nay – ngày mai <span class="count">(4)</span></h2></div>
+
+<ul class="list"><li class="crow"><div class="crow__main"><span class="row__title">Đậu phụ</span><span class="row__meta">2 bìa <span class="fresh--soon">hết hạn hôm nay</span></span></div><div class="crow__btns"><a class="btn btn--secondary" href="#xong-dau-phu">Dùng hết</a><a class="btn btn--secondary" href="#bo-dau-phu">Bỏ</a></div></li><li class="crow"><div class="crow__main"><span class="row__title">Cá lóc</span><span class="row__meta">500 g <span class="fresh--soon">hết hạn mai</span></span></div><div class="crow__btns"><a class="btn btn--secondary" href="#xong-ca-loc">Dùng hết</a><a class="btn btn--secondary" href="#bo-ca-loc">Bỏ</a></div></li><li class="crow"><div class="crow__main"><span class="row__title">Rau ngổ</span><span class="row__meta">1 bó <span class="fresh--soon">hết hạn mai</span></span></div><div class="crow__btns"><a class="btn btn--secondary" href="#xong-rau-ngo">Dùng hết</a><a class="btn btn--secondary" href="#bo-rau-ngo">Bỏ</a></div></li><li class="crow"><div class="crow__main"><span class="row__title">Cà chua</span><span class="row__meta">4 quả <span class="fresh--soon">hết hạn mai</span></span></div><div class="crow__btns"><a class="btn btn--secondary" href="#xong-ca-chua">Dùng hết</a><a class="btn btn--secondary" href="#bo-ca-chua">Bỏ</a></div></li></ul></section>
+<section class="sec"><div class="sec__head"><h2 class="group-h"><span class="dot dot--week" aria-hidden="true"></span>Trong tuần <span class="count">(3)</span></h2></div>
+
+<ul class="list"><li class="crow"><div class="crow__main"><span class="row__title">Thịt ba chỉ</span><span class="row__meta">400 g <span class="fresh--x">còn 3 ngày</span></span></div><div class="crow__btns"><a class="btn btn--secondary" href="#xong-thit-ba-chi">Dùng hết</a><a class="btn btn--secondary" href="#bo-thit-ba-chi">Bỏ</a></div></li><li class="crow"><div class="crow__main"><span class="row__title">Hành lá</span><span class="row__meta">1 bó <span class="fresh--x">còn 4 ngày</span></span></div><div class="crow__btns"><a class="btn btn--secondary" href="#xong-hanh-la">Dùng hết</a><a class="btn btn--secondary" href="#bo-hanh-la">Bỏ</a></div></li><li class="crow"><div class="crow__main"><span class="row__title">Trứng gà</span><span class="row__meta">8 quả <span class="fresh--x">còn 6 ngày</span></span></div><div class="crow__btns"><a class="btn btn--secondary" href="#xong-trung-ga">Dùng hết</a><a class="btn btn--secondary" href="#bo-trung-ga">Bỏ</a></div></li></ul></section>
+</main>
+<div class="actionbar"><div class="actionbar__in"><a class="btn btn--primary btn--block" href="suggest-clean.html">Nấu gì để dùng hết mấy món này?</a></div></div>
+<nav class="tabbar" aria-label="Mục chính">
+  <a class="brand tabbar__brand" href="home.html"><span class="brand__mark"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span><span>Đi chợ tiện lợi</span></a>
+  <a class="tab" href="home.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><span>Hôm nay</span></a>
+  <a class="tab" href="lists.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 11-1 9"/><path d="m19 11-4-7"/><path d="M2 11h20"/><path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4"/><path d="M4.5 15.5h15"/><path d="m5 11 4-7"/><path d="m9 11 1 9"/></svg><span>Đi chợ</span></a>
+  <a class="tab" href="inventory.html" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6Z"/><path d="M5 10h14"/><path d="M15 7v6"/></svg><span>Tủ lạnh</span></a>
+  <a class="tab" href="meal-plan.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg><span>Bữa ăn</span></a>
+  <a class="tab tab--account" href="account.html"><span class="avatar" aria-hidden="true">MA</span><span>Tài khoản</span></a>
+</nav>
+<div class="sheet" id="bo-het" role="dialog" aria-labelledby="bo-het-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="bo-het-t">Bỏ 2 món đã quá hạn?</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><ul class="list"><li><div class="row row--nolead row--nochev "><span class="row__main"><span class="row__title">Sữa chua</span><span class="row__meta">quá hạn 2 ngày</span></span><span class="row__value"><b>4 hộp</b></span></div></li><li><div class="row row--nolead row--nochev "><span class="row__main"><span class="row__title">Bánh mì gối</span><span class="row__meta">quá hạn 1 ngày</span></span><span class="row__value"><b>1 túi</b></span></div></li></ul><p class="note">Lý do ghi là Hết hạn, tính vào thống kê bỏ do hết hạn.</p></div>
+    <div class="sheet__foot"><a class="btn btn--danger btn--block" href="clean.html#da-bo-het">Bỏ 2 món</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div><div class="sheet" id="bo-sua-chua" role="dialog" aria-labelledby="bo-sua-chua-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="bo-sua-chua-t">Bỏ sữa chua</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f99">Bỏ bao nhiêu?</label><div class="qty"><input class="input" id="f99" type="text" inputmode="decimal" value="4"><span class="unit">hộp</span></div></div><fieldset class="field"><legend class="label">Vì sao bỏ?</legend><div class="choices choices--stack"><label class="choice"><input type="radio" name="g100" checked><span>Hết hạn</span></label><label class="choice"><input type="radio" name="g100"><span>Hỏng, dập, có mùi</span></label><label class="choice"><input type="radio" name="g100"><span>Lý do khác</span></label></div></fieldset><div class="field"><label class="label" for="f101">Ghi chú</label><input class="input" id="f101" type="text" placeholder="Chỉ cần khi chọn Lý do khác"></div></div>
+    <div class="sheet__foot"><a class="btn btn--danger btn--block" href="clean.html#da-bo">Bỏ 4 hộp</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div>
+<div class="sheet" id="bo-banh-mi" role="dialog" aria-labelledby="bo-banh-mi-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="bo-banh-mi-t">Bỏ bánh mì gối</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f102">Bỏ bao nhiêu?</label><div class="qty"><input class="input" id="f102" type="text" inputmode="decimal" value="1"><span class="unit">túi</span></div></div><fieldset class="field"><legend class="label">Vì sao bỏ?</legend><div class="choices choices--stack"><label class="choice"><input type="radio" name="g103" checked><span>Hết hạn</span></label><label class="choice"><input type="radio" name="g103"><span>Hỏng, dập, có mùi</span></label><label class="choice"><input type="radio" name="g103"><span>Lý do khác</span></label></div></fieldset><div class="field"><label class="label" for="f104">Ghi chú</label><input class="input" id="f104" type="text" placeholder="Chỉ cần khi chọn Lý do khác"></div></div>
+    <div class="sheet__foot"><a class="btn btn--danger btn--block" href="clean.html#da-bo">Bỏ 1 túi</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div>
+<div class="sheet" id="bo-dau-phu" role="dialog" aria-labelledby="bo-dau-phu-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="bo-dau-phu-t">Bỏ đậu phụ</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f105">Bỏ bao nhiêu?</label><div class="qty"><input class="input" id="f105" type="text" inputmode="decimal" value="2"><span class="unit">bìa</span></div></div><fieldset class="field"><legend class="label">Vì sao bỏ?</legend><div class="choices choices--stack"><label class="choice"><input type="radio" name="g106"><span>Hết hạn</span></label><label class="choice"><input type="radio" name="g106" checked><span>Hỏng, dập, có mùi</span></label><label class="choice"><input type="radio" name="g106"><span>Lý do khác</span></label></div></fieldset><div class="field"><label class="label" for="f107">Ghi chú</label><input class="input" id="f107" type="text" placeholder="Chỉ cần khi chọn Lý do khác"></div></div>
+    <div class="sheet__foot"><a class="btn btn--danger btn--block" href="clean.html#da-bo">Bỏ 2 bìa</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div>
+<div class="sheet" id="bo-ca-loc" role="dialog" aria-labelledby="bo-ca-loc-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="bo-ca-loc-t">Bỏ cá lóc</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f108">Bỏ bao nhiêu?</label><div class="qty"><input class="input" id="f108" type="text" inputmode="decimal" value="500"><span class="unit">g</span></div></div><fieldset class="field"><legend class="label">Vì sao bỏ?</legend><div class="choices choices--stack"><label class="choice"><input type="radio" name="g109"><span>Hết hạn</span></label><label class="choice"><input type="radio" name="g109" checked><span>Hỏng, dập, có mùi</span></label><label class="choice"><input type="radio" name="g109"><span>Lý do khác</span></label></div></fieldset><div class="field"><label class="label" for="f110">Ghi chú</label><input class="input" id="f110" type="text" placeholder="Chỉ cần khi chọn Lý do khác"></div></div>
+    <div class="sheet__foot"><a class="btn btn--danger btn--block" href="clean.html#da-bo">Bỏ 500 g</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div>
+<div class="sheet" id="bo-rau-ngo" role="dialog" aria-labelledby="bo-rau-ngo-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="bo-rau-ngo-t">Bỏ rau ngổ</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f111">Bỏ bao nhiêu?</label><div class="qty"><input class="input" id="f111" type="text" inputmode="decimal" value="1"><span class="unit">bó</span></div></div><fieldset class="field"><legend class="label">Vì sao bỏ?</legend><div class="choices choices--stack"><label class="choice"><input type="radio" name="g112"><span>Hết hạn</span></label><label class="choice"><input type="radio" name="g112" checked><span>Hỏng, dập, có mùi</span></label><label class="choice"><input type="radio" name="g112"><span>Lý do khác</span></label></div></fieldset><div class="field"><label class="label" for="f113">Ghi chú</label><input class="input" id="f113" type="text" placeholder="Chỉ cần khi chọn Lý do khác"></div></div>
+    <div class="sheet__foot"><a class="btn btn--danger btn--block" href="clean.html#da-bo">Bỏ 1 bó</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div>
+<div class="sheet" id="bo-ca-chua" role="dialog" aria-labelledby="bo-ca-chua-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="bo-ca-chua-t">Bỏ cà chua</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f114">Bỏ bao nhiêu?</label><div class="qty"><input class="input" id="f114" type="text" inputmode="decimal" value="4"><span class="unit">quả</span></div></div><fieldset class="field"><legend class="label">Vì sao bỏ?</legend><div class="choices choices--stack"><label class="choice"><input type="radio" name="g115"><span>Hết hạn</span></label><label class="choice"><input type="radio" name="g115" checked><span>Hỏng, dập, có mùi</span></label><label class="choice"><input type="radio" name="g115"><span>Lý do khác</span></label></div></fieldset><div class="field"><label class="label" for="f116">Ghi chú</label><input class="input" id="f116" type="text" placeholder="Chỉ cần khi chọn Lý do khác"></div></div>
+    <div class="sheet__foot"><a class="btn btn--danger btn--block" href="clean.html#da-bo">Bỏ 4 quả</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div>
+<div class="sheet" id="bo-thit-ba-chi" role="dialog" aria-labelledby="bo-thit-ba-chi-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="bo-thit-ba-chi-t">Bỏ thịt ba chỉ</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f117">Bỏ bao nhiêu?</label><div class="qty"><input class="input" id="f117" type="text" inputmode="decimal" value="400"><span class="unit">g</span></div></div><fieldset class="field"><legend class="label">Vì sao bỏ?</legend><div class="choices choices--stack"><label class="choice"><input type="radio" name="g118"><span>Hết hạn</span></label><label class="choice"><input type="radio" name="g118" checked><span>Hỏng, dập, có mùi</span></label><label class="choice"><input type="radio" name="g118"><span>Lý do khác</span></label></div></fieldset><div class="field"><label class="label" for="f119">Ghi chú</label><input class="input" id="f119" type="text" placeholder="Chỉ cần khi chọn Lý do khác"></div></div>
+    <div class="sheet__foot"><a class="btn btn--danger btn--block" href="clean.html#da-bo">Bỏ 400 g</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div>
+<div class="sheet" id="bo-hanh-la" role="dialog" aria-labelledby="bo-hanh-la-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="bo-hanh-la-t">Bỏ hành lá</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f120">Bỏ bao nhiêu?</label><div class="qty"><input class="input" id="f120" type="text" inputmode="decimal" value="1"><span class="unit">bó</span></div></div><fieldset class="field"><legend class="label">Vì sao bỏ?</legend><div class="choices choices--stack"><label class="choice"><input type="radio" name="g121"><span>Hết hạn</span></label><label class="choice"><input type="radio" name="g121" checked><span>Hỏng, dập, có mùi</span></label><label class="choice"><input type="radio" name="g121"><span>Lý do khác</span></label></div></fieldset><div class="field"><label class="label" for="f122">Ghi chú</label><input class="input" id="f122" type="text" placeholder="Chỉ cần khi chọn Lý do khác"></div></div>
+    <div class="sheet__foot"><a class="btn btn--danger btn--block" href="clean.html#da-bo">Bỏ 1 bó</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div>
+<div class="sheet" id="bo-trung-ga" role="dialog" aria-labelledby="bo-trung-ga-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="bo-trung-ga-t">Bỏ trứng gà</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f123">Bỏ bao nhiêu?</label><div class="qty"><input class="input" id="f123" type="text" inputmode="decimal" value="8"><span class="unit">quả</span></div></div><fieldset class="field"><legend class="label">Vì sao bỏ?</legend><div class="choices choices--stack"><label class="choice"><input type="radio" name="g124"><span>Hết hạn</span></label><label class="choice"><input type="radio" name="g124" checked><span>Hỏng, dập, có mùi</span></label><label class="choice"><input type="radio" name="g124"><span>Lý do khác</span></label></div></fieldset><div class="field"><label class="label" for="f125">Ghi chú</label><input class="input" id="f125" type="text" placeholder="Chỉ cần khi chọn Lý do khác"></div></div>
+    <div class="sheet__foot"><a class="btn btn--danger btn--block" href="clean.html#da-bo">Bỏ 8 quả</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div>
+</body>
+</html>

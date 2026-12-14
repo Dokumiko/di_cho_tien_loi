@@ -1,41 +1,26 @@
 /**
- * UI-05 · Danh sách mua sắm (UC-05: S01, S03, S05, K01).
- * - Lọc danh sách theo kỳ (DAY/WEEK), trạng thái (DRAFT/SHOPPING/COMPLETED), khoảng ngày.
- * - Tạo danh sách mới (kỳ ngày cùng ngày, kỳ tuần 1–7 ngày, >= 1 mặt hàng, lượng > 0).
- * - Ẩn danh sách sau hộp xác nhận (giữ lịch sử).
+ * UI-05 · Đi chợ: các danh sách (UC-05, mockup-v4 lists.html).
+ * - Danh sách đang mua / đang lập là dòng; "Đã xong (n)" thu gọn.
+ * - Một nút chính "Danh sách mới" mở bảng trượt: tên, một ngày / cả tuần, ngày đi chợ, món đầu tiên
+ *   (máy chủ bắt buộc danh sách có ít nhất 1 món).
+ * Hàm kiểm dữ liệu và thêm nhanh món dùng chung với UI-06.
  */
 
 import {
   ApiClient,
-  ApiHttpError,
   ApiNetworkError,
   type CatalogOptionDto,
-  type CreateListRequestDto,
   type FoodInputDto,
   type ListStatusDto,
   type ListSummaryDto,
   type PeriodTypeDto
 } from './api-client.js';
-import {
-  createBadge,
-  createCard,
-  createEmptyState,
-  createKpiGrid,
-  createMeterBar,
-  createPageHeader,
-  createPaginationBar,
-  createSkeletonPlaceholder,
-  createStatCard,
-  type SemanticTone
-} from './components.js';
-import {
-  clearChildren,
-  createBanner,
-  createEl,
-  focusElement,
-  openConfirmDialog
-} from './dom-safe.js';
-import { createIcon } from './icons.js';
+import { UNSURE_RELOAD_TEXT, formatQtyWithUnit, plainErrorText, unitSymbol } from './components.js';
+import { clearChildren, createEl, focusElement } from './dom-safe.js';
+import { addDays, vnBusinessDate } from './home-today.js';
+import { createButton, createDot, createErrBox, createList, createListRow, openSheet, showErr } from './ui-kit.js';
+
+export { createErrBox, showErr } from './ui-kit.js';
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const DECIMAL_INPUT_REGEX = /^\d+(?:\.\d{1,12})?$/;
@@ -43,20 +28,16 @@ const DECIMAL_INPUT_REGEX = /^\d+(?:\.\d{1,12})?$/;
 export function listStatusLabel(status: ListStatusDto): string {
   switch (status) {
     case 'DRAFT':
-      return 'Nháp';
+      return 'Đang lập';
     case 'SHOPPING':
       return 'Đang mua';
     case 'COMPLETED':
-      return 'Hoàn thành';
+      return 'Đã xong';
   }
 }
 
 export function periodTypeLabel(periodType: PeriodTypeDto): string {
   return periodType === 'DAY' ? 'Ngày' : 'Tuần';
-}
-
-export function formatPeriodRange(startDate: string, endDate: string): string {
-  return startDate === endDate ? startDate : `${startDate} → ${endDate}`;
 }
 
 export function validatePositiveDecimalInput(raw: string): string | null {
@@ -137,1004 +118,312 @@ export function validateCreateListDraft(input: {
   return { valid: Object.keys(fieldErrors).length === 0, fieldErrors };
 }
 
-function listStatusTone(status: ListStatusDto): SemanticTone {
-  switch (status) {
-    case 'DRAFT':
-      return 'info';
-    case 'SHOPPING':
-      return 'warn';
-    case 'COMPLETED':
-      return 'ok';
-  }
+
+const WEEKDAYS = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+
+/** "dd/mm"; thêm "/yyyy" khi khác năm với `today`. */
+export function formatShortDate(date: string, today?: string): string {
+  const [y, m, d] = date.split('-');
+  const short = `${d ?? ''}/${m ?? ''}`;
+  return today && today.slice(0, 4) !== y ? `${short}/${y ?? ''}` : short;
 }
 
-function listStatusMeterSpec(status: ListStatusDto): {
-  readonly percent: number;
-  readonly tone: 'ok' | 'warn' | 'info';
-  readonly valueText: string;
-} {
-  switch (status) {
-    case 'DRAFT':
-      return { percent: 15, tone: 'info', valueText: 'Nháp' };
-    case 'SHOPPING':
-      return { percent: 60, tone: 'warn', valueText: 'Đang mua' };
-    case 'COMPLETED':
-      return { percent: 100, tone: 'ok', valueText: 'Hoàn thành' };
+/** "Thứ Bảy, 19/12" cho danh sách một ngày, "Tuần 14/12 – 20/12" cho cả tuần. */
+export function formatListWhen(periodType: PeriodTypeDto, startDate: string, endDate: string): string {
+  if (periodType === 'WEEK') {
+    return `Tuần ${formatShortDate(startDate)} – ${formatShortDate(endDate)}`;
   }
+  const weekday = WEEKDAYS[new Date(`${startDate}T00:00:00Z`).getUTCDay()] ?? '';
+  return `${weekday}, ${formatShortDate(startDate)}`;
 }
 
-function todayIsoDate(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+/** Ngày cuối của kỳ: một ngày thì trùng ngày đầu, cả tuần thì 7 ngày. */
+export function periodEndDate(periodType: PeriodTypeDto, startDate: string): string {
+  return periodType === 'WEEK' ? addDays(startDate, 6) : startDate;
 }
+
+/** Đơn vị ngắn của một quy đổi: "Kilogam (kg → g)" → "kg", "Bó (bo)" → "bó"; '' khi không biết. */
+export function unitFor(conversionId: string, conversions: readonly CatalogOptionDto[]): string {
+  const label = conversions.find((c) => c.id === conversionId)?.label;
+  return label ? unitSymbol(label) : '';
+}
+
+/** "2 bó", "1.5 kg": bỏ số 0 thừa của API, đơn vị lấy theo quy đổi. */
+export function formatQtyFor(quantity: string, conversionId: string, conversions: readonly CatalogOptionDto[]): string {
+  return formatQtyWithUnit(quantity, unitFor(conversionId, conversions));
+}
+
+/** Lựa chọn đơn vị cho ô chọn: chỉ ký hiệu/tên ngắn, không hiện nhãn quy đổi của máy chủ. */
+export function unitOptions(conversions: readonly CatalogOptionDto[]): { readonly value: string; readonly label: string }[] {
+  return conversions.map((c) => ({ value: c.id, label: unitSymbol(c.label) }));
+}
+
+/** Đơn vị mặc định khi thêm nhanh: đơn vị đếm (bó, quả…) trước, không có thì đơn vị đầu tiên. */
+export function pickDefaultConversionId(conversions: readonly CatalogOptionDto[]): string {
+  return (conversions.find((c) => c.dimensionCode?.startsWith('COUNT_')) ?? conversions[0])?.id ?? '';
+}
+
+/** Món thêm nhanh từ một ô gõ: khớp tên thực phẩm chuẩn (không phân biệt hoa thường), số lượng 1. */
+export function buildQuickItem(
+  rawName: string,
+  foods: readonly CatalogOptionDto[],
+  conversions: readonly CatalogOptionDto[]
+): FoodInputDto | null {
+  const name = rawName.trim();
+  if (!name) return null;
+  const key = name.toLocaleLowerCase('vi');
+  const food = foods.find((f) => f.label.trim().toLocaleLowerCase('vi') === key);
+  return {
+    foodId: food?.id ?? null,
+    enteredName: food?.label ?? name,
+    categoryOverrideId: null,
+    quantity: '1',
+    conversionId: pickDefaultConversionId(conversions)
+  };
+}
+
+const SHOPPING_ERRORS: Readonly<Record<string, string>> = {
+  VERSION_CONFLICT: 'Danh sách vừa được người khác sửa. Tải lại rồi làm lại.',
+  IDEMPOTENCY_MISMATCH: 'Món này đã được gửi với nội dung khác. Tải lại danh sách rồi xem lại.'
+};
+
+/** Câu báo lỗi cho Đi chợ, Danh sách, Cất vào tủ (AC-12: không hiện lời máy chủ). */
+export function errorText(error: unknown, fallback: string): string {
+  return plainErrorText(error, fallback, {
+    codes: SHOPPING_ERRORS,
+    status: {
+      403: 'Bạn không còn quyền sửa danh sách của nhóm này.',
+      404: 'Danh sách hoặc món này không còn nữa.'
+    }
+  });
+}
+
+export function createField(id: string, label: string, control: HTMLElement): HTMLElement {
+  return createEl('div', { className: 'field' }, createEl('label', { className: 'label', attrs: { for: id } }, label), control);
+}
+
+export function createTextInput(id: string, value: string, extra: Record<string, string> = {}): HTMLInputElement {
+  const input = createEl('input', { id, className: 'input', attrs: { type: 'text', ...extra } });
+  input.value = value;
+  return input;
+}
+
+export function createSelect(
+  id: string,
+  options: readonly { readonly value: string; readonly label: string }[],
+  value: string
+): HTMLSelectElement {
+  const select = createEl(
+    'select',
+    { id, className: 'input' },
+    ...options.map((o) => createEl('option', { attrs: { value: o.value, selected: o.value === value } }, o.label))
+  );
+  select.value = value;
+  return select;
+}
+
+/** Nhóm nút chọn (radio phủ kín ô, cao ≥ 48px). Gọi `onChange` khi chọn. */
+export function createChoices(
+  name: string,
+  legend: string,
+  options: readonly { readonly value: string; readonly label: string }[],
+  value: string,
+  onChange: (value: string) => void
+): HTMLElement {
+  return createEl(
+    'fieldset',
+    { className: 'field' },
+    createEl('legend', { className: 'label' }, legend),
+    createEl(
+      'div',
+      { className: 'choices' },
+      ...options.map((o) => {
+        const input = createEl('input', {
+          attrs: { type: 'radio', name, value: o.value },
+          on: { change: () => onChange(o.value) }
+        });
+        input.checked = o.value === value;
+        return createEl('label', { className: 'choice' }, input, createEl('span', {}, o.label));
+      })
+    )
+  );
+}
+
+export const PERIOD_CHOICES = [
+  { value: 'DAY', label: 'Một ngày' },
+  { value: 'WEEK', label: 'Cả tuần' }
+] as const;
 
 export interface Ui05ListsOptions {
   readonly container: HTMLElement;
   readonly api: ApiClient;
   readonly scopeId: string;
   readonly scopeLabel: string;
+  /** Ngày nghiệp vụ hôm nay (YYYY-MM-DD); bỏ trống thì lấy theo giờ Việt Nam. */
+  readonly today?: string;
   readonly onOpenList: (listId: string) => void;
 }
 
-interface DraftItemRow {
-  foodId: string;
-  enteredName: string;
-  categoryOverrideId: string;
-  quantity: string;
-  conversionId: string;
-}
-
 export function mountUi05Lists(options: Ui05ListsOptions): () => void {
-  const { container, api, scopeId, scopeLabel, onOpenList } = options;
+  const { container, api, scopeId, onOpenList } = options;
+  const today = options.today ?? vnBusinessDate(new Date());
   let disposed = false;
-  let loading = false;
   let lists: readonly ListSummaryDto[] = [];
-  let currentPage = 1;
-  let pageSize = 50;
-  let totalLists = 0;
   let loadError: string | null = null;
+  let loading = true;
+  let notice: string | null = null;
+  let catalog: Promise<{ foods: readonly CatalogOptionDto[]; conversions: readonly CatalogOptionDto[] }> | null = null;
 
-  let filterPeriod: '' | PeriodTypeDto = '';
-  let filterStatus: '' | ListStatusDto = '';
-  let filterFrom = '';
-  let filterTo = '';
-
-  let foods: readonly CatalogOptionDto[] = [];
-  let categories: readonly CatalogOptionDto[] = [];
-  let conversions: readonly CatalogOptionDto[] = [];
-
-  let showCreateForm = false;
-  let submitting = false;
-  let formName = '';
-  let formPeriodType: PeriodTypeDto = 'DAY';
-  let formStartDate = todayIsoDate();
-  let formEndDate = todayIsoDate();
-  let draftItems: DraftItemRow[] = [
-    { foodId: '', enteredName: '', categoryOverrideId: '', quantity: '', conversionId: '' }
-  ];
-  let formErrors: Record<string, string> = {};
-  let banner: { readonly kind: 'info' | 'success' | 'warn' | 'error'; readonly message: string } | null =
-    null;
-
-  const activeFilterCount = (): number =>
-    [filterPeriod, filterStatus, filterFrom, filterTo].filter(Boolean).length;
-  const hasActiveFilters = (): boolean => activeFilterCount() > 0;
-  // Bộ lọc gập mặc định; tự mở khi đang lọc. Giữ trạng thái vì màn vẽ lại sau mỗi lần tải.
-  let filtersOpen = false;
-
-  const loadCatalogOptions = async (): Promise<void> => {
-    try {
-      const [foodPage, catPage, convPage] = await Promise.all([
-        api.lookupActiveOptions({ kind: 'FOOD', pageSize: 100 }),
-        api.lookupActiveOptions({ kind: 'CATEGORY', pageSize: 100 }),
-        api.lookupActiveOptions({ kind: 'CONVERSION', pageSize: 100 })
-      ]);
-      if (disposed) {
-        return;
+  const loadCatalog = (): Promise<{ foods: readonly CatalogOptionDto[]; conversions: readonly CatalogOptionDto[] }> => {
+    catalog ??= Promise.all([
+      api.lookupActiveOptions({ kind: 'FOOD', pageSize: 100 }),
+      api.lookupActiveOptions({ kind: 'CONVERSION', pageSize: 100 })
+    ]).then(
+      ([foods, conversions]) => ({ foods: foods.items, conversions: conversions.items }),
+      (error: unknown) => {
+        catalog = null;
+        throw error;
       }
-      foods = foodPage.items;
-      categories = catPage.items;
-      conversions = convPage.items;
-      if (draftItems[0] && !draftItems[0].conversionId && conversions[0]) {
-        draftItems[0].conversionId = conversions[0].id;
-      }
-      render();
-    } catch {
-      // Non-fatal; user can retry when opening create form
-    }
+    );
+    return catalog;
   };
 
-  const loadLists = async (targetPage = currentPage): Promise<void> => {
-    currentPage = targetPage;
-    loading = true;
-    loadError = null;
-    render();
+  const loadLists = async (): Promise<void> => {
     try {
-      const page = await api.listShoppingLists(scopeId, {
-        periodType: filterPeriod || undefined,
-        status: filterStatus || undefined,
-        fromDate: filterFrom || undefined,
-        toDate: filterTo || undefined,
-        page: currentPage,
-        pageSize
-      });
-      if (disposed) {
-        return;
-      }
+      const page = await api.listShoppingLists(scopeId, { page: 1, pageSize: 100 });
+      if (disposed) return;
       lists = page.items;
-      currentPage = page.page;
-      pageSize = page.pageSize;
-      totalLists = page.total;
+      loadError = null;
     } catch (error) {
-      if (disposed) {
-        return;
-      }
-      if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-        loadError = error.message;
-      } else {
-        loadError = 'Không tải được danh sách mua sắm.';
-      }
-    } finally {
-      if (!disposed) {
-        loading = false;
-        render();
-      }
+      if (disposed) return;
+      loadError = errorText(error, 'Không tải được danh sách đi chợ.');
     }
-  };
-
-  const handleHideList = (list: ListSummaryDto, triggerEl: HTMLElement): void => {
-    openConfirmDialog({
-      title: `Ẩn danh sách “${list.name}”?`,
-      message: 'Danh sách sẽ được ẩn khỏi danh mục làm việc; lịch sử mua và lô kho đã nhập vẫn được giữ.',
-      confirmLabel: 'Xác nhận ẩn',
-      danger: true,
-      triggerEl,
-      onConfirm: async () => {
-        try {
-          await api.hideShoppingList(scopeId, list.listId, {
-            expectedListVersion: list.version,
-            confirmed: true
-          });
-          banner = { kind: 'success', message: `Đã ẩn danh sách “${list.name}”.` };
-          await loadLists();
-        } catch (error) {
-          if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-            banner = { kind: 'error', message: error.message };
-            if (error instanceof ApiHttpError && error.status === 409) {
-              await loadLists();
-            } else {
-              render();
-            }
-          }
-        }
-      }
-    });
-  };
-
-  const handleCreateSubmit = async (event: Event): Promise<void> => {
-    event.preventDefault();
-    if (submitting) {
-      return;
-    }
-    const validation = validateCreateListDraft({
-      name: formName,
-      periodType: formPeriodType,
-      startDate: formStartDate,
-      endDate: formEndDate,
-      items: draftItems
-    });
-    if (!validation.valid) {
-      formErrors = validation.fieldErrors;
-      banner = { kind: 'error', message: 'Vui lòng kiểm tra lại các trường bị lỗi.' };
-      render();
-      return;
-    }
-
-    submitting = true;
-    formErrors = {};
-    banner = null;
+    loading = false;
     render();
+  };
 
-    const payload: CreateListRequestDto = {
-      name: formName.trim(),
-      periodType: formPeriodType,
-      startDate: formStartDate,
-      endDate: formEndDate,
-      items: draftItems.map(
-        (row): FoodInputDto => ({
-          foodId: row.foodId || null,
-          enteredName: row.enteredName.trim(),
-          categoryOverrideId: row.categoryOverrideId || null,
-          quantity: row.quantity.trim(),
-          conversionId: row.conversionId
-        })
-      )
+  const listRow = (list: ListSummaryDto): HTMLLIElement =>
+    createListRow({
+      title: list.name,
+      meta: `${formatListWhen(list.periodType, list.startDate, list.endDate)}. ${listStatusLabel(list.status)}`,
+      lead: list.status === 'COMPLETED' ? undefined : createDot(list.status === 'SHOPPING' ? 'soon' : 'later'),
+      onClick: () => onOpenList(list.listId)
+    });
+
+  const openNewListSheet = (): void => {
+    notice = null;
+    let periodType: PeriodTypeDto = 'DAY';
+    let busy = false;
+    const name = createTextInput('new-name', '', { placeholder: 'Ví dụ: Đi chợ cuối tuần', maxlength: '120' });
+    const date = createEl('input', { id: 'new-date', className: 'input', attrs: { type: 'date' } });
+    date.value = today;
+    const first = createTextInput('new-first', '', { placeholder: 'Ví dụ: rau muống' });
+    const error = createErrBox();
+
+    const submit = async (): Promise<void> => {
+      if (busy) return;
+      const startDate = date.value.trim();
+      const draft = {
+        name: name.value,
+        periodType,
+        startDate,
+        endDate: ISO_DATE_REGEX.test(startDate) ? periodEndDate(periodType, startDate) : startDate
+      };
+      if (!draft.name.trim()) return showErr(error, 'Nhập tên danh sách.');
+      if (!first.value.trim()) return showErr(error, 'Nhập ít nhất một món cần mua.');
+      const check = validateCreateListDraft({
+        ...draft,
+        items: [{ enteredName: first.value, quantity: '1', conversionId: 'chưa-chọn' }]
+      });
+      if (check.fieldErrors.name) return showErr(error, check.fieldErrors.name);
+      if (check.fieldErrors.endDate) return showErr(error, 'Chọn ngày đi chợ.');
+      busy = true;
+      showErr(error, null);
+      try {
+        const { foods, conversions } = await loadCatalog();
+        const firstItem = buildQuickItem(first.value, foods, conversions);
+        if (!firstItem?.conversionId) {
+          showErr(error, 'Chưa có đơn vị đo nào để thêm món. Thử lại sau.');
+          return;
+        }
+        const created = await api.createShoppingList(scopeId, { ...draft, name: draft.name.trim(), items: [firstItem] });
+        if (disposed) return;
+        handle.close();
+        onOpenList(created.listId);
+      } catch (err) {
+        if (disposed) return;
+        if (err instanceof ApiNetworkError) {
+          // Không có khoá chống lặp: tải lại để người dùng thấy danh sách đã tạo hay chưa rồi mới làm lại.
+          handle.close();
+          notice = UNSURE_RELOAD_TEXT;
+          await loadLists();
+          return;
+        }
+        showErr(error, errorText(err, 'Chưa tạo được danh sách. Thử lại sau.'));
+      } finally {
+        busy = false;
+      }
     };
 
-    try {
-      const created = await api.createShoppingList(scopeId, payload);
-      if (disposed) {
-        return;
-      }
-      showCreateForm = false;
-      formName = '';
-      draftItems = [
-        {
-          foodId: '',
-          enteredName: '',
-          categoryOverrideId: '',
-          quantity: '',
-          conversionId: conversions[0]?.id ?? ''
-        }
-      ];
-      banner = { kind: 'success', message: 'Đã tạo danh sách mua sắm mới.' };
-      await loadLists();
-      onOpenList(created.listId);
-    } catch (error) {
-      if (disposed) {
-        return;
-      }
-      if (error instanceof ApiHttpError) {
-        const nextErrors: Record<string, string> = {};
-        for (const fe of error.fieldErrors) {
-          nextErrors[fe.field] = fe.message;
-        }
-        formErrors = nextErrors;
-        banner = { kind: 'error', message: error.message };
-      } else if (error instanceof ApiNetworkError) {
-        banner = { kind: 'error', message: error.message };
-      }
-    } finally {
-      if (!disposed) {
-        submitting = false;
-        render();
-      }
-    }
-  };
-
-  const openCreateForm = (): void => {
-    showCreateForm = true;
-    render();
-    focusElement(container.querySelector<HTMLElement>('#ui05-create-name'));
-  };
-
-  const renderCreateForm = (): HTMLElement => {
-    const form = createEl('form', {
-      className: 'stack-md',
-      attrs: { novalidate: true },
-      on: { submit: (e) => void handleCreateSubmit(e) }
+    const handle = openSheet({
+      title: 'Danh sách mới',
+      body: [
+        createField('new-name', 'Tên danh sách', name),
+        createChoices('new-period', 'Đi chợ cho', PERIOD_CHOICES, periodType, (v) => {
+          periodType = v as PeriodTypeDto;
+        }),
+        createField('new-date', 'Ngày đi chợ', date),
+        createField('new-first', 'Món đầu tiên', first),
+        error
+      ],
+      foot: [
+        createButton('Tạo danh sách', { kind: 'primary', block: true, onClick: () => void submit() }),
+        createButton('Huỷ', { kind: 'text', block: true, onClick: () => handle.close() })
+      ]
     });
-
-    const nameInput = createEl('input', {
-      id: 'ui05-create-name',
-      className: 'input',
-      attrs: {
-        type: 'text',
-        value: formName,
-        placeholder: 'Ví dụ: Chợ cuối tuần',
-        'aria-invalid': formErrors.name ? 'true' : undefined
-      },
-      on: {
-        input: (e) => {
-          formName = (e.target as HTMLInputElement).value;
-        }
-      }
-    });
-
-    const periodSelect = createEl(
-      'select',
-      {
-        id: 'ui05-create-period',
-        className: 'input',
-        on: {
-          change: (e) => {
-            formPeriodType = (e.target as HTMLSelectElement).value as PeriodTypeDto;
-            if (formPeriodType === 'DAY') {
-              formEndDate = formStartDate;
-            }
-            render();
-          }
-        }
-      },
-      createEl('option', { attrs: { value: 'DAY', selected: formPeriodType === 'DAY' } }, 'Kỳ ngày'),
-      createEl('option', { attrs: { value: 'WEEK', selected: formPeriodType === 'WEEK' } }, 'Kỳ tuần (1–7 ngày)')
-    );
-
-    const startInput = createEl('input', {
-      id: 'ui05-create-start',
-      className: 'input',
-      attrs: { type: 'date', value: formStartDate },
-      on: {
-        change: (e) => {
-          formStartDate = (e.target as HTMLInputElement).value;
-          if (formPeriodType === 'DAY') {
-            formEndDate = formStartDate;
-            render();
-          }
-        }
-      }
-    });
-
-    const endInput = createEl('input', {
-      id: 'ui05-create-end',
-      className: 'input',
-      attrs: {
-        type: 'date',
-        value: formEndDate,
-        'aria-invalid': formErrors.endDate ? 'true' : undefined
-      },
-      on: {
-        change: (e) => {
-          formEndDate = (e.target as HTMLInputElement).value;
-        }
-      }
-    });
-
-    form.appendChild(
-      createEl(
-        'div',
-        { className: 'fields' },
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui05-create-name' } }, 'Tên danh sách'),
-          nameInput,
-          formErrors.name ? createEl('span', { className: 'field-error' }, formErrors.name) : null
-        ),
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui05-create-period' } }, 'Loại kỳ'),
-          periodSelect
-        ),
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui05-create-start' } }, 'Từ ngày'),
-          startInput
-        ),
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui05-create-end' } }, 'Đến ngày'),
-          endInput,
-          formErrors.endDate ? createEl('span', { className: 'field-error' }, formErrors.endDate) : null
-        )
-      )
-    );
-
-    form.appendChild(
-      createEl(
-        'div',
-        { className: 'card__head' },
-        createEl('h3', {}, `Mặt hàng cần mua (${draftItems.length} dòng)`),
-        createBadge('Tối thiểu 1 mặt hàng', 'info')
-      )
-    );
-    if (formErrors.items) {
-      form.appendChild(createEl('p', { className: 'field-error' }, formErrors.items));
-    }
-
-    draftItems.forEach((row, idx) => {
-      const foodSelect = createEl(
-        'select',
-        {
-          className: 'input',
-          attrs: { 'aria-label': `Thực phẩm chuẩn dòng ${idx + 1}` },
-          on: {
-            change: (e) => {
-              const selectedId = (e.target as HTMLSelectElement).value;
-              row.foodId = selectedId;
-              const matched = foods.find((f) => f.id === selectedId);
-              if (matched) {
-                row.enteredName = matched.label;
-              }
-              render();
-            }
-          }
-        },
-        createEl('option', { attrs: { value: '' } }, '— Nhập tự do (nhóm Khác) —'),
-        ...foods.map((f) =>
-          createEl('option', { attrs: { value: f.id, selected: row.foodId === f.id } }, f.label)
-        )
-      );
-
-      const enteredNameInput = createEl('input', {
-        className: 'input',
-        attrs: {
-          type: 'text',
-          value: row.enteredName,
-          placeholder: 'Tên mặt hàng',
-          'aria-invalid': formErrors[`items[${idx}].enteredName`] ? 'true' : undefined
-        },
-        on: {
-          input: (e) => {
-            row.enteredName = (e.target as HTMLInputElement).value;
-          }
-        }
-      });
-
-      const qtyInput = createEl('input', {
-        className: 'input',
-        attrs: {
-          type: 'text',
-          inputmode: 'decimal',
-          value: row.quantity,
-          placeholder: 'Ví dụ: 500',
-          'aria-invalid': formErrors[`items[${idx}].quantity`] ? 'true' : undefined
-        },
-        on: {
-          input: (e) => {
-            row.quantity = (e.target as HTMLInputElement).value;
-          }
-        }
-      });
-
-      const convSelect = createEl(
-        'select',
-        {
-          className: 'input',
-          attrs: {
-            'aria-label': `Đơn vị dòng ${idx + 1}`,
-            'aria-invalid': formErrors[`items[${idx}].conversionId`] ? 'true' : undefined
-          },
-          on: {
-            change: (e) => {
-              row.conversionId = (e.target as HTMLSelectElement).value;
-            }
-          }
-        },
-        createEl('option', { attrs: { value: '' } }, '— Chọn đơn vị —'),
-        ...conversions.map((c) =>
-          createEl(
-            'option',
-            { attrs: { value: c.id, selected: row.conversionId === c.id } },
-            c.label
-          )
-        )
-      );
-
-      const catSelect = createEl(
-        'select',
-        {
-          className: 'input',
-          attrs: { 'aria-label': `Nhóm thực phẩm dòng ${idx + 1}` },
-          on: {
-            change: (e) => {
-              row.categoryOverrideId = (e.target as HTMLSelectElement).value;
-            }
-          }
-        },
-        createEl('option', { attrs: { value: '' } }, 'Mặc định theo thực phẩm'),
-        ...categories.map((cat) =>
-          createEl(
-            'option',
-            { attrs: { value: cat.id, selected: row.categoryOverrideId === cat.id } },
-            cat.label
-          )
-        )
-      );
-
-      const card = createEl(
-        'div',
-        { className: 'item-row-card' },
-        createEl(
-          'div',
-          { className: 'fields' },
-          createEl('div', { className: 'field-group' }, createEl('label', {}, 'Thực phẩm chuẩn'), foodSelect),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', {}, 'Tên hiển thị'),
-            enteredNameInput,
-            formErrors[`items[${idx}].enteredName`]
-              ? createEl('span', { className: 'field-error' }, formErrors[`items[${idx}].enteredName`])
-              : null
-          ),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', {}, 'Số lượng'),
-            qtyInput,
-            formErrors[`items[${idx}].quantity`]
-              ? createEl('span', { className: 'field-error' }, formErrors[`items[${idx}].quantity`])
-              : null
-          ),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', {}, 'Đơn vị quy đổi'),
-            convSelect,
-            formErrors[`items[${idx}].conversionId`]
-              ? createEl('span', { className: 'field-error' }, formErrors[`items[${idx}].conversionId`])
-              : null
-          ),
-          createEl('div', { className: 'field-group' }, createEl('label', {}, 'Ghi đè danh mục (tùy chọn)'), catSelect)
-        ),
-        draftItems.length > 1
-          ? createEl(
-              'div',
-              { className: 'actions' },
-              createEl(
-                'button',
-                {
-                  className: 'btn btn--sm',
-                  attrs: { type: 'button' },
-                  on: {
-                    click: () => {
-                      draftItems = draftItems.filter((_, i) => i !== idx);
-                      render();
-                    }
-                  }
-                },
-                createIcon('trash', 'sm'),
-                'Xóa dòng này'
-              )
-            )
-          : null
-      );
-      form.appendChild(card);
-    });
-
-    form.appendChild(
-      createEl(
-        'div',
-        { className: 'actions' },
-        createEl(
-          'button',
-          {
-            className: 'btn',
-            attrs: { type: 'button', disabled: submitting },
-            on: {
-              click: () => {
-                draftItems = [
-                  ...draftItems,
-                  {
-                    foodId: '',
-                    enteredName: '',
-                    categoryOverrideId: '',
-                    quantity: '',
-                    conversionId: conversions[0]?.id ?? ''
-                  }
-                ];
-                render();
-              }
-            }
-          },
-          createIcon('plus', 'sm'),
-          'Thêm dòng mặt hàng'
-        ),
-        createEl(
-          'button',
-          {
-            className: 'btn',
-            attrs: { type: 'button', disabled: submitting },
-            on: {
-              click: () => {
-                showCreateForm = false;
-                formErrors = {};
-                render();
-              }
-            }
-          },
-          'Hủy'
-        ),
-        createEl(
-          'button',
-          {
-            className: 'btn btn--primary',
-            attrs: { type: 'submit', disabled: submitting }
-          },
-          createIcon('check-circle', 'sm'),
-          submitting ? 'Đang tạo…' : 'Lưu danh sách'
-        )
-      )
-    );
-
-    return createCard({
-      title: 'Tạo danh sách mua sắm mới',
-      subtitle: 'Kỳ ngày trùng ngày bắt đầu và kết thúc; kỳ tuần kéo dài 1–7 ngày.',
-      body: form
-    });
+    focusElement(name);
+    void loadCatalog().catch(() => undefined);
   };
 
   const render = (): void => {
     clearChildren(container);
+    const root = createEl('div', { className: 'shop' });
+    root.appendChild(createEl('div', { className: 'head' }, createEl('h1', { attrs: { tabindex: '-1' } }, 'Đi chợ')));
+    if (notice) root.appendChild(createEl('p', { className: 'notice', attrs: { role: 'status' } }, notice));
 
-    const root = createEl('div', { className: 'stack-lg' });
-
-    const createToggleBtn = createEl(
-      'button',
-      {
-        className: 'btn btn--primary',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            if (showCreateForm) {
-              showCreateForm = false;
-              render();
-            } else {
-              openCreateForm();
-            }
-          }
-        }
-      },
-      createIcon(showCreateForm ? 'x' : 'plus', 'sm'),
-      showCreateForm ? 'Đóng biểu mẫu tạo' : 'Tạo danh sách mới'
-    );
-
-    const reloadBtn = createEl(
-      'button',
-      {
-        className: 'btn btn-reload',
-        attrs: { type: 'button', disabled: loading },
-        on: { click: () => void loadLists() }
-      },
-      createIcon('refresh', 'sm'),
-      'Tải lại'
-    );
-
-    root.appendChild(
-      createPageHeader({
-        title: 'Danh sách mua sắm',
-        subtitle: 'Lập và theo dõi danh sách đi chợ theo ngày hoặc tuần, mua xong nhập thẳng vào kho.',
-        scopeLabel,
-        actions: [createToggleBtn, reloadBtn]
-      })
-    );
-
-    if (banner) {
-      root.appendChild(createBanner(banner.kind, banner.message));
-    }
-
-    // KPI summary by status
-    const draftCount = lists.filter((l) => l.status === 'DRAFT').length;
-    const shoppingCount = lists.filter((l) => l.status === 'SHOPPING').length;
-    const completedCount = lists.filter((l) => l.status === 'COMPLETED').length;
-
-    root.appendChild(
-      createKpiGrid([
-        createStatCard({
-          label: 'Nháp',
-          value: String(draftCount),
-          hint: 'Chưa bắt đầu mua',
-          tone: 'info',
-          icon: 'calendar'
-        }),
-        createStatCard({
-          label: 'Đang mua',
-          value: String(shoppingCount),
-          hint: 'Đang đi chợ đồng bộ',
-          tone: 'warn',
-          icon: 'shopping-bag'
-        }),
-        createStatCard({
-          label: 'Hoàn thành',
-          value: String(completedCount),
-          hint: 'Đã mua đủ mặt hàng',
-          tone: 'ok',
-          icon: 'check-circle'
-        })
-      ])
-    );
-
-    // Create form (if toggled open)
-    if (showCreateForm) {
-      root.appendChild(renderCreateForm());
-    }
-
-    // Filter card
-    const periodFilterEl = createEl(
-      'select',
-      {
-        id: 'ui05-filter-period',
-        className: 'input',
-        on: {
-          change: (e) => {
-            filterPeriod = (e.target as HTMLSelectElement).value as '' | PeriodTypeDto;
-            void loadLists(1);
-          }
-        }
-      },
-      createEl('option', { attrs: { value: '', selected: filterPeriod === '' } }, 'Tất cả kỳ'),
-      createEl('option', { attrs: { value: 'DAY', selected: filterPeriod === 'DAY' } }, 'Ngày'),
-      createEl('option', { attrs: { value: 'WEEK', selected: filterPeriod === 'WEEK' } }, 'Tuần')
-    );
-
-    const statusFilterEl = createEl(
-      'select',
-      {
-        id: 'ui05-filter-status',
-        className: 'input',
-        on: {
-          change: (e) => {
-            filterStatus = (e.target as HTMLSelectElement).value as '' | ListStatusDto;
-            void loadLists(1);
-          }
-        }
-      },
-      createEl('option', { attrs: { value: '', selected: filterStatus === '' } }, 'Tất cả trạng thái'),
-      createEl('option', { attrs: { value: 'DRAFT', selected: filterStatus === 'DRAFT' } }, 'Nháp'),
-      createEl('option', { attrs: { value: 'SHOPPING', selected: filterStatus === 'SHOPPING' } }, 'Đang mua'),
-      createEl('option', { attrs: { value: 'COMPLETED', selected: filterStatus === 'COMPLETED' } }, 'Hoàn thành')
-    );
-
-    const fromInput = createEl('input', {
-      id: 'ui05-filter-from',
-      className: 'input',
-      attrs: { type: 'date', value: filterFrom },
-      on: {
-        change: (e) => {
-          filterFrom = (e.target as HTMLInputElement).value;
-          void loadLists(1);
-        }
-      }
-    });
-
-    const toInput = createEl('input', {
-      id: 'ui05-filter-to',
-      className: 'input',
-      attrs: { type: 'date', value: filterTo },
-      on: {
-        change: (e) => {
-          filterTo = (e.target as HTMLInputElement).value;
-          void loadLists(1);
-        }
-      }
-    });
-
-    const clearFilterBtn = hasActiveFilters()
-      ? createEl(
-          'button',
-          {
-            className: 'btn btn--sm',
-            attrs: { type: 'button' },
-            on: {
-              click: () => {
-                filterPeriod = '';
-                filterStatus = '';
-                filterFrom = '';
-                filterTo = '';
-                void loadLists(1);
-              }
-            }
-          },
-          createIcon('x', 'sm'),
-          'Xóa bộ lọc'
-        )
-      : null;
-
-    const filterCount = activeFilterCount();
-    root.appendChild(
-      createEl(
-        'details',
-        {
-          className: 'card filter-details',
-          attrs: { open: filtersOpen || filterCount > 0 ? true : undefined },
-          on: {
-            toggle: (e) => {
-              filtersOpen = (e.currentTarget as HTMLDetailsElement).open;
-            }
-          }
-        },
-        createEl(
-          'summary',
-          { className: 'btn btn--sm' },
-          createIcon('sliders', 'sm'),
-          filterCount > 0 ? `Lọc (${filterCount})` : 'Lọc'
-        ),
-        createEl(
-          'div',
-          { className: 'fields' },
-          createEl('div', { className: 'field-group' }, createEl('label', { attrs: { for: 'ui05-filter-period' } }, 'Kỳ'), periodFilterEl),
-          createEl('div', { className: 'field-group' }, createEl('label', { attrs: { for: 'ui05-filter-status' } }, 'Trạng thái'), statusFilterEl),
-          createEl('div', { className: 'field-group' }, createEl('label', { attrs: { for: 'ui05-filter-from' } }, 'Từ ngày'), fromInput),
-          createEl('div', { className: 'field-group' }, createEl('label', { attrs: { for: 'ui05-filter-to' } }, 'Đến ngày'), toInput)
-        ),
-        clearFilterBtn
-      )
-    );
-
-    // Main list area
     if (loading) {
-      root.appendChild(createSkeletonPlaceholder('Đang tải danh sách mua sắm…', 4));
+      root.appendChild(createEl('p', { className: 'shop__muted', attrs: { role: 'status' } }, 'Đang tải danh sách…'));
     } else if (loadError) {
-      root.appendChild(
-        createCard({
-          body: [
-            createBanner('error', loadError),
-            createEl(
-              'div',
-              { className: 'actions' },
-              createEl(
-                'button',
-                { className: 'btn btn--primary', attrs: { type: 'button' }, on: { click: () => void loadLists() } },
-                createIcon('refresh', 'sm'),
-                'Thử tải lại'
-              )
-            )
-          ]
-        })
-      );
-    } else if (lists.length === 0) {
-      const emptyAction = hasActiveFilters()
-        ? createEl(
-            'button',
-            {
-              className: 'btn',
-              attrs: { type: 'button' },
-              on: {
-                click: () => {
-                  filterPeriod = '';
-                  filterStatus = '';
-                  filterFrom = '';
-                  filterTo = '';
-                  void loadLists();
-                }
-              }
-            },
-            'Xóa bộ lọc để xem tất cả'
-          )
-        : createEl(
-            'button',
-            {
-              className: 'btn btn--primary',
-              attrs: { type: 'button' },
-              on: { click: () => openCreateForm() }
-            },
-            createIcon('plus', 'sm'),
-            'Tạo danh sách đầu tiên'
-          );
-
-      root.appendChild(
-        createEmptyState({
-          icon: 'shopping-bag',
-          title: hasActiveFilters()
-            ? 'Không có danh sách phù hợp bộ lọc'
-            : 'Chưa có danh sách mua sắm nào',
-          description: hasActiveFilters()
-            ? 'Hãy thử đổi khoảng ngày, loại kỳ hoặc xóa bộ lọc hiện tại.'
-            : 'Tạo danh sách đi chợ theo ngày hoặc tuần để cả nhà cùng đánh dấu khi mua.',
-          action: emptyAction
-        })
-      );
+      root.appendChild(createEl('p', { className: 'errbox', attrs: { role: 'alert' } }, loadError));
+      root.appendChild(createButton('Thử lại', { kind: 'secondary', onClick: () => void loadLists() }));
     } else {
-      const tbody = createEl('tbody');
-      // Danh sách đang đi chợ lên đầu (sort ổn định, giữ thứ tự server cho phần còn lại).
-      const ordered = [...lists].sort(
-        (a, b) => Number(b.status === 'SHOPPING') - Number(a.status === 'SHOPPING')
-      );
-      for (const item of ordered) {
-        const meterSpec = listStatusMeterSpec(item.status);
-        const openBtn = createEl(
-          'button',
-          {
-            className: 'btn btn--primary btn--sm',
-            attrs: { type: 'button' },
-            on: { click: () => onOpenList(item.listId) }
-          },
-          'Mở chi tiết'
+      const active = lists
+        .filter((l) => l.status !== 'COMPLETED')
+        .sort((a, b) => Number(b.status === 'SHOPPING') - Number(a.status === 'SHOPPING'));
+      const done = lists.filter((l) => l.status === 'COMPLETED');
+      if (active.length > 0) {
+        root.appendChild(createList(active.map(listRow), 'Danh sách đang dùng'));
+      } else {
+        root.appendChild(
+          createEl('p', { className: 'shop__muted' }, 'Chưa có danh sách nào đang dùng. Tạo danh sách cho ngày hoặc tuần đi chợ.')
         );
-        const hideBtn = createEl(
-          'button',
-          {
-            className: 'btn btn--sm',
-            attrs: { type: 'button' },
-            on: { click: (e) => handleHideList(item, e.currentTarget as HTMLElement) }
-          },
-          'Ẩn'
-        );
-
-        tbody.appendChild(
+      }
+      root.appendChild(createButton('Danh sách mới', { kind: 'primary', block: true, onClick: openNewListSheet }));
+      if (done.length > 0) {
+        root.appendChild(
           createEl(
-            'tr',
-            {
-              className: 'list-row',
-              attrs: { tabindex: '0' },
-              on: {
-                // Điện thoại: chạm cả thẻ để mở (nút "Mở chi tiết" bị ẩn ở màn hẹp).
-                click: (e) => {
-                  if (!(e.target as HTMLElement).closest('button') && window.matchMedia('(max-width: 600px)').matches) {
-                    onOpenList(item.listId);
-                  }
-                },
-                keydown: (e) => {
-                  const ke = e as KeyboardEvent;
-                  if (
-                    (ke.key === 'Enter' || ke.key === ' ') &&
-                    ke.target === ke.currentTarget &&
-                    window.matchMedia('(max-width: 600px)').matches
-                  ) {
-                    ke.preventDefault();
-                    onOpenList(item.listId);
-                  }
-                }
-              }
-            },
-            createEl(
-              'td',
-              { className: 'list-row__name', attrs: { 'data-label': 'Danh sách' } },
-              createEl(
-                'div',
-                { className: 'list-title-cell' },
-                createEl('strong', {}, item.name)
-              )
-            ),
-            createEl(
-              'td',
-              { className: 'list-row__period', attrs: { 'data-label': 'Kỳ' } },
-              createEl(
-                'div',
-                { className: 'list-period-cell' },
-                createBadge(periodTypeLabel(item.periodType), 'muted'),
-                createEl('span', { className: 'tabular' }, formatPeriodRange(item.startDate, item.endDate))
-              )
-            ),
-            createEl(
-              'td',
-              { className: 'list-row__status', attrs: { 'data-label': 'Trạng thái' } },
-              createEl(
-                'div',
-                { className: 'list-progress-cell' },
-                createBadge(listStatusLabel(item.status), listStatusTone(item.status)),
-                createMeterBar({
-                  percent: meterSpec.percent,
-                  tone: meterSpec.tone,
-                  label: 'Giai đoạn',
-                  valueText: meterSpec.valueText
-                })
-              )
-            ),
-            createEl(
-              'td',
-              { className: 'desktop-only', attrs: { 'data-label': 'Thao tác' } },
-              createEl('div', { className: 'actions' }, openBtn, hideBtn)
-            )
+            'details',
+            { className: 'more' },
+            createEl('summary', {}, `Đã xong (${done.length})`),
+            createList(done.map(listRow), 'Danh sách đã xong')
           )
         );
       }
-
-      root.appendChild(
-        createCard({
-          title: `Danh sách hiện có (${totalLists || lists.length})`,
-          body: createEl(
-            'table',
-            { className: 'data-table list-table' },
-            createEl(
-              'thead',
-              {},
-              createEl(
-                'tr',
-                {},
-                createEl('th', { attrs: { scope: 'col' } }, 'Danh sách'),
-                createEl('th', { attrs: { scope: 'col' } }, 'Kỳ'),
-                createEl('th', { attrs: { scope: 'col' } }, 'Trạng thái & tiến độ'),
-                createEl('th', { attrs: { scope: 'col' } }, 'Thao tác')
-              )
-            ),
-            tbody
-          ),
-          footer: createPaginationBar({
-            page: currentPage,
-            pageSize,
-            total: totalLists,
-            disabled: loading,
-            onPageChange: (nextPage) => {
-              void loadLists(nextPage);
-            }
-          })
-        })
-      );
     }
-
     container.appendChild(root);
   };
 
   render();
-  void loadCatalogOptions();
   void loadLists();
 
   return () => {

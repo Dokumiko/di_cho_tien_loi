@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e5a60">
+<title>Thực đơn | Đi chợ tiện lợi</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="app split">
+<header class="topbar">
+  <a class="iconbtn" href="account.html" aria-label="Tài khoản của Minh Anh" title="Tài khoản"><span class="avatar" aria-hidden="true">MA</span></a>
+  <span class="topbar__spacer"></span>
+  <span class="topbar__scope"><a class="scope" href="#nhom">Đang xem: <b>Gia đình Minh Anh</b><svg class="ic ic--16" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></a></span>
+  <a class="iconbtn" href="notifications.html" aria-label="Thông báo, 3 chưa đọc" title="Thông báo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg><span class="badge" aria-hidden="true">3</span></a>
+</header>
+<main class="main">
+<div class="head">
+  <h1>Bữa ăn</h1>
+  
+  <a class="scope" href="#nhom">Đang xem: <b>Gia đình Minh Anh</b><svg class="ic ic--16" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></a>
+</div>
+<nav class="seg" aria-label="Bữa ăn"><a href="meal-plan.html" aria-current="page">Thực đơn</a><a href="recipes.html">Món ăn</a></nav>
+<div class="flash" id="da-them" role="status"><p>Đã thêm món vào thực đơn.</p><a href="#">Hoàn tác</a></div><div class="flash" id="da-nhan" role="status"><p>Đã thêm 3 món gợi ý vào thực đơn.</p><a href="#">Hoàn tác</a></div><div class="flash" id="da-luu" role="status"><p>Đã lưu khẩu phần.</p></div><div class="flash" id="da-bo-mon" role="status"><p>Đã bỏ món khỏi bữa.</p><a href="#">Hoàn tác</a></div><div class="flash" id="da-chot" role="status"><p>Đã chốt thực đơn tuần 14/12 – 20/12. Vẫn sửa được.</p></div>
+<div class="weeknav"><a class="iconbtn" href="meal-plan.html" aria-label="Tuần trước" title="Tuần trước"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a><p><b>Tuần 14/12 – 20/12</b><span class="note">Nháp, 4 bữa tối còn trống</span></p><a class="iconbtn" href="meal-plan.html" aria-label="Tuần sau" title="Tuần sau"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></div>
+<ul class="list"><li><a class="row " href="shortage.html"><span class="row__lead"><span class="dot dot--soon" aria-hidden="true"></span></span><span class="row__main"><span class="row__title">Thiếu 6 nguyên liệu cho tuần này</span><span class="row__meta">Xem và thêm vào danh sách đi chợ</span></span><span class="row__value"></span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li></ul>
+<a class="btn btn--secondary btn--block" href="week-suggest.html">Gợi ý món cho 4 bữa trống</a>
+<section class="sec day"><h2>Thứ Hai, 14/12</h2><ul class="list"><li><a class="row row--nolead " href="#m-thit-kho"><span class="row__main"><span class="row__title">Thịt kho trứng</span><span class="row__meta">Bữa tối, 4 người</span></span><span class="row__value"></span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li><a class="row row--nolead " href="#m-canh-bi"><span class="row__main"><span class="row__title">Canh bí đao</span><span class="row__meta">Bữa tối, 4 người</span></span><span class="row__value"></span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li><a class="row row--nochev row--add" href="meal-pick.html"><span class="row__lead"><svg class="ic ic--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span><span class="row__main"><span class="row__title">Thêm món</span></span><span class="row__value"></span></a></li></ul></section>
+<section class="sec day"><h2>Thứ Ba, 15/12</h2><ul class="list"><li><a class="row row--nolead " href="#m-ca-thu-sot"><span class="row__main"><span class="row__title">Cá thu sốt cà chua</span><span class="row__meta">Bữa tối, 4 người</span></span><span class="row__value"></span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li><a class="row row--nolead " href="#m-rau-muong-xao"><span class="row__main"><span class="row__title">Rau muống xào tỏi</span><span class="row__meta">Bữa tối, 4 người</span></span><span class="row__value"></span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li><a class="row row--nochev row--add" href="meal-pick.html"><span class="row__lead"><svg class="ic ic--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span><span class="row__main"><span class="row__title">Thêm món</span></span><span class="row__value"></span></a></li></ul></section>
+<section class="sec day"><h2>Thứ Tư, 16/12</h2><ul class="list"><li><a class="row row--nochev row--add" href="meal-pick.html"><span class="row__lead"><svg class="ic ic--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span><span class="row__main"><span class="row__title">Thêm món cho bữa tối</span></span><span class="row__value"></span></a></li></ul></section>
+<section class="sec day"><h2>Thứ Năm, 17/12</h2><ul class="list"><li><a class="row row--nochev row--add" href="meal-pick.html"><span class="row__lead"><svg class="ic ic--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span><span class="row__main"><span class="row__title">Thêm món cho bữa tối</span></span><span class="row__value"></span></a></li></ul></section>
+<section class="sec day"><h2>Thứ Sáu, 18/12</h2><ul class="list"><li><a class="row row--nolead " href="#m-suon-xao"><span class="row__main"><span class="row__title">Sườn xào chua ngọt</span><span class="row__meta">Bữa tối, 4 người</span></span><span class="row__value"></span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li><a class="row row--nochev row--add" href="meal-pick.html"><span class="row__lead"><svg class="ic ic--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span><span class="row__main"><span class="row__title">Thêm món</span></span><span class="row__value"></span></a></li></ul></section>
+<section class="sec day"><h2>Thứ Bảy, 19/12</h2><ul class="list"><li><a class="row row--nochev row--add" href="meal-pick.html"><span class="row__lead"><svg class="ic ic--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span><span class="row__main"><span class="row__title">Thêm món cho bữa tối</span></span><span class="row__value"></span></a></li></ul></section>
+<section class="sec day"><h2>Chủ Nhật, 20/12</h2><ul class="list"><li><a class="row row--nochev row--add" href="meal-pick.html"><span class="row__lead"><svg class="ic ic--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span><span class="row__main"><span class="row__title">Thêm món cho bữa tối</span></span><span class="row__value"></span></a></li></ul></section>
+<a class="btn btn--primary btn--block" href="#da-chot">Chốt thực đơn tuần</a>
+</main>
+<aside class="pane-empty" aria-label="Chi tiết"><p>Chạm một món để sửa khẩu phần hoặc xem cách nấu.</p></aside>
+<nav class="tabbar" aria-label="Mục chính">
+  <a class="brand tabbar__brand" href="home.html"><span class="brand__mark"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span><span>Đi chợ tiện lợi</span></a>
+  <a class="tab" href="home.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><span>Hôm nay</span></a>
+  <a class="tab" href="lists.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 11-1 9"/><path d="m19 11-4-7"/><path d="M2 11h20"/><path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4"/><path d="M4.5 15.5h15"/><path d="m5 11 4-7"/><path d="m9 11 1 9"/></svg><span>Đi chợ</span></a>
+  <a class="tab" href="inventory.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6Z"/><path d="M5 10h14"/><path d="M15 7v6"/></svg><span>Tủ lạnh</span></a>
+  <a class="tab" href="meal-plan.html" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg><span>Bữa ăn</span></a>
+  <a class="tab tab--account" href="account.html"><span class="avatar" aria-hidden="true">MA</span><span>Tài khoản</span></a>
+</nav>
+<div class="sheet" id="nhom" role="dialog" aria-labelledby="nhom-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="nhom-t">Đang xem của ai?</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><fieldset class="field"><legend class="label">Chọn nhóm</legend><div class="choices choices--stack"><label class="choice"><input type="radio" name="g1"><span>Của riêng tôi</span><small>Danh sách và tủ lạnh chỉ mình bạn thấy</small></label><label class="choice"><input type="radio" name="g1" checked><span>Gia đình Minh Anh</span><small>4 người dùng chung</small></label></div></fieldset><p class="note">Mọi tab sẽ hiện danh sách, tủ lạnh và thực đơn của nhóm bạn chọn.</p></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="#">Xem nhóm này</a><a class="btn btn--text btn--block" href="family.html#tao">Tạo nhóm mới</a></div>
+  </div>
+</div><div class="sheet" id="m-thit-kho" role="dialog" aria-labelledby="m-thit-kho-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="m-thit-kho-t">Thịt kho trứng</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><p class="note">Thứ Hai, 14/12, bữa tối.</p><div class="field"><label class="label" for="f129">Khẩu phần</label><div class="qty"><input class="input" id="f129" type="text" inputmode="decimal" value="4"><span class="unit">người</span></div></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="#da-luu">Lưu</a><a class="btn btn--secondary btn--block" href="recipe.html">Xem cách nấu</a><a class="btn btn--text btn--danger-text btn--block" href="#da-bo-mon">Bỏ khỏi bữa</a></div>
+  </div>
+</div>
+<div class="sheet" id="m-canh-bi" role="dialog" aria-labelledby="m-canh-bi-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="m-canh-bi-t">Canh bí đao</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><p class="note">Thứ Hai, 14/12, bữa tối.</p><div class="field"><label class="label" for="f130">Khẩu phần</label><div class="qty"><input class="input" id="f130" type="text" inputmode="decimal" value="4"><span class="unit">người</span></div></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="#da-luu">Lưu</a><a class="btn btn--secondary btn--block" href="recipe.html">Xem cách nấu</a><a class="btn btn--text btn--danger-text btn--block" href="#da-bo-mon">Bỏ khỏi bữa</a></div>
+  </div>
+</div>
+<div class="sheet" id="m-ca-thu-sot" role="dialog" aria-labelledby="m-ca-thu-sot-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="m-ca-thu-sot-t">Cá thu sốt cà chua</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><p class="note">Thứ Ba, 15/12, bữa tối.</p><div class="field"><label class="label" for="f131">Khẩu phần</label><div class="qty"><input class="input" id="f131" type="text" inputmode="decimal" value="4"><span class="unit">người</span></div></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="#da-luu">Lưu</a><a class="btn btn--secondary btn--block" href="recipe.html">Xem cách nấu</a><a class="btn btn--text btn--danger-text btn--block" href="#da-bo-mon">Bỏ khỏi bữa</a></div>
+  </div>
+</div>
+<div class="sheet" id="m-rau-muong-xao" role="dialog" aria-labelledby="m-rau-muong-xao-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="m-rau-muong-xao-t">Rau muống xào tỏi</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><p class="note">Thứ Ba, 15/12, bữa tối.</p><div class="field"><label class="label" for="f132">Khẩu phần</label><div class="qty"><input class="input" id="f132" type="text" inputmode="decimal" value="4"><span class="unit">người</span></div></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="#da-luu">Lưu</a><a class="btn btn--secondary btn--block" href="recipe.html">Xem cách nấu</a><a class="btn btn--text btn--danger-text btn--block" href="#da-bo-mon">Bỏ khỏi bữa</a></div>
+  </div>
+</div>
+<div class="sheet" id="m-suon-xao" role="dialog" aria-labelledby="m-suon-xao-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="m-suon-xao-t">Sườn xào chua ngọt</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><p class="note">Thứ Sáu, 18/12, bữa tối.</p><div class="field"><label class="label" for="f133">Khẩu phần</label><div class="qty"><input class="input" id="f133" type="text" inputmode="decimal" value="4"><span class="unit">người</span></div></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="#da-luu">Lưu</a><a class="btn btn--secondary btn--block" href="recipe.html">Xem cách nấu</a><a class="btn btn--text btn--danger-text btn--block" href="#da-bo-mon">Bỏ khỏi bữa</a></div>
+  </div>
+</div>
+</body>
+</html>

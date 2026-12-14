@@ -843,7 +843,12 @@ describe('T-30: Security Regression & Architecture Integrity (TKCT-BT-1.0)', () 
       const withoutComments = code
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/\/\/.*$/gm, '');
-      expect(withoutComments).not.toMatch(/\b(localStorage|sessionStorage)\b/);
+      // Web Storage chỉ cho dữ liệu giao diện không nhạy cảm (.team/decisions.md, mục 'Web Storage ở client', Hiệp duyệt
+      // 2026-12-12): file dùng localStorage/sessionStorage không được đụng tới dữ liệu xác thực (phiên, CSRF, token,
+      // mật khẩu). Tiền tố khoá dctl kiểm ở tests/unit/ui/web-storage-policy.test.ts.
+      if (/\b(localStorage|sessionStorage)\b/.test(withoutComments)) {
+        expect(withoutComments).not.toMatch(/csrf|token|session|password|\bsid\b/i);
+      }
     }
 
     // 2. `enteredName` & `reasonNote` in I04 addLot -> stored safely, returned strictly as application/json + nosniff

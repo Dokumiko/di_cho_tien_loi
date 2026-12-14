@@ -242,9 +242,9 @@ describe('T-08: Shared Shell & UI-01/UI-02/UI-03 (same-origin Express + Phase 1 
       currentScopeId: randomUUID(),
       scopes: [{ scopeId: randomUUID(), type: 'PERSONAL', label: 'Cá nhân' }]
     };
-    expect(resolveRouteForSession('', userSession)).toBe('ui-05');
+    expect(resolveRouteForSession('', userSession)).toBe('home');
     expect(resolveRouteForSession('#/profile', userSession)).toBe('ui-03');
-    expect(resolveRouteForSession('#/admin/catalog', userSession)).toBe('ui-05');
+    expect(resolveRouteForSession('#/admin/catalog', userSession)).toBe('home');
 
     const adminSession: SessionViewDto = {
       account: {
@@ -258,9 +258,10 @@ describe('T-08: Shared Shell & UI-01/UI-02/UI-03 (same-origin Express + Phase 1 
       currentScopeId: null,
       scopes: []
     };
-    expect(resolveRouteForSession('', adminSession)).toBe('ui-17');
-    expect(resolveRouteForSession('#/lists', adminSession)).toBe('ui-17');
-    expect(resolveRouteForSession('#/profile', adminSession)).toBe('ui-17');
+    // T08: admin mặc định vào Kiểm duyệt (ui-18), spec mục 6.
+    expect(resolveRouteForSession('', adminSession)).toBe('ui-18');
+    expect(resolveRouteForSession('#/lists', adminSession)).toBe('ui-18');
+    expect(resolveRouteForSession('#/profile', adminSession)).toBe('ui-18');
     expect(resolveRouteForSession('#/admin/accounts', adminSession)).toBe('ui-19');
   });
 

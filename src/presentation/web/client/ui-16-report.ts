@@ -1,639 +1,362 @@
+/**
+ * UI-16 · Thống kê (#/reports; UC-13, US-19; mockup-v4 stats.html).
+ * - Khen trước: số lần dùng kịp trong khoảng đang xem, rồi mới tới số lần bỏ (hết hạn / lý do khác).
+ * - Đếm số lần (mỗi dòng báo cáo theo ngày là một lần), không cộng lượng vì khác đơn vị (GT-06), không phần trăm.
+ *   Cùng cách đếm với dòng "Tháng này" ở Hôm nay.
+ * - Khoảng thời gian là một hàng chip: Tháng này · Tháng trước · 3 tháng.
+ * - Theo tuần (hoặc theo tháng khi xem 3 tháng), món hay bị bỏ, món mua nhiều nhất, đồ quá hạn còn trong tủ.
+ * Không hiện lời máy chủ, mã nội bộ hay ngày ISO (AC-12).
+ */
+
 import {
-  ApiClient,
   ApiHttpError,
-  ApiNetworkError,
+  type ApiClient,
   type CatalogOptionDto,
   type LotViewDto,
-  type ReportBucketDto,
   type ReportBucketRowDto,
-  type ReportTypeDto,
   type ReportViewDto
 } from './api-client.js';
-import {
-  createGroupedBarChart,
-  type GroupedBarDatum,
-  type GroupedBarSeriesKey
-} from './charts.js';
-import {
-  createBadge,
-  createCard,
-  createEmptyState,
-  createPageHeader,
-  createSkeletonPlaceholder,
-  resolveFoodLabel,
-  resolveUnitLabel,
-  type SemanticTone
-} from './components.js';
-import { clearChildren, createBanner, createEl } from './dom-safe.js';
-import { createIcon } from './icons.js';
-
-/**
- * UI-16 · Báo cáo thực phẩm (UC-13, ST-35..37, F1, SQ-13).
- * - 5 tab: Tổng hợp, Mua đã xác nhận, Đã sử dụng, Loại bỏ do hết hạn, Quá hạn còn tồn.
- * - Biểu đồ cột nhóm SVG thuần (createGroupedBarChart) tách riêng từng unitId (không gộp chéo đơn vị).
- * - Tách riêng "Điều chỉnh & biến động khác" và tách riêng hoàn toàn "Quá hạn còn tồn" tại mốc asOf.
- * - Lỗi 503 hiển thị banner + nút "Thử tải lại", KHÔNG vẽ biểu đồ hay số 0 giả.
- * - Kỳ rỗng (!hasPeriodData) hiển thị "Không có phát sinh trong kỳ." nhưng vẫn hiển thị bảng Quá hạn còn tồn nếu có.
- */
+import { clearChildren, createEl, createSvgEl } from './dom-safe.js';
+import { addDays, vnBusinessDate } from './home-today.js';
+import { ROUTES } from './router.js';
+import { createButton, createChipRow, createList, createListRow } from './ui-kit.js';
+import { formatDdMm } from './ui-09-stock-change.js';
 
 export interface Ui16Options {
   readonly container: HTMLElement;
   readonly api: ApiClient;
   readonly scopeId: string;
   readonly scopeLabel: string;
+  /** Đang xem một nhóm: khen "cả nhà"; không thì "bạn". */
+  readonly isGroupScope?: boolean;
+  /** Giờ hiện tại (test); mặc định đồng hồ máy. */
+  readonly now?: () => Date;
 }
 
-const REPORT_TABS: readonly { readonly id: ReportTypeDto; readonly label: string }[] = [
-  { id: 'ALL', label: 'Tổng hợp' },
-  { id: 'PURCHASED', label: 'Mua đã xác nhận' },
-  { id: 'USED', label: 'Đã sử dụng' },
-  { id: 'EXPIRED_DISCARD', label: 'Loại bỏ do hết hạn' },
-  { id: 'OVERDUE', label: 'Quá hạn còn tồn' }
+type Period = 'THIS_MONTH' | 'LAST_MONTH' | 'THREE_MONTHS';
+
+const PERIODS: readonly { readonly id: Period; readonly label: string }[] = [
+  { id: 'THIS_MONTH', label: 'Tháng này' },
+  { id: 'LAST_MONTH', label: 'Tháng trước' },
+  { id: 'THREE_MONTHS', label: '3 tháng' }
 ];
 
-const OTHER_MOVEMENT_META: Readonly<Record<string, { readonly label: string; readonly tone: SemanticTone }>> = {
-  MANUAL_IN: { label: 'Nhập thủ công', tone: 'info' },
-  OTHER_DISCARD: { label: 'Loại bỏ khác', tone: 'warn' },
-  CORRECTION: { label: 'Điều chỉnh đối soát', tone: 'family' }
-};
+const TOP_N = 5;
+const OVERDUE_MAX = 5;
+const BAR_H = 96;
 
-function defaultMonthRange(): { fromDate: string; toDate: string } {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = now.getMonth() + 1;
-  const lastDay = new Date(y, m, 0).getDate();
-  const mm = String(m).padStart(2, '0');
-  return {
-    fromDate: `${y}-${mm}-01`,
-    toDate: `${y}-${mm}-${String(lastDay).padStart(2, '0')}`
-  };
+interface Range {
+  readonly fromDate: string;
+  readonly toDate: string;
+  readonly label: string;
 }
 
-function parseVisualNumber(raw: string): number {
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? n : 0;
+/** Ngày đầu tháng lệch `offset` tháng so với tháng của `date` (yyyy-mm-dd). */
+function monthStart(date: string, offset: number): string {
+  const y = Number(date.slice(0, 4));
+  const m = Number(date.slice(5, 7)) - 1 + offset;
+  const d = new Date(Date.UTC(y, m, 1));
+  return d.toISOString().slice(0, 10);
 }
 
-interface UnitSeriesGroup {
-  readonly unitId: string;
-  readonly groups: readonly GroupedBarDatum[];
+function monthNumber(date: string): number {
+  return Number(date.slice(5, 7));
 }
 
-function buildUnitGroupedChartsData(
-  purchases: readonly ReportBucketRowDto[],
-  used: readonly ReportBucketRowDto[],
-  expiredDiscard: readonly ReportBucketRowDto[],
-  reportType: ReportTypeDto
-): readonly UnitSeriesGroup[] {
-  const unitMap = new Map<
-    string,
-    Map<string, { purchased: number; used: number; discarded: number }>
-  >();
+function rangeFor(period: Period, today: string): Range {
+  if (period === 'LAST_MONTH') {
+    const from = monthStart(today, -1);
+    return { fromDate: from, toDate: addDays(monthStart(today, 0), -1), label: `Tháng ${monthNumber(from)}` };
+  }
+  if (period === 'THREE_MONTHS') {
+    return { fromDate: monthStart(today, -2), toDate: today, label: '3 tháng qua' };
+  }
+  return { fromDate: monthStart(today, 0), toDate: today, label: 'Tháng này' };
+}
 
-  const accumulate = (
-    rows: readonly ReportBucketRowDto[],
-    key: 'purchased' | 'used' | 'discarded'
-  ): void => {
-    for (const row of rows) {
-      let periods = unitMap.get(row.unitId);
-      if (!periods) {
-        periods = new Map();
-        unitMap.set(row.unitId, periods);
-      }
-      let bucket = periods.get(row.periodStart);
-      if (!bucket) {
-        bucket = { purchased: 0, used: 0, discarded: 0 };
-        periods.set(row.periodStart, bucket);
-      }
-      bucket[key] += parseVisualNumber(row.quantity);
+interface Tally {
+  readonly name: string;
+  count: number;
+  expired: number;
+}
+
+/** Đếm số lần theo tên món, nhiều nhất trước. */
+function topByName(rows: readonly { readonly name: string; readonly expired?: boolean }[]): Tally[] {
+  const map = new Map<string, Tally>();
+  for (const r of rows) {
+    const t = map.get(r.name) ?? { name: r.name, count: 0, expired: 0 };
+    t.count += 1;
+    if (r.expired) t.expired += 1;
+    map.set(r.name, t);
+  }
+  return [...map.values()]
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'vi'))
+    .slice(0, TOP_N);
+}
+
+interface Slot {
+  readonly title: string;
+  readonly from: string;
+  readonly to: string;
+}
+
+/** Tuần trong tháng (ngày 1–7, 8–14…) hoặc từng tháng khi xem 3 tháng. */
+function slotsFor(period: Period, range: Range, today: string): Slot[] {
+  const slots: Slot[] = [];
+  if (period === 'THREE_MONTHS') {
+    for (let i = 0; i < 3; i++) {
+      const from = monthStart(range.fromDate, i);
+      const end = addDays(monthStart(range.fromDate, i + 1), -1);
+      slots.push({ title: `Tháng ${monthNumber(from)}`, from, to: end < range.toDate ? end : range.toDate });
     }
-  };
-
-  if (reportType === 'ALL' || reportType === 'PURCHASED') {
-    accumulate(purchases, 'purchased');
+    return slots;
   }
-  if (reportType === 'ALL' || reportType === 'USED') {
-    accumulate(used, 'used');
+  for (let k = 0, from = range.fromDate; from <= range.toDate; k++, from = addDays(from, 7)) {
+    const end = addDays(from, 6);
+    const to = end < range.toDate ? end : range.toDate;
+    slots.push({ title: `Tuần ${k + 1} (${formatDdMm(from, today)} – ${formatDdMm(to, today)})`, from, to });
   }
-  if (reportType === 'ALL' || reportType === 'EXPIRED_DISCARD') {
-    accumulate(expiredDiscard, 'discarded');
-  }
-
-  const result: UnitSeriesGroup[] = [];
-  for (const [unitId, periods] of unitMap.entries()) {
-    const sortedPeriods = Array.from(periods.entries()).sort(([a], [b]) => a.localeCompare(b));
-    const groups: GroupedBarDatum[] = sortedPeriods.map(([label, vals]) => ({
-      label,
-      purchased: vals.purchased,
-      used: vals.used,
-      discarded: vals.discarded
-    }));
-    if (groups.length > 0) {
-      result.push({ unitId, groups });
-    }
-  }
-  return result;
+  return slots;
 }
 
-function seriesKeysForTab(reportType: ReportTypeDto): readonly GroupedBarSeriesKey[] {
-  if (reportType === 'PURCHASED') return ['purchased'];
-  if (reportType === 'USED') return ['used'];
-  if (reportType === 'EXPIRED_DISCARD') return ['discarded'];
-  return ['purchased', 'used', 'discarded'];
+function countIn(rows: readonly ReportBucketRowDto[], slot: Slot): number {
+  return rows.filter((r) => r.periodStart >= slot.from && r.periodStart <= slot.to).length;
+}
+
+function times(n: number): string {
+  return `${n} lần`;
+}
+
+/** Tên ngắn của khoảng trong biểu đồ: "Tuần 1 (01/12 – 07/12)" → "Tuần 1". */
+function shortSlot(title: string): string {
+  return title.replace(/\s*\(.*\)$/, '');
+}
+
+/**
+ * Biểu đồ cột: mỗi khoảng hai cột (lần dùng, lần bỏ). Chiều cao là thuộc tính `height` của `<rect>`
+ * (không dùng style nội tuyến, hợp CSP). Có mô tả bằng chữ cho trình đọc màn hình.
+ */
+function barChart(caption: string, data: readonly { readonly label: string; readonly used: number; readonly wasted: number }[]): SVGSVGElement {
+  const max = Math.max(1, ...data.map((d) => Math.max(d.used, d.wasted)));
+  const col = 56;
+  const label = `${caption}. ${data.map((d) => `${d.label}: dùng ${d.used}, bỏ ${d.wasted}`).join('. ')}.`;
+  const bar = (x: number, value: number, cls: string): SVGRectElement => {
+    const h = Math.round((value / max) * BAR_H);
+    return createSvgEl('rect', { x, y: BAR_H - h, width: 18, height: h, rx: 3, class: cls });
+  };
+  return createSvgEl(
+    'svg',
+    { class: 'stats__chart', viewBox: `0 0 ${data.length * col} ${BAR_H + 22}`, role: 'img', 'aria-label': label },
+    ...data.flatMap((d, i) => [
+      bar(i * col + 8, d.used, 'stats__bar stats__bar--used'),
+      bar(i * col + 28, d.wasted, 'stats__bar stats__bar--waste'),
+      createSvgEl('text', { x: i * col + 27, y: BAR_H + 16, 'text-anchor': 'middle', class: 'stats__axis', 'aria-hidden': 'true' }, d.label)
+    ])
+  );
 }
 
 export function mountUi16Report(options: Ui16Options): () => void {
-  const { container, api, scopeId, scopeLabel } = options;
+  const { container, api, scopeId } = options;
+  const now = options.now ?? (() => new Date());
+  const who = options.isGroupScope ? 'cả nhà' : 'bạn';
   let disposed = false;
-
-  const initialRange = defaultMonthRange();
-  let fromDate = initialRange.fromDate;
-  let toDate = initialRange.toDate;
-  let categoryId = '';
-  let bucket: ReportBucketDto = 'MONTH';
-  let reportType: ReportTypeDto = 'ALL';
-
-  let categories: readonly CatalogOptionDto[] = [];
-  let foods: readonly CatalogOptionDto[] = [];
-  let conversions: readonly CatalogOptionDto[] = [];
-  let expiredLots: readonly LotViewDto[] = [];
+  let period: Period = 'THIS_MONTH';
   let report: ReportViewDto | null = null;
+  let foods: readonly CatalogOptionDto[] = [];
+  let expiredLots: readonly LotViewDto[] = [];
   let loading = true;
-  let errorMsg: string | null = null;
-  let sourceUnavailable = false;
+  let error: string | null = null;
+  // Lần tải mới nhất; kết quả cũ về muộn (đổi chip nhanh) bị bỏ.
+  let seq = 0;
 
-  async function init(): Promise<void> {
-    const [catPage, foodPage, convPage, expiredLotPage] = await Promise.all([
-      api.lookupActiveOptions({ kind: 'CATEGORY', page: 1, pageSize: 100 }).catch(() => null),
-      api.lookupActiveOptions({ kind: 'FOOD', page: 1, pageSize: 100 }).catch(() => null),
-      api.lookupActiveOptions({ kind: 'CONVERSION', page: 1, pageSize: 100 }).catch(() => null),
-      api.listLots(scopeId, { state: 'EXPIRED', page: 1, pageSize: 100 }).catch(() => null)
-    ]);
-    if (!disposed) {
-      if (catPage) categories = catPage.items;
-      if (foodPage) foods = foodPage.items;
-      if (convPage) conversions = convPage.items;
-      if (expiredLotPage) expiredLots = expiredLotPage.items;
-      await loadReport();
+  const root = createEl('div', { className: 'stats' });
+  clearChildren(container);
+  container.appendChild(root);
+
+  const overdueName = (foodId: string | null, lotId: string): string =>
+    (foodId ? foods.find((f) => f.id === foodId)?.label : undefined) ??
+    expiredLots.find((l) => l.lotId === lotId)?.enteredName ??
+    'Món trong tủ';
+
+  const render = (): void => {
+    if (disposed) return;
+    clearChildren(root);
+    const today = vnBusinessDate(now());
+    const range = rangeFor(period, today);
+    root.appendChild(
+      createChipRow(
+        PERIODS.map((p) => ({
+          label: p.label,
+          current: p.id === period,
+          onSelect: () => {
+            if (p.id === period) return;
+            period = p.id;
+            void load();
+          }
+        })),
+        'Khoảng thời gian'
+      )
+    );
+
+    if (loading) {
+      root.appendChild(createEl('p', { className: 'hint', attrs: { role: 'status' } }, 'Đang đếm…'));
+      return;
     }
-  }
-
-  async function loadReport(): Promise<void> {
-    loading = true;
-    errorMsg = null;
-    sourceUnavailable = false;
-    render();
-
-    if (fromDate > toDate) {
-      loading = false;
-      report = null;
-      errorMsg = 'Từ ngày không được sau đến ngày.';
-      render();
+    if (error || !report) {
+      root.appendChild(createEl('p', { className: 'errbox', attrs: { role: 'alert' } }, error ?? 'Chưa tải được thống kê.'));
+      root.appendChild(createButton('Thử tải lại', { kind: 'secondary', block: true, onClick: () => void load() }));
       return;
     }
 
+    const r = report;
+    const otherDiscard = r.otherMovements.filter((m) => m.type === 'OTHER_DISCARD');
+    const used = r.used.length;
+    const expired = r.expiredDiscard.length;
+    const other = otherDiscard.length;
+    const wasted = expired + other;
+    const reasons = [expired ? `${times(expired)} vì hết hạn` : '', other ? `${times(other)} vì lý do khác` : ''].filter(Boolean);
+
+    root.appendChild(
+      createEl(
+        'section',
+        { className: 'sec' },
+        createEl(
+          'p',
+          { className: 'big' },
+          used > 0 ? `${range.label}, ${who} dùng kịp ${times(used)}.` : `${range.label}, ${who} chưa ghi lần dùng nào.`
+        ),
+        createEl('p', { className: 'lead' }, wasted > 0 ? `Bỏ ${times(wasted)}: ${reasons.join(', ')}.` : 'Chưa bỏ món nào.')
+      )
+    );
+
+    if (used + wasted > 0) {
+      const wasteRows = [...r.expiredDiscard, ...otherDiscard];
+      const byMonth = period === 'THREE_MONTHS';
+      const data = slotsFor(period, range, today).map((slot) => ({
+        title: slot.title,
+        label: shortSlot(slot.title),
+        used: countIn(r.used, slot),
+        wasted: countIn(wasteRows, slot)
+      }));
+      root.appendChild(
+        createEl(
+          'section',
+          { className: 'sec' },
+          createEl('h2', {}, byMonth ? 'Theo tháng' : 'Theo tuần'),
+          barChart(byMonth ? 'Số lần dùng và bỏ theo tháng' : 'Số lần dùng và bỏ theo tuần', data),
+          createEl(
+            'p',
+            { className: 'stats__legend', attrs: { 'aria-hidden': 'true' } },
+            createEl('span', { className: 'stats__sw stats__sw--used' }),
+            'Lần dùng',
+            createEl('span', { className: 'stats__sw stats__sw--waste' }),
+            'Lần bỏ'
+          ),
+          createList(data.map((d) => createListRow({ title: d.title, meta: `Dùng ${times(d.used)}, bỏ ${times(d.wasted)}` })))
+        )
+      );
+    }
+
+    const wasteTop = topByName([
+      ...r.expiredDiscard.map((x) => ({ name: x.name, expired: true })),
+      ...otherDiscard.map((x) => ({ name: x.name, expired: false }))
+    ]);
+    if (wasteTop.length > 0) {
+      root.appendChild(
+        createEl(
+          'section',
+          { className: 'sec' },
+          createEl('h2', {}, 'Hay bị bỏ'),
+          createList(
+            wasteTop.map((t) =>
+              createListRow({
+                title: t.name,
+                meta: t.expired === t.count ? 'Hết hạn' : t.expired === 0 ? 'Bỏ vì lý do khác' : 'Hết hạn và lý do khác',
+                value: times(t.count)
+              })
+            )
+          )
+        )
+      );
+    }
+
+    const boughtTop = topByName(r.purchases);
+    if (boughtTop.length > 0) {
+      root.appendChild(
+        createEl(
+          'section',
+          { className: 'sec' },
+          createEl('h2', {}, 'Mua nhiều nhất'),
+          createList(boughtTop.map((t) => createListRow({ title: t.name, value: times(t.count) })))
+        )
+      );
+    }
+
+    if (r.overdueStillInStock.length > 0) {
+      const more = r.overdueStillInStock.length - OVERDUE_MAX;
+      root.appendChild(
+        createEl(
+          'section',
+          { className: 'sec' },
+          createEl(
+            'div',
+            { className: 'sec__head' },
+            createEl('h2', {}, 'Còn trong tủ đã quá hạn'),
+            createEl('a', { className: 'sec__link', attrs: { href: ROUTES.clean.hash } }, 'Dọn tủ')
+          ),
+          more > 0 ? createEl('p', { className: 'note' }, `Còn ${more} món nữa, xem hết ở Dọn tủ.`) : null,
+          createList(
+            r.overdueStillInStock.slice(0, OVERDUE_MAX).map((o) =>
+              createListRow({
+                title: overdueName(o.foodId, o.lotId),
+                meta: `Hết hạn ${formatDdMm(o.expiryDate, today)}. Chạm để dọn tủ`,
+                href: ROUTES.clean.hash
+              })
+            )
+          )
+        )
+      );
+    }
+  };
+
+  async function load(): Promise<void> {
+    const mine = ++seq;
+    loading = true;
+    error = null;
+    render();
+    const range = rangeFor(period, vnBusinessDate(now()));
     try {
-      const view = await api.getFoodReport(scopeId, {
-        fromDate,
-        toDate,
-        categoryId: categoryId || undefined,
-        reportType,
-        bucket
-      });
-      if (disposed) return;
+      const view = await api.getFoodReport(scopeId, { fromDate: range.fromDate, toDate: range.toDate, bucket: 'DAY' });
+      if (disposed || mine !== seq) return;
       report = view;
     } catch (err) {
-      if (disposed) return;
+      if (disposed || mine !== seq) return;
       report = null;
-      if (err instanceof ApiHttpError && err.status === 503) {
-        sourceUnavailable = true;
-        errorMsg = err.message || 'Chưa tải được báo cáo do lỗi nguồn dữ liệu.';
-      } else {
-        errorMsg =
-          err instanceof ApiHttpError || err instanceof ApiNetworkError
-            ? err.message
-            : 'Không tải được báo cáo thực phẩm.';
-      }
+      error =
+        err instanceof ApiHttpError && err.status === 503
+          ? 'Chưa lấy được số liệu lúc này. Thử lại sau ít phút.'
+          : 'Chưa tải được thống kê. Kiểm tra mạng rồi thử lại.';
     } finally {
-      if (!disposed) {
+      if (!disposed && mine === seq) {
         loading = false;
         render();
       }
     }
   }
 
-  function renderBucketCard(
-    title: string,
-    subtitle: string,
-    tone: SemanticTone,
-    rows: readonly {
-      readonly periodStart: string;
-      readonly name: string;
-      readonly quantity: string;
-      readonly unitId: string;
-      readonly type?: string;
-    }[]
-  ): HTMLElement {
-    const hasTypeColumn = rows.some((r) => r.type !== undefined);
-    let body: HTMLElement;
-    if (rows.length === 0) {
-      body = createEl('p', { className: 'empty-state' }, 'Không có phát sinh trong kỳ.');
-    } else {
-      const tbody = createEl('tbody');
-      for (const r of rows) {
-        const typeMeta = r.type ? OTHER_MOVEMENT_META[r.type] : undefined;
-        tbody.appendChild(
-          createEl(
-            'tr',
-            {},
-            createEl('td', { className: 'tabular', dataset: { label: 'Kỳ' } }, r.periodStart),
-            createEl('td', { dataset: { label: 'Thực phẩm' } }, createEl('strong', {}, r.name)),
-            hasTypeColumn
-              ? createEl(
-                  'td',
-                  { dataset: { label: 'Loại biến động' } },
-                  createBadge(typeMeta?.label ?? r.type ?? '', typeMeta?.tone ?? 'muted')
-                )
-              : null,
-            createEl('td', { className: 'tabular', dataset: { label: 'Số lượng' } }, r.quantity),
-            createEl('td', { dataset: { label: 'Đơn vị' } }, resolveUnitLabel(r.unitId, conversions))
-          )
-        );
-      }
-      body = createEl(
-        'table',
-        { className: 'data-table' },
-        createEl(
-          'thead',
-          {},
-          createEl(
-            'tr',
-            {},
-            createEl('th', { attrs: { scope: 'col' } }, 'Kỳ'),
-            createEl('th', { attrs: { scope: 'col' } }, 'Thực phẩm'),
-            hasTypeColumn ? createEl('th', { attrs: { scope: 'col' } }, 'Loại biến động') : null,
-            createEl('th', { attrs: { scope: 'col' } }, 'Số lượng'),
-            createEl('th', { attrs: { scope: 'col' } }, 'Đơn vị')
-          )
-        ),
-        tbody
-      );
-    }
-
-    return createCard({
-      title,
-      subtitle,
-      headerRight: createBadge(`${rows.length} dòng`, tone),
-      body
-    });
+  async function init(): Promise<void> {
+    // Tên món cho đồ quá hạn: danh mục, còn món tự gõ thì lấy tên đã nhập của phần trong tủ.
+    const [foodPage, lotPage] = await Promise.all([
+      api.lookupActiveOptions({ kind: 'FOOD', page: 1, pageSize: 100 }).catch(() => null),
+      api.listLots(scopeId, { state: 'EXPIRED', page: 1, pageSize: 100 }).catch(() => null)
+    ]);
+    if (disposed) return;
+    if (foodPage) foods = foodPage.items;
+    if (lotPage) expiredLots = lotPage.items;
+    await load();
   }
 
-  function renderOverdueCard(currentReport: ReportViewDto): HTMLElement {
-    const rows = currentReport.overdueStillInStock;
-    const body =
-      rows.length === 0
-        ? createEl('p', { className: 'empty-state' }, 'Không có lô quá hạn còn tồn tại mốc hiện tại.')
-        : createEl(
-            'table',
-            { className: 'data-table' },
-            createEl(
-              'thead',
-              {},
-              createEl(
-                'tr',
-                {},
-                createEl('th', { attrs: { scope: 'col' } }, 'Thực phẩm'),
-                createEl('th', { attrs: { scope: 'col' } }, 'Hạn sử dụng'),
-                createEl('th', { attrs: { scope: 'col' } }, 'Còn tồn'),
-                createEl('th', { attrs: { scope: 'col' } }, 'Đơn vị')
-              )
-            ),
-            createEl(
-              'tbody',
-              {},
-              ...rows.map((row) => {
-                const matchedLot = expiredLots.find((l) => l.lotId === row.lotId);
-                const foodLabel =
-                  matchedLot?.enteredName?.trim() ||
-                  resolveFoodLabel(row.foodId, foods, `Lô #${row.lotId.slice(0, 8)}`);
-                const unitLabel = resolveUnitLabel(row.unitId, conversions);
-                return createEl(
-                  'tr',
-                  {},
-                  createEl(
-                    'td',
-                    { dataset: { label: 'Thực phẩm' } },
-                    createEl(
-                      'div',
-                      { className: 'list-title-cell' },
-                      createEl('strong', {}, foodLabel),
-                      createEl('span', { className: 'field-hint' }, `Lô #${row.lotId.slice(0, 8)}`)
-                    )
-                  ),
-                  createEl('td', { className: 'tabular', dataset: { label: 'Hạn sử dụng' } }, row.expiryDate),
-                  createEl('td', { className: 'tabular', dataset: { label: 'Còn tồn' } }, row.remainingQuantity),
-                  createEl('td', { dataset: { label: 'Đơn vị' } }, unitLabel)
-                );
-              })
-            )
-          );
-
-    return createCard({
-      title: `Quá hạn còn tồn (tại ${currentReport.asOf})`,
-      subtitle: 'Tách riêng hoàn toàn khỏi biểu đồ kỳ và không cộng vào lãng phí do loại bỏ.',
-      headerRight: createBadge(
-        rows.length > 0 ? `${rows.length} lô quá hạn` : 'Không có lô quá hạn',
-        rows.length > 0 ? 'danger' : 'ok',
-        'clock'
-      ),
-      className: rows.length > 0 ? 'report-overdue-card' : undefined,
-      body
-    });
-  }
-
-  function render(): void {
-    clearChildren(container);
-
-    const header = createPageHeader({
-      title: 'Báo cáo thực phẩm',
-      subtitle: 'Theo dõi mua đã xác nhận, đã sử dụng và loại bỏ do hết hạn theo kỳ, tách riêng từng đơn vị.',
-      scopeLabel,
-      note: report
-        ? `Quá hạn còn tồn tính tại mốc ${report.asOf} và tách riêng hoàn toàn, không cộng vào lãng phí trong kỳ.`
-        : 'Quá hạn còn tồn tính tại thời điểm hiện tại (asOf), tách riêng khỏi lãng phí và không gộp chéo đơn vị.'
-    });
-
-    // 5 Report Tabs
-    const tabBar = createEl('div', {
-      className: 'tabs',
-      attrs: { role: 'tablist', 'aria-label': 'Chế độ báo cáo thực phẩm' }
-    });
-    for (const tab of REPORT_TABS) {
-      tabBar.appendChild(
-        createEl(
-          'button',
-          {
-            className: 'tab-btn',
-            attrs: {
-              type: 'button',
-              role: 'tab',
-              'aria-selected': reportType === tab.id ? 'true' : 'false'
-            },
-            on: {
-              click: () => {
-                if (reportType !== tab.id) {
-                  reportType = tab.id;
-                  void loadReport();
-                }
-              }
-            }
-          },
-          tab.label
-        )
-      );
-    }
-
-    // Compact filter card
-    const filterCard = createCard({
-      title: 'Bộ lọc kỳ báo cáo',
-      headerRight: createBadge(`${fromDate} → ${toDate}`, 'muted', 'calendar'),
-      body: createEl(
-        'form',
-        {
-          on: {
-            submit: (e) => {
-              e.preventDefault();
-              void loadReport();
-            }
-          }
-        },
-        createEl(
-          'div',
-          { className: 'fields' },
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', { attrs: { for: 'ui16-from-date' } }, 'Từ ngày'),
-            createEl('input', {
-              id: 'ui16-from-date',
-              className: 'input',
-              attrs: { type: 'date', value: fromDate },
-              on: {
-                change: (e) => {
-                  fromDate = (e.target as HTMLInputElement).value;
-                }
-              }
-            })
-          ),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', { attrs: { for: 'ui16-to-date' } }, 'Đến ngày'),
-            createEl('input', {
-              id: 'ui16-to-date',
-              className: 'input',
-              attrs: { type: 'date', value: toDate },
-              on: {
-                change: (e) => {
-                  toDate = (e.target as HTMLInputElement).value;
-                }
-              }
-            })
-          ),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', { attrs: { for: 'ui16-category' } }, 'Nhóm thực phẩm'),
-            createEl(
-              'select',
-              {
-                id: 'ui16-category',
-                className: 'input',
-                on: {
-                  change: (e) => {
-                    categoryId = (e.target as HTMLSelectElement).value;
-                  }
-                }
-              },
-              createEl('option', { attrs: { value: '', selected: categoryId === '' ? true : undefined } }, 'Tất cả nhóm'),
-              ...categories.map((c) =>
-                createEl(
-                  'option',
-                  { attrs: { value: c.id, selected: c.id === categoryId ? true : undefined } },
-                  c.label
-                )
-              )
-            )
-          ),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', { attrs: { for: 'ui16-bucket' } }, 'Gộp kỳ'),
-            createEl(
-              'select',
-              {
-                id: 'ui16-bucket',
-                className: 'input',
-                on: {
-                  change: (e) => {
-                    bucket = (e.target as HTMLSelectElement).value as ReportBucketDto;
-                  }
-                }
-              },
-              createEl('option', { attrs: { value: 'DAY', selected: bucket === 'DAY' ? true : undefined } }, 'Ngày'),
-              createEl(
-                'option',
-                { attrs: { value: 'WEEK', selected: bucket === 'WEEK' ? true : undefined } },
-                'Tuần (từ Thứ 2)'
-              ),
-              createEl('option', { attrs: { value: 'MONTH', selected: bucket === 'MONTH' ? true : undefined } }, 'Tháng')
-            )
-          )
-        ),
-        createEl(
-          'div',
-          { className: 'actions' },
-          createEl(
-            'button',
-            {
-              className: 'btn btn--primary',
-              attrs: { type: 'submit', disabled: loading ? true : undefined }
-            },
-            createIcon('bar-chart', 'sm'),
-            loading ? 'Đang tải…' : 'Áp dụng bộ lọc'
-          )
-        )
-      )
-    });
-
-    const contentNodes: (HTMLElement | null)[] = [];
-
-    if (errorMsg) {
-      // Strictly never render charts or fake zeros on 503/error
-      contentNodes.push(
-        createCard({
-          body: [
-            createBanner('error', errorMsg),
-            sourceUnavailable
-              ? createEl(
-                  'div',
-                  { className: 'actions' },
-                  createEl(
-                    'button',
-                    {
-                      className: 'btn btn--primary',
-                      attrs: { type: 'button' },
-                      on: { click: () => void loadReport() }
-                    },
-                    createIcon('refresh', 'sm'),
-                    'Thử tải lại'
-                  )
-                )
-              : null
-          ]
-        })
-      );
-    } else if (loading) {
-      contentNodes.push(
-        createCard({
-          body: createSkeletonPlaceholder('Đang tải báo cáo thực phẩm…', 4)
-        })
-      );
-    } else if (report) {
-      for (const w of report.warnings) {
-        contentNodes.push(createBanner('warn', w));
-      }
-
-      if (reportType !== 'OVERDUE' && !report.hasPeriodData) {
-        contentNodes.push(
-          createCard({
-            body: createEmptyState({
-              icon: 'bar-chart',
-              title: 'Không có phát sinh trong kỳ.',
-              description:
-                'Chưa có giao dịch mua, sử dụng hoặc loại bỏ theo bộ lọc đã chọn. Biểu đồ chỉ hiển thị khi có dữ liệu thực.'
-            })
-          })
-        );
-      } else if (reportType !== 'OVERDUE' && report.hasPeriodData) {
-        const unitGroups = buildUnitGroupedChartsData(
-          report.purchases,
-          report.used,
-          report.expiredDiscard,
-          reportType
-        );
-        if (unitGroups.length > 0) {
-          const chartCards = unitGroups.map((ug) => {
-            const unitLabel = resolveUnitLabel(ug.unitId, conversions);
-            return createGroupedBarChart({
-              title: `Biểu đồ theo kỳ (Đơn vị: ${unitLabel})`,
-              subtitle: 'Tách riêng từng đơn vị — không gộp chéo đơn vị và không cộng quá hạn còn tồn.',
-              unit: unitLabel,
-              groups: ug.groups,
-              seriesKeys: seriesKeysForTab(reportType)
-            });
-          });
-          contentNodes.push(createEl('div', { className: 'charts-grid' }, ...chartCards));
-        }
-      }
-
-      if (reportType === 'ALL' || reportType === 'PURCHASED') {
-        contentNodes.push(
-          renderBucketCard(
-            'Mua đã xác nhận',
-            'Tổng lượng đã xác nhận mua và nhập kho trong kỳ.',
-            'ok',
-            report.purchases
-          )
-        );
-      }
-      if (reportType === 'ALL' || reportType === 'USED') {
-        contentNodes.push(
-          renderBucketCard(
-            'Đã sử dụng',
-            'Tổng lượng đã ghi nhận sử dụng trong kỳ.',
-            'info',
-            report.used
-          )
-        );
-      }
-      if (reportType === 'ALL' || reportType === 'EXPIRED_DISCARD') {
-        contentNodes.push(
-          renderBucketCard(
-            'Loại bỏ do hết hạn',
-            'Tổng lượng đã ghi nhận loại bỏ do hết hạn trong kỳ (không bao gồm lô quá hạn còn tồn).',
-            'danger',
-            report.expiredDiscard
-          )
-        );
-      }
-      if (reportType === 'ALL') {
-        contentNodes.push(
-          renderBucketCard(
-            'Điều chỉnh & biến động khác',
-            'Tách riêng nhập thủ công, loại bỏ khác và điều chỉnh đối soát (có dấu).',
-            'family',
-            report.otherMovements
-          )
-        );
-      }
-      if (reportType === 'ALL' || reportType === 'OVERDUE') {
-        contentNodes.push(renderOverdueCard(report));
-      }
-    }
-
-    container.appendChild(
-      createEl(
-        'section',
-        { className: 'stack-lg' },
-        header,
-        tabBar,
-        filterCard,
-        ...contentNodes
-      )
-    );
-  }
-
+  render();
   void init();
 
   return () => {

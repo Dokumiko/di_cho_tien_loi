@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e5a60">
+<title>Duyệt gợi ý tuần | Đi chợ tiện lợi</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="app no-tabs">
+<header class="topbar">
+  <a class="iconbtn" href="meal-plan.html" aria-label="Quay lại Thực đơn" title="Quay lại Thực đơn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+  <h1 class="topbar__title">Duyệt gợi ý tuần</h1>
+  
+</header>
+<main class="main">
+<p class="lead"><b>Có món cho 3 bữa tối.</b> Bỏ tích món nào không muốn nhận.</p>
+<p class="now__meta">Cho Minh Anh, Lan và Bố Tuấn. <a href="#nguoi-an">Đổi người ăn</a></p>
+<p class="safety">Gợi ý tự động theo dị ứng đã khai. Hãy xem lại nguyên liệu trước khi nấu.</p>
+<ul class="list">
+<li><label class="checkrow"><input class="tick" type="checkbox" checked><span class="row__main"><span class="row__title">Cá lóc kho tộ</span><span class="row__meta">Thứ Tư, 16/12. Dùng cá lóc trong tủ</span></span></label></li>
+<li><label class="checkrow"><input class="tick" type="checkbox" checked><span class="row__main"><span class="row__title">Đậu phụ sốt cà chua</span><span class="row__meta">Thứ Năm, 17/12. Dùng đậu phụ, cà chua</span></span></label></li>
+<li><label class="checkrow"><input class="tick" type="checkbox" checked><span class="row__main"><span class="row__title">Gà kho gừng</span><span class="row__meta">Thứ Bảy, 19/12. Cần mua gà, gừng</span></span></label></li>
+<li><div class="row row--nolead row--nochev "><span class="row__main"><span class="row__title">Chủ Nhật, 20/12</span><span class="row__meta">Không có món hợp dị ứng của cả nhà với đồ trong tủ. Để trống.</span></span><span class="row__value"></span></div></li>
+</ul>
+<div class="notice" role="status"><span>Dừng ở ngày 6/7 vì máy chủ đang bận. Món đã gợi ý vẫn giữ. Thử lại sau 30 giây.</span></div>
+<a class="btn btn--text btn--block" href="week-suggest.html">Thử lại ngày còn lại</a>
+</main>
+<div class="actionbar"><div class="actionbar__in"><a class="btn btn--primary btn--block" href="meal-plan.html#da-nhan">Nhận 3 món đã chọn</a></div></div>
+<nav class="tabbar" aria-label="Mục chính">
+  <a class="brand tabbar__brand" href="home.html"><span class="brand__mark"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span><span>Đi chợ tiện lợi</span></a>
+  <a class="tab" href="home.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><span>Hôm nay</span></a>
+  <a class="tab" href="lists.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 11-1 9"/><path d="m19 11-4-7"/><path d="M2 11h20"/><path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4"/><path d="M4.5 15.5h15"/><path d="m5 11 4-7"/><path d="m9 11 1 9"/></svg><span>Đi chợ</span></a>
+  <a class="tab" href="inventory.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6Z"/><path d="M5 10h14"/><path d="M15 7v6"/></svg><span>Tủ lạnh</span></a>
+  <a class="tab" href="meal-plan.html" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg><span>Bữa ăn</span></a>
+  <a class="tab tab--account" href="account.html"><span class="avatar" aria-hidden="true">MA</span><span>Tài khoản</span></a>
+</nav>
+<div class="sheet" id="nguoi-an" role="dialog" aria-labelledby="nguoi-an-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="nguoi-an-t">Ai sẽ ăn?</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><p class="note">Gợi ý tránh dị ứng của những người được chọn. Người chưa chia sẻ dị ứng với nhóm thì app không biết để tránh.</p>
+<label class="check"><input type="checkbox" checked><span>Minh Anh (bạn): không ăn đậu phộng</span></label>
+<label class="check"><input type="checkbox" checked><span>Lan: dị ứng tôm</span></label>
+<label class="check"><input type="checkbox" checked><span>Bố Tuấn</span></label>
+<label class="check"><input type="checkbox"><span>Hà: chưa chia sẻ dị ứng</span></label></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="#">Gợi ý lại</a></div>
+  </div>
+</div>
+</body>
+</html>

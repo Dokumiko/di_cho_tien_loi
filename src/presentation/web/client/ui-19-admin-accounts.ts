@@ -1,16 +1,17 @@
 /**
- * UI-19 Quản trị tài khoản (TKCT-BT-1.0, UC-15, ST-38, A19-A25, A29 [BT-R03]).
- * - Filter/search accounts (A19), inspect safe detail (A20: activeSessionCount only).
- * - Create (A21) and update (A22) accounts (no password retention, no auto-retry POST).
- * - TWO SEPARATE DIALOGS:
- *   1) Lock (A23): reason only, revokes sessions only, NO group succession/close preview.
- *   2) Deactivate (A29 -> A25): fetches preview impact per group + impactFingerprint,
- *      requires reason + confirmGroupImpact; on 409 reloads preview & keeps reason.
+ * UI-19 Quản trị tài khoản (TKCT-BT-1.0, UC-15, ST-38, A19-A25, A29 [BT-R03]), giao diện v4
+ * (mockup-v4 admin-accounts.html, T08).
+ * - Tìm / lọc (A19), danh sách dạng dòng phẳng; bấm dòng mở chi tiết (A20: chỉ số phiên đang mở).
+ * - Tạo (A21) trong khung chi tiết, sửa (A22) trong chi tiết; không giữ mật khẩu, không tự gửi lại.
+ * - HAI HỘP RIÊNG:
+ *   1) Khoá (A23): chỉ lý do, chỉ thu hồi phiên, KHÔNG xem trước nhóm.
+ *   2) Vô hiệu hoá (A29 -> A25): luôn xem trước tác động tới từng nhóm, bắt buộc lý do + ô xác nhận;
+ *      409 tải lại bản xem trước, giữ lý do.
+ * - Không hiện lời của máy chủ, mã nội bộ, phiên bản (AC-12).
  */
 
 import {
   ApiHttpError,
-  ApiNetworkError,
   type AccountStatusDto,
   type AdminAccountDetailViewDto,
   type AdminAccountViewDto,
@@ -20,17 +21,20 @@ import {
   type ImpactViewDto
 } from './api-client.js';
 import {
-  createBadge,
-  createCard,
-  createEmptyState,
-  createPageHeader,
-  createPaginationBar,
-  createSkeletonPlaceholder,
-  type SemanticTone
-} from './components.js';
+  adminErrorText,
+  adminField,
+  createAdminPage,
+  createAdminTable,
+  createAdminTools,
+  createEmptyRow,
+  createFacts,
+  createStatusCell,
+  openReasonDialog,
+  showAdminFlash
+} from './admin-kit.js';
+import { createPaginationBar, createSkeletonPlaceholder } from './components.js';
 import {
   clearChildren,
-  createBanner,
   createEl,
   focusElement,
   openConfirmDialog,
@@ -38,7 +42,7 @@ import {
   utf8ByteLength,
   type ModalDialogHandle
 } from './dom-safe.js';
-import { createIcon } from './icons.js';
+import { createButton } from './ui-kit.js';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_PATTERN = /^[a-zA-Z0-9._-]{3,50}$/;
@@ -48,36 +52,31 @@ export interface AdminCreateValidationResult {
   readonly fieldErrors: Readonly<Record<string, string>>;
 }
 
-export function validateAdminCreateAccountForm(
-  input: AdminCreateAccountRequestDto
-): AdminCreateValidationResult {
+export function validateAdminCreateAccountForm(input: AdminCreateAccountRequestDto): AdminCreateValidationResult {
   const fieldErrors: Record<string, string> = {};
   if (input.displayName.trim().length === 0) {
-    fieldErrors.displayName = 'Tên hiển thị không được để trống.';
+    fieldErrors.displayName = 'Nhập họ tên.';
   }
   if (!USERNAME_PATTERN.test(input.username.trim())) {
-    fieldErrors.username = 'Tên đăng nhập gồm 3–50 ký tự chữ, số hoặc dấu . _ -.';
+    fieldErrors.username = 'Tên đăng nhập gồm 3–50 ký tự: chữ không dấu, số hoặc dấu . _ -';
   }
   if (!EMAIL_PATTERN.test(input.email.trim())) {
-    fieldErrors.email = 'Email không đúng định dạng.';
+    fieldErrors.email = 'Email chưa đúng dạng.';
   }
   const pwBytes = utf8ByteLength(input.initialPassword);
   if (pwBytes < 8 || pwBytes > 72) {
-    fieldErrors.initialPassword = 'Mật khẩu khởi tạo phải từ 8 đến 72 byte UTF-8.';
+    fieldErrors.initialPassword = 'Mật khẩu tạm cần 8–72 ký tự (chữ có dấu tính hơn một ký tự).';
   }
-  return {
-    valid: Object.keys(fieldErrors).length === 0,
-    fieldErrors
-  };
+  return { valid: Object.keys(fieldErrors).length === 0, fieldErrors };
 }
 
 export function validateAdminReason(reason: string): string | null {
   const trimmed = reason.trim();
   if (trimmed.length === 0) {
-    return 'Vui lòng nhập lý do thực hiện.';
+    return 'Nhập lý do trước đã.';
   }
   if (trimmed.length > 500) {
-    return 'Lý do không được vượt quá 500 ký tự.';
+    return 'Lý do tối đa 500 ký tự.';
   }
   return null;
 }
@@ -87,42 +86,34 @@ export function accountStatusLabel(status: AccountStatusDto): string {
     case 'ACTIVE':
       return 'Hoạt động';
     case 'LOCKED':
-      return 'Đã khóa';
+      return 'Đã khóa'; // e2e-05 khoá chuỗi này
     case 'DEACTIVATED':
       return 'Đã vô hiệu hóa';
   }
 }
 
-function accountStatusTone(status: AccountStatusDto): SemanticTone {
-  switch (status) {
-    case 'ACTIVE':
-      return 'ok';
-    case 'LOCKED':
-      return 'warn';
-    case 'DEACTIVATED':
-      return 'danger';
-  }
+function accountStatusTone(status: AccountStatusDto): 'ok' | 'soon' | 'later' {
+  if (status === 'ACTIVE') return 'ok';
+  if (status === 'LOCKED') return 'soon';
+  return 'later';
+}
+
+function roleLabel(role: AdminAccountViewDto['role']): string {
+  return role === 'ADMIN' ? 'Quản trị viên' : 'Người dùng';
 }
 
 export function formatGroupImpactLine(
   action: GroupImpactActionDto,
   accounts?: readonly Pick<AdminAccountViewDto, 'accountId' | 'displayName' | 'username'>[]
 ): string {
-  const groupLabel = action.groupId.length === 36 ? `#${action.groupId.slice(0, 8)}` : action.groupId;
   if (action.action === 'TRANSFER_LEADER') {
     const matched = action.successorAccountId
       ? accounts?.find((a) => a.accountId === action.successorAccountId)
       : undefined;
-    const successorLabel = matched
-      ? `${matched.displayName} (@${matched.username})`
-      : action.successorAccountId
-        ? action.successorAccountId.length === 36
-          ? `Tài khoản #${action.successorAccountId.slice(0, 8)}`
-          : action.successorAccountId
-        : '(không xác định)';
-    return `Nhóm ${groupLabel}: Chuyển quyền trưởng nhóm sang ${successorLabel}`;
+    const successor = matched ? `${matched.displayName} (@${matched.username})` : 'một thành viên khác của nhóm';
+    return `Một nhóm gia đình người này làm trưởng nhóm: quyền trưởng nhóm chuyển sang ${successor}.`;
   }
-  return `Nhóm ${groupLabel}: Ngừng hoạt động nhóm (không còn thành viên hoạt động kế nhiệm)`;
+  return 'Một nhóm gia đình người này làm trưởng nhóm: nhóm ngừng hoạt động vì không còn ai để nhận quyền trưởng nhóm.';
 }
 
 export interface Ui19MountOptions {
@@ -143,41 +134,15 @@ export function mountUi19AdminAccounts(options: Ui19MountOptions): () => void {
   let totalAccounts = 0;
   let accounts: readonly AdminAccountViewDto[] = [];
   let selectedAccountId: string | null = null;
-  let selectedDetail: AdminAccountDetailViewDto | null = null;
-  let detailLoading = false;
 
-  const statusSlot = createEl('div');
-  const filterSlot = createEl('div');
-  const listSlot = createEl('div');
-  const detailSlot = createEl('div');
-
-  const headerCreateBtn = createEl(
-    'button',
-    {
-      className: 'btn btn--primary control primary',
-      attrs: { type: 'button' },
-      on: { click: () => openCreateAccountDialog(headerCreateBtn) }
-    },
-    createIcon('plus', 'sm'),
-    'Tạo tài khoản mới'
-  );
-
+  const createBtn = createButton('Tạo tài khoản', { kind: 'secondary', icon: 'plus', onClick: () => openCreate() });
+  const page = createAdminPage({
+    title: 'Tài khoản',
+    action: createBtn,
+    emptyDetail: 'Chọn một tài khoản để xem.'
+  });
   clearChildren(container);
-  container.appendChild(
-    createEl(
-      'div',
-      { className: 'stack-lg' },
-      createPageHeader({
-        title: 'Quản trị tài khoản',
-        subtitle: 'Tạo, chỉnh sửa và quản lý trạng thái truy cập tài khoản người dùng.',
-        note: 'Khóa chỉ thu hồi phiên; vô hiệu hóa mới xem tác động đến nhóm. Tài khoản quản trị duy nhất được bảo vệ.',
-        actions: [headerCreateBtn]
-      }),
-      statusSlot,
-      filterSlot,
-      createEl('div', { className: 'panel-grid' }, listSlot, detailSlot)
-    )
-  );
+  container.appendChild(page.root);
 
   function closeOverlays(): void {
     activeModal?.close(false);
@@ -186,50 +151,35 @@ export function mountUi19AdminAccounts(options: Ui19MountOptions): () => void {
     activeConfirmClose = null;
   }
 
-  function showStatus(kind: 'info' | 'success' | 'warn' | 'error', message: string): void {
-    clearChildren(statusSlot);
-    const banner = createBanner(kind, message);
-    statusSlot.appendChild(banner);
-    if (kind === 'error' || kind === 'warn') {
-      focusElement(banner);
-    }
+  function renderTools(): void {
+    clearChildren(page.tools);
+    page.tools.appendChild(
+      createAdminTools({
+        search: { id: 'ui19-search-q', placeholder: 'Tìm tên, tên đăng nhập hoặc email', value: searchQuery },
+        filters: [
+          {
+            id: 'ui19-filter-status',
+            label: 'Lọc',
+            value: statusFilter,
+            options: [
+              { value: '', label: 'Mọi trạng thái' },
+              ...(['ACTIVE', 'LOCKED', 'DEACTIVATED'] as const).map((s) => ({ value: s, label: accountStatusLabel(s) }))
+            ]
+          }
+        ],
+        onApply: ({ q, filters }) => {
+          searchQuery = q;
+          statusFilter = (filters[0] ?? '') as '' | AccountStatusDto;
+          void loadAccounts(1);
+        }
+      })
+    );
   }
 
-  async function loadAccountDetail(accountId: string): Promise<void> {
-    selectedAccountId = accountId;
-    detailLoading = true;
-    renderListPanel();
-    renderDetailPanel();
-    try {
-      const detail = await api.getAdminAccount(accountId);
-      if (disposed || selectedAccountId !== accountId) {
-        return;
-      }
-      selectedDetail = detail;
-      detailLoading = false;
-      renderDetailPanel();
-    } catch (error) {
-      if (disposed) {
-        return;
-      }
-      detailLoading = false;
-      selectedDetail = null;
-      if (error instanceof ApiHttpError && error.status === 401) {
-        return;
-      }
-      showStatus(
-        'error',
-        error instanceof Error ? error.message : 'Không tải được chi tiết tài khoản.'
-      );
-      renderDetailPanel();
-    }
-  }
-
-  async function loadAccounts(page = currentPage): Promise<void> {
-    currentPage = page;
-    clearChildren(listSlot);
-    listSlot.appendChild(createSkeletonPlaceholder('Đang tải danh sách tài khoản…', 4));
-
+  async function loadAccounts(nextPage = currentPage): Promise<void> {
+    currentPage = nextPage;
+    clearChildren(page.list);
+    page.list.appendChild(createSkeletonPlaceholder('Đang tải danh sách tài khoản…', 4));
     try {
       const res = await api.listAdminAccounts({
         q: searchQuery || undefined,
@@ -237,443 +187,405 @@ export function mountUi19AdminAccounts(options: Ui19MountOptions): () => void {
         page: currentPage,
         pageSize: 20
       });
-      if (disposed) {
-        return;
-      }
+      if (disposed) return;
       accounts = res.items;
       currentPage = res.page;
       pageSize = res.pageSize;
       totalAccounts = res.total;
-      renderListPanel();
-
-      if (selectedAccountId && accounts.some((a) => a.accountId === selectedAccountId)) {
-        await loadAccountDetail(selectedAccountId);
-      } else if (accounts.length > 0 && !selectedAccountId) {
-        await loadAccountDetail(accounts[0]!.accountId);
-      } else {
-        selectedDetail = null;
-        renderDetailPanel();
-      }
+      renderList();
     } catch (error) {
-      if (disposed) {
-        return;
+      if (disposed) return;
+      clearChildren(page.list);
+      const text = adminErrorText(error, 'Chưa tải được danh sách tài khoản.');
+      if (text) {
+        showAdminFlash(
+          page.flash,
+          'error',
+          text,
+          createButton('Thử lại', { kind: 'secondary', small: true, onClick: () => void loadAccounts(currentPage) })
+        );
       }
-      if (error instanceof ApiHttpError && error.status === 401) {
-        return;
-      }
-      clearChildren(listSlot);
-      showStatus(
-        'error',
-        error instanceof Error ? error.message : 'Không tải được danh sách tài khoản.'
-      );
-      listSlot.appendChild(
-        createCard({
-          title: 'Danh sách tài khoản',
-          body: createEl(
-            'div',
-            { className: 'actions' },
-            createEl(
-              'button',
-              {
-                className: 'btn btn--primary control primary',
-                attrs: { type: 'button' },
-                on: { click: () => void loadAccounts(currentPage) }
-              },
-              createIcon('refresh', 'sm'),
-              'Thử tải lại'
-            )
-          )
-        })
-      );
     }
   }
 
-  function renderFilterBar(): void {
-    clearChildren(filterSlot);
-
-    const searchInput = createEl('input', {
-      id: 'ui19-search-q',
-      className: 'input',
-      attrs: {
-        type: 'search',
-        value: searchQuery,
-        placeholder: 'Tìm theo tên hiển thị, tên đăng nhập hoặc email…'
-      }
-    }) as HTMLInputElement;
-
-    const statusSelect = createEl(
-      'select',
-      { id: 'ui19-filter-status', className: 'input' },
-      createEl('option', { attrs: { value: '' } }, 'Tất cả tình trạng'),
-      createEl('option', { attrs: { value: 'ACTIVE' } }, 'Hoạt động'),
-      createEl('option', { attrs: { value: 'LOCKED' } }, 'Đã khóa'),
-      createEl('option', { attrs: { value: 'DEACTIVATED' } }, 'Đã vô hiệu hóa')
-    ) as HTMLSelectElement;
-    statusSelect.value = statusFilter;
-
-    const filterForm = createEl(
-      'form',
-      {
-        className: 'fridge-toolbar',
-        on: {
-          submit: (event) => {
-            event.preventDefault();
-            searchQuery = searchInput.value.trim();
-            statusFilter = statusSelect.value as '' | AccountStatusDto;
-            void loadAccounts(1);
-          }
-        }
-      },
-      createEl(
-        'div',
-        { className: 'search-wrap' },
-        createEl('span', { className: 'search-wrap__icon' }, createIcon('search', 'sm')),
-        searchInput
-      ),
-      createEl(
-        'div',
-        { className: 'actions' },
-        statusSelect,
-        createEl(
-          'button',
-          { className: 'btn btn--primary control primary', attrs: { type: 'submit' } },
-          'Tìm kiếm'
-        )
-      )
+  function renderList(): void {
+    clearChildren(page.list);
+    if (accounts.length === 0) {
+      page.list.appendChild(createEmptyRow('Không có tài khoản nào khớp.'));
+      return;
+    }
+    page.list.appendChild(
+      createAdminTable({
+        caption: 'Danh sách tài khoản',
+        columns: [{ label: 'Họ tên' }, { label: 'Tên đăng nhập' }, { label: 'Vai trò' }, { label: 'Trạng thái', minor: true }],
+        rows: accounts.map((acc) => ({
+          key: acc.accountId,
+          title: acc.displayName,
+          sub: acc.email,
+          cells: [acc.username, roleLabel(acc.role), createStatusCell(accountStatusTone(acc.status), accountStatusLabel(acc.status))],
+          selected: acc.accountId === selectedAccountId,
+          onOpen: () => void loadAccountDetail(acc.accountId)
+        }))
+      })
     );
-
-    filterSlot.appendChild(createCard({ body: filterForm }));
+    const pager = createPaginationBar({
+      page: currentPage,
+      pageSize,
+      total: totalAccounts,
+      onPageChange: (next) => void loadAccounts(next)
+    });
+    if (pager) page.list.appendChild(pager);
   }
 
-  function openCreateAccountDialog(triggerEl: HTMLElement): void {
+  function onDetailClosed(): void {
+    selectedAccountId = null;
+    if (!disposed) renderList();
+  }
+
+  async function loadAccountDetail(accountId: string, notice?: string): Promise<void> {
+    selectedAccountId = accountId;
+    try {
+      const detail = await api.getAdminAccount(accountId);
+      if (disposed || selectedAccountId !== accountId) return;
+      renderList();
+      renderDetail(detail, notice);
+    } catch (error) {
+      if (disposed) return;
+      if (notice) page.detail.close();
+      const text = adminErrorText(error, 'Chưa mở được tài khoản này.');
+      if (text) showAdminFlash(page.flash, 'error', text);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tạo tài khoản (trong khung chi tiết)
+  // ---------------------------------------------------------------------------
+
+  function openCreate(): void {
     closeOverlays();
-    const modal = openModalDialog({
-      title: 'Tạo tài khoản người dùng mới',
-      triggerEl
+    selectedAccountId = null;
+    renderList();
+    const formFlash = createEl('div', { className: 'adm-detail__flash' });
+    const input = (id: string, type: string, autocomplete?: string): HTMLInputElement =>
+      createEl('input', { id, className: 'input', attrs: { type, required: true, autocomplete } });
+    const displayNameInput = input('ui19-create-display', 'text');
+    const usernameInput = input('ui19-create-username', 'text', 'off');
+    const emailInput = input('ui19-create-email', 'email');
+    const passwordInput = input('ui19-create-password', 'password', 'new-password');
+    const errEls = {
+      displayName: createEl('p', { className: 'field-error' }),
+      username: createEl('p', { className: 'field-error' }),
+      email: createEl('p', { className: 'field-error' }),
+      initialPassword: createEl('p', { className: 'field-error' })
+    };
+    const withError = (field: HTMLElement, err: HTMLElement): HTMLElement => {
+      field.appendChild(err);
+      return field;
+    };
+
+    const submitBtn: HTMLButtonElement = createButton('Tạo tài khoản', {
+      kind: 'primary',
+      block: true,
+      onClick: () => {
+        clearChildren(formFlash);
+        for (const el of Object.values(errEls)) el.textContent = '';
+        const payload: AdminCreateAccountRequestDto = {
+          displayName: displayNameInput.value.trim(),
+          username: usernameInput.value.trim(),
+          email: emailInput.value.trim(),
+          initialPassword: passwordInput.value
+        };
+        const validation = validateAdminCreateAccountForm(payload);
+        if (!validation.valid) {
+          passwordInput.value = '';
+          for (const [k, el] of Object.entries(errEls)) el.textContent = validation.fieldErrors[k] ?? '';
+          showAdminFlash(formFlash, 'error', Object.values(validation.fieldErrors)[0] ?? 'Thông tin chưa hợp lệ.');
+          return;
+        }
+        submitBtn.disabled = true;
+        void (async () => {
+          try {
+            const created = await api.createAdminAccount(payload);
+            passwordInput.value = '';
+            if (disposed) return;
+            showAdminFlash(page.flash, 'success', 'Đã tạo tài khoản. Gửi mật khẩu tạm cho người dùng.');
+            await loadAccounts(1);
+            await loadAccountDetail(created.accountId);
+          } catch (error) {
+            passwordInput.value = '';
+            if (disposed) return;
+            const text = adminErrorText(error, 'Chưa tạo được tài khoản.');
+            if (text) showAdminFlash(formFlash, 'error', text);
+          } finally {
+            submitBtn.disabled = false;
+          }
+        })();
+      }
     });
-    activeModal = modal;
 
-    const modalErrorSlot = createEl('div');
-    const displayNameInput = createEl('input', {
-      id: 'ui19-create-display',
-      className: 'input',
-      attrs: { type: 'text', required: true }
-    }) as HTMLInputElement;
-    const usernameInput = createEl('input', {
-      id: 'ui19-create-username',
-      className: 'input',
-      attrs: { type: 'text', required: true }
-    }) as HTMLInputElement;
-    const emailInput = createEl('input', {
-      id: 'ui19-create-email',
-      className: 'input',
-      attrs: { type: 'email', required: true }
-    }) as HTMLInputElement;
-    const passwordInput = createEl('input', {
-      id: 'ui19-create-password',
-      className: 'input',
-      attrs: { type: 'password', autocomplete: 'new-password', required: true }
-    }) as HTMLInputElement;
-
-    const displayErrEl = createEl('span', { className: 'field-error' });
-    const usernameErrEl = createEl('span', { className: 'field-error' });
-    const emailErrEl = createEl('span', { className: 'field-error' });
-    const passwordErrEl = createEl('span', { className: 'field-error' });
-
-    const cancelBtn = createEl(
-      'button',
-      {
-        className: 'btn control',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            modal.close(true);
-            activeModal = null;
-          }
-        }
-      },
-      'Hủy'
-    ) as HTMLButtonElement;
-
-    const submitBtn = createEl(
-      'button',
-      { className: 'btn btn--primary control primary', attrs: { type: 'submit' } },
-      'Tạo tài khoản'
-    ) as HTMLButtonElement;
-
-    const form = createEl(
-      'form',
-      {
-        className: 'stack-md',
-        attrs: { novalidate: true },
-        on: {
-          submit: (event) => {
-            event.preventDefault();
-            clearChildren(modalErrorSlot);
-            displayErrEl.textContent = '';
-            usernameErrEl.textContent = '';
-            emailErrEl.textContent = '';
-            passwordErrEl.textContent = '';
-
-            const payload: AdminCreateAccountRequestDto = {
-              displayName: displayNameInput.value.trim(),
-              username: usernameInput.value.trim(),
-              email: emailInput.value.trim(),
-              initialPassword: passwordInput.value
-            };
-            const validation = validateAdminCreateAccountForm(payload);
-            if (!validation.valid) {
-              passwordInput.value = '';
-              displayErrEl.textContent = validation.fieldErrors.displayName ?? '';
-              usernameErrEl.textContent = validation.fieldErrors.username ?? '';
-              emailErrEl.textContent = validation.fieldErrors.email ?? '';
-              passwordErrEl.textContent = validation.fieldErrors.initialPassword ?? '';
-              const firstMsg = Object.values(validation.fieldErrors)[0] ?? 'Thông tin không hợp lệ.';
-              modalErrorSlot.appendChild(createBanner('error', firstMsg));
-              return;
-            }
-
-            void (async () => {
-              modal.setBusy(true);
-              submitBtn.disabled = true;
-              cancelBtn.disabled = true;
-              try {
-                const created = await api.createAdminAccount(payload);
-                passwordInput.value = '';
-                modal.close(true);
-                activeModal = null;
-                selectedAccountId = created.accountId;
-                showStatus('success', `Đã tạo tài khoản "${created.username}".`);
-                await loadAccounts(1);
-              } catch (error) {
-                passwordInput.value = '';
-                const msg =
-                  error instanceof Error ? error.message : 'Không thể tạo tài khoản.';
-                modalErrorSlot.appendChild(createBanner('error', msg));
-              } finally {
-                modal.setBusy(false);
-                submitBtn.disabled = false;
-                cancelBtn.disabled = false;
-              }
-            })();
-          }
-        }
-      },
-      modalErrorSlot,
-      createEl(
-        'div',
-        { className: 'field-group' },
-        createEl('label', { attrs: { for: 'ui19-create-display' } }, 'Tên hiển thị'),
-        displayNameInput,
-        displayErrEl
-      ),
-      createEl(
-        'div',
-        { className: 'field-group' },
-        createEl('label', { attrs: { for: 'ui19-create-username' } }, 'Tên đăng nhập'),
-        usernameInput,
-        usernameErrEl
-      ),
-      createEl(
-        'div',
-        { className: 'field-group' },
-        createEl('label', { attrs: { for: 'ui19-create-email' } }, 'Email'),
-        emailInput,
-        emailErrEl
-      ),
-      createEl(
-        'div',
-        { className: 'field-group' },
-        createEl('label', { attrs: { for: 'ui19-create-password' } }, 'Mật khẩu khởi tạo (8–72 byte UTF-8)'),
-        passwordInput,
-        passwordErrEl
-      ),
-      createEl('div', { className: 'actions dialog__actions' }, cancelBtn, submitBtn)
-    );
-
-    modal.body.appendChild(form);
+    page.detail.open({
+      title: 'Tạo tài khoản',
+      body: [
+        formFlash,
+        createEl(
+          'div',
+          { className: 'form' },
+          withError(adminField('ui19-create-display', 'Họ tên', displayNameInput), errEls.displayName),
+          withError(adminField('ui19-create-username', 'Tên đăng nhập', usernameInput), errEls.username),
+          withError(adminField('ui19-create-email', 'Email', emailInput), errEls.email),
+          withError(
+            adminField('ui19-create-password', 'Mật khẩu tạm', passwordInput, 'Từ 8 ký tự. Người dùng đổi sau khi đăng nhập.'),
+            errEls.initialPassword
+          )
+        )
+      ],
+      foot: [submitBtn],
+      onClose: onDetailClosed
+    });
     focusElement(displayNameInput);
   }
 
-  /**
-   * Dedicated Lock Dialog (A23):
-   * - Reason only, revokes sessions only.
-   * - Explicitly does NOT show group succession or group closure preview.
-   */
-  function openLockDialog(detail: AdminAccountDetailViewDto, triggerEl: HTMLElement): void {
-    closeOverlays();
-    const modal = openModalDialog({
-      title: `Khóa tài khoản · ${detail.username}`,
-      triggerEl
-    });
-    activeModal = modal;
+  // ---------------------------------------------------------------------------
+  // Chi tiết tài khoản
+  // ---------------------------------------------------------------------------
 
-    let currentVersion = detail.version;
-    const modalErrorSlot = createEl('div');
-    const reasonInput = createEl('textarea', {
-      id: 'ui19-lock-reason',
+  function renderDetail(detail: AdminAccountDetailViewDto, notice?: string): void {
+    const isProtectedAdmin = detail.role === 'ADMIN';
+    const formFlash = createEl('div', { className: 'adm-detail__flash' });
+
+    const editDisplayInput = createEl('input', {
+      id: 'ui19-edit-display',
       className: 'input',
-      attrs: { rows: '3', placeholder: 'Nhập lý do khóa tài khoản…', required: true }
-    }) as HTMLTextAreaElement;
+      attrs: { type: 'text', value: detail.displayName, disabled: isProtectedAdmin }
+    });
+    const editUsernameInput = createEl('input', {
+      id: 'ui19-edit-username',
+      className: 'input',
+      attrs: { type: 'text', value: detail.username, disabled: isProtectedAdmin }
+    });
+    const editEmailInput = createEl('input', {
+      id: 'ui19-edit-email',
+      className: 'input',
+      attrs: { type: 'email', value: detail.email, disabled: isProtectedAdmin }
+    });
 
-    const cancelBtn = createEl(
-      'button',
-      {
-        className: 'btn control',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            modal.close(true);
-            activeModal = null;
-          }
-        }
-      },
-      'Hủy'
-    ) as HTMLButtonElement;
+    const foot: HTMLElement[] = [];
 
-    const confirmBtn = createEl(
-      'button',
-      {
-        className: 'btn btn--danger control danger',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            void (async () => {
-              clearChildren(modalErrorSlot);
-              const reasonErr = validateAdminReason(reasonInput.value);
-              if (reasonErr) {
-                modalErrorSlot.appendChild(createBanner('error', reasonErr));
-                focusElement(reasonInput);
+    if (!isProtectedAdmin && detail.status !== 'DEACTIVATED') {
+      const saveBtn: HTMLButtonElement = createButton('Lưu thay đổi', {
+        kind: 'primary',
+        block: true,
+        onClick: () => {
+          saveBtn.disabled = true;
+          void (async () => {
+            try {
+              const nextDisplay = editDisplayInput.value.trim();
+              const nextUsername = editUsernameInput.value.trim();
+              const nextEmail = editEmailInput.value.trim();
+              const displayChanged = nextDisplay !== detail.displayName;
+              await api.updateAdminAccount(detail.accountId, {
+                expectedVersion: detail.version,
+                username: nextUsername !== detail.username ? nextUsername : undefined,
+                email: nextEmail !== detail.email ? nextEmail : undefined,
+                displayName: displayChanged ? nextDisplay : undefined,
+                expectedProfileVersion: displayChanged ? detail.profileVersion : undefined
+              });
+              if (disposed) return;
+              showAdminFlash(page.flash, 'success', 'Đã lưu thay đổi.');
+              await loadAccounts(currentPage);
+              await loadAccountDetail(detail.accountId);
+            } catch (error) {
+              if (disposed) return;
+              const text = adminErrorText(error, 'Chưa lưu được thay đổi.');
+              if (error instanceof ApiHttpError && error.status === 409) {
+                // Khung cũ bị vẽ lại: câu báo đi vào khung MỚI.
+                await loadAccountDetail(detail.accountId, text ?? undefined);
                 return;
               }
-              modal.setBusy(true);
-              confirmBtn.disabled = true;
-              cancelBtn.disabled = true;
-              try {
-                await api.lockAdminAccount(detail.accountId, {
-                  expectedVersion: currentVersion,
-                  reason: reasonInput.value.trim()
-                });
-                modal.close(true);
-                activeModal = null;
-                showStatus(
-                  'success',
-                  `Đã khóa tài khoản "${detail.username}" và thu hồi các phiên đang hoạt động.`
-                );
-                await loadAccounts(currentPage);
-              } catch (error) {
-                if (error instanceof ApiHttpError && error.status === 409) {
-                  try {
-                    const refreshed = await api.getAdminAccount(detail.accountId);
-                    selectedDetail = refreshed;
-                    currentVersion = refreshed.version;
-                    renderDetailPanel();
-                    modalErrorSlot.appendChild(
-                      createBanner(
-                        'warn',
-                        `Tài khoản đã thay đổi (phiên bản mới ${refreshed.version}, trạng thái ${accountStatusLabel(refreshed.status)}). Lý do của bạn vẫn được giữ lại để kiểm tra trước khi xác nhận.`
-                      )
-                    );
-                  } catch {
-                    modalErrorSlot.appendChild(createBanner('error', error.message));
-                  }
-                } else {
-                  const msg =
-                    error instanceof Error ? error.message : 'Không thể khóa tài khoản.';
-                  modalErrorSlot.appendChild(createBanner('error', msg));
-                }
-              } finally {
-                modal.setBusy(false);
-                confirmBtn.disabled = false;
-                cancelBtn.disabled = false;
-              }
-            })();
-          }
+              if (text) showAdminFlash(formFlash, 'error', text);
+            } finally {
+              saveBtn.disabled = false;
+            }
+          })();
         }
-      },
-      'Xác nhận khóa'
-    ) as HTMLButtonElement;
+      });
+      foot.push(saveBtn);
+    }
 
-    modal.body.appendChild(
-      createEl(
-        'div',
-        { className: 'stack-md' },
-        modalErrorSlot,
+    if (!isProtectedAdmin) {
+      if (detail.status === 'ACTIVE') {
+        const lockBtn: HTMLButtonElement = createButton('Khoá tài khoản', {
+          kind: 'secondary',
+          block: true,
+          onClick: () => openLockDialog(detail, lockBtn)
+        });
+        foot.push(lockBtn);
+      }
+      if (detail.status === 'LOCKED') {
+        const unlockBtn: HTMLButtonElement = createButton('Mở khoá', {
+          kind: 'secondary',
+          block: true,
+          onClick: () => {
+            closeOverlays();
+            activeConfirmClose = openConfirmDialog({
+              title: `Mở khoá ${detail.displayName}?`,
+              message: 'Người này đăng nhập lại được ngay.',
+              confirmLabel: 'Mở khoá',
+              cancelLabel: 'Huỷ',
+              triggerEl: unlockBtn,
+              onConfirm: async () => {
+                try {
+                  await api.unlockAdminAccount(detail.accountId, { expectedVersion: detail.version });
+                  if (disposed) return;
+                  showAdminFlash(page.flash, 'success', `Đã mở khoá ${detail.displayName}.`);
+                  await loadAccounts(currentPage);
+                  await loadAccountDetail(detail.accountId);
+                } catch (error) {
+                  if (disposed) return;
+                  const text = adminErrorText(error, 'Chưa mở khoá được.');
+                  if (error instanceof ApiHttpError && error.status === 409) {
+                    await loadAccountDetail(detail.accountId, text ?? undefined);
+                    return;
+                  }
+                  if (text) showAdminFlash(page.flash, 'error', text);
+                }
+              }
+            });
+          }
+        });
+        foot.push(unlockBtn);
+      }
+      if (detail.status !== 'DEACTIVATED') {
+        const deactivateBtn: HTMLButtonElement = createButton('Vô hiệu hoá', {
+          kind: 'text',
+          block: true,
+          onClick: () => void openDeactivateDialog(detail, deactivateBtn)
+        });
+        deactivateBtn.classList.add('btn--danger-text');
+        foot.push(deactivateBtn);
+      }
+    }
+
+    page.detail.open({
+      title: detail.displayName,
+      body: [
+        formFlash,
+        createFacts([
+          ['Tên đăng nhập', detail.username],
+          ['Vai trò', roleLabel(detail.role)],
+          ['Trạng thái', createStatusCell(accountStatusTone(detail.status), accountStatusLabel(detail.status))],
+          ['Đang đăng nhập', detail.activeSessionCount > 0 ? `trên ${detail.activeSessionCount} máy` : 'Không']
+        ]),
+        isProtectedAdmin
+          ? createEl('p', { className: 'notice' }, 'Tài khoản quản trị được bảo vệ: không sửa, khoá hay vô hiệu hoá ở đây.')
+          : null,
         createEl(
           'div',
-          { className: 'meta-line' },
-          createBadge('Chỉ thu hồi phiên', 'warn', 'lock'),
-          createBadge(`${detail.activeSessionCount} phiên đang mở`, 'info')
+          { className: 'form' },
+          adminField('ui19-edit-display', 'Họ tên', editDisplayInput),
+          adminField('ui19-edit-username', 'Tên đăng nhập', editUsernameInput),
+          adminField('ui19-edit-email', 'Email', editEmailInput)
         ),
-        createEl(
-          'p',
-          { className: 'note' },
-          'Khóa tài khoản chỉ thu hồi các phiên đăng nhập hiện tại; không chuyển trưởng nhóm và không ngừng nhóm gia đình.'
-        ),
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui19-lock-reason' } }, 'Lý do khóa tài khoản (bắt buộc)'),
-          reasonInput
-        ),
-        createEl('div', { className: 'actions dialog__actions' }, cancelBtn, confirmBtn)
-      )
-    );
-    focusElement(reasonInput);
+        !isProtectedAdmin && detail.status !== 'DEACTIVATED'
+          ? createEl(
+              'p',
+              { className: 'hint' },
+              'Khoá chỉ đăng xuất người này và chặn đăng nhập. Vô hiệu hoá luôn cho xem trước ảnh hưởng tới nhóm gia đình.'
+            )
+          : null
+      ],
+      foot,
+      onClose: onDetailClosed
+    });
+    if (notice) showAdminFlash(formFlash, 'warn', notice);
+  }
+
+  /** Hộp Khoá (A23): chỉ lý do, chỉ thu hồi phiên; KHÔNG xem trước nhóm. */
+  function openLockDialog(detail: AdminAccountDetailViewDto, triggerEl: HTMLElement): void {
+    closeOverlays();
+    let currentVersion = detail.version;
+    activeModal = openReasonDialog({
+      id: 'ui19-lock-reason',
+      title: `Khoá ${detail.displayName}?`,
+      message:
+        'Người này bị đăng xuất khỏi mọi máy và không đăng nhập được cho tới khi mở khoá. Nhóm gia đình giữ nguyên.',
+      label: 'Lý do khoá',
+      confirmLabel: 'Khoá tài khoản',
+      triggerEl,
+      validate: validateAdminReason,
+      onConfirm: async (reason, showError) => {
+        try {
+          await api.lockAdminAccount(detail.accountId, { expectedVersion: currentVersion, reason });
+          if (disposed) return true;
+          showAdminFlash(
+            page.flash,
+            'success',
+            'Đã khoá tài khoản. Người này không đăng nhập được cho tới khi mở khoá.'
+          );
+          await loadAccounts(currentPage);
+          await loadAccountDetail(detail.accountId);
+          return true;
+        } catch (error) {
+          if (error instanceof ApiHttpError && error.status === 409) {
+            try {
+              const refreshed = await api.getAdminAccount(detail.accountId);
+              currentVersion = refreshed.version;
+              if (!disposed) renderDetail(refreshed);
+              showError(
+                `Tài khoản vừa thay đổi (hiện: ${accountStatusLabel(refreshed.status)}). Lý do vẫn giữ, hãy kiểm tra rồi xác nhận lại.`
+              );
+              return false;
+            } catch {
+              /* báo câu chung bên dưới */
+            }
+          }
+          const text = adminErrorText(error, 'Chưa khoá được tài khoản.');
+          if (text) showError(text);
+          return false;
+        }
+      }
+    });
   }
 
   /**
-   * Dedicated Deactivation Dialog (A29 preview -> A25 deactivate):
-   * - Calls A29 first, displays each affected group's succession/closure + impactFingerprint.
-   * - On 409 (IMPACT_CHANGED or VERSION_CONFLICT): reloads A20 + A29, updates preview,
-   *   keeps admin's reason text, never auto-retries POST.
+   * Hộp Vô hiệu hoá (A29 xem trước -> A25): hiện tác động tới từng nhóm; 409 tải lại bản xem trước,
+   * giữ lý do, không tự gửi lại.
    */
-  async function openDeactivateDialog(
-    detail: AdminAccountDetailViewDto,
-    triggerEl: HTMLElement
-  ): Promise<void> {
-    clearChildren(statusSlot);
+  async function openDeactivateDialog(detail: AdminAccountDetailViewDto, triggerEl: HTMLElement): Promise<void> {
     let impact: ImpactViewDto;
     let currentVersion = detail.version;
-
     try {
       impact = await api.previewAdminAccountDeactivation(detail.accountId);
     } catch (error) {
-      if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-        showStatus('error', error.message);
-      }
+      const text = adminErrorText(error, 'Chưa xem trước được tác động.');
+      if (text) showAdminFlash(page.flash, 'error', text);
       return;
     }
-
-    if (disposed) {
-      return;
-    }
+    if (disposed) return;
 
     closeOverlays();
-    const modal = openModalDialog({
-      title: `Vô hiệu hóa tài khoản · ${detail.username}`,
-      triggerEl
-    });
+    const modal = openModalDialog({ title: `Vô hiệu hoá ${detail.displayName}?`, triggerEl });
     activeModal = modal;
 
-    const modalErrorSlot = createEl('div');
+    const errorSlot = createEl('div');
     const impactHost = createEl('div');
     const reasonInput = createEl('textarea', {
       id: 'ui19-deactivate-reason',
       className: 'input',
-      attrs: { rows: '3', placeholder: 'Nhập lý do vô hiệu hóa tài khoản…', required: true }
-    }) as HTMLTextAreaElement;
+      attrs: { rows: '3', required: true }
+    });
     const confirmImpactCheck = createEl('input', {
       id: 'ui19-deactivate-confirm-impact',
       attrs: { type: 'checkbox' }
-    }) as HTMLInputElement;
+    });
+    const showError = (message: string, kind: 'errbox' | 'notice' = 'errbox'): void => {
+      clearChildren(errorSlot);
+      errorSlot.appendChild(createEl('p', { className: kind, attrs: { role: 'alert' } }, message));
+    };
 
-    const knownSuccessors: Pick<AdminAccountViewDto, 'accountId' | 'displayName' | 'username'>[] =
-      accounts.map((a) => ({
-        accountId: a.accountId,
-        displayName: a.displayName,
-        username: a.username
-      }));
+    const knownSuccessors: Pick<AdminAccountViewDto, 'accountId' | 'displayName' | 'username'>[] = accounts.map(
+      (a) => ({ accountId: a.accountId, displayName: a.displayName, username: a.username })
+    );
 
     async function hydrateMissingSuccessors(): Promise<void> {
       const missingIds = [
@@ -682,64 +594,33 @@ export function mountUi19AdminAccounts(options: Ui19MountOptions): () => void {
             .map((act) => act.successorAccountId)
             .filter(
               (id): id is string =>
-                typeof id === 'string' &&
-                id.length > 0 &&
-                !knownSuccessors.some((a) => a.accountId === id)
+                typeof id === 'string' && id.length > 0 && !knownSuccessors.some((a) => a.accountId === id)
             )
         )
       ];
-      if (missingIds.length === 0) {
-        return;
-      }
-      const fetched = await Promise.all(
-        missingIds.map((id) => api.getAdminAccount(id).catch(() => null))
-      );
+      if (missingIds.length === 0) return;
+      const fetched = await Promise.all(missingIds.map((id) => api.getAdminAccount(id).catch(() => null)));
       let added = false;
       for (const acc of fetched) {
         if (acc && !knownSuccessors.some((a) => a.accountId === acc.accountId)) {
-          knownSuccessors.push({
-            accountId: acc.accountId,
-            displayName: acc.displayName,
-            username: acc.username
-          });
+          knownSuccessors.push({ accountId: acc.accountId, displayName: acc.displayName, username: acc.username });
           added = true;
         }
       }
-      if (added && !disposed) {
-        renderImpactPreview();
-      }
+      if (added && !disposed) renderImpactPreview();
     }
 
     function renderImpactPreview(): void {
       clearChildren(impactHost);
-      const listEl =
-        impact.groupActions.length === 0
-          ? createEl(
-              'p',
-              { className: 'empty-state' },
-              'Tài khoản này không làm trưởng nhóm đang hoạt động nào. Các phiên, phân công mở và quyền dùng ràng buộc vẫn sẽ được thu hồi.'
-            )
-          : createEl(
-              'ul',
-              { className: 'detach-list' },
-              ...impact.groupActions.map((act) =>
-                createEl('li', {}, formatGroupImpactLine(act, knownSuccessors))
-              )
-            );
-
+      impactHost.appendChild(createEl('p', { className: 'lead' }, 'Xem trước điều sẽ xảy ra:'));
       impactHost.appendChild(
         createEl(
-          'div',
-          { className: 'diff-box' },
-          createEl(
-            'div',
-            { className: 'meta-line' },
-            createBadge('Xem trước tác động nhóm', 'danger', 'alert-triangle'),
-            createBadge(`${impact.groupActions.length} nhóm chịu tác động`, 'warn')
-          ),
-          listEl,
-          createEl('span', { className: 'field-hint' }, 'Dấu vết tác động (impactFingerprint):'),
-          createEl('div', { className: 'snippet-box' }, impact.impactFingerprint)
+          'ul',
+          { className: 'adm-impact' },
+          createEl('li', {}, 'Người này bị đăng xuất khỏi mọi máy và không dùng được tài khoản nữa.'),
+          ...(impact.groupActions.length === 0
+            ? [createEl('li', {}, 'Người này không làm trưởng nhóm gia đình nào nên không nhóm nào bị đổi.')]
+            : impact.groupActions.map((act) => createEl('li', {}, formatGroupImpactLine(act, knownSuccessors))))
         )
       );
     }
@@ -747,499 +628,98 @@ export function mountUi19AdminAccounts(options: Ui19MountOptions): () => void {
     renderImpactPreview();
     void hydrateMissingSuccessors();
 
-    const cancelBtn = createEl(
-      'button',
-      {
-        className: 'btn control',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
+    const cancelBtn = createButton('Huỷ', { kind: 'text', block: true, onClick: () => modal.close(true) });
+    const confirmBtn: HTMLButtonElement = createButton('Vô hiệu hoá', {
+      kind: 'danger',
+      block: true,
+      onClick: () => {
+        void (async () => {
+          clearChildren(errorSlot);
+          const reasonErr = validateAdminReason(reasonInput.value);
+          if (reasonErr) {
+            showError(reasonErr);
+            focusElement(reasonInput);
+            return;
+          }
+          if (!confirmImpactCheck.checked) {
+            showError('Tích ô xác nhận đã xem ảnh hưởng ở trên trước đã.');
+            focusElement(confirmImpactCheck);
+            return;
+          }
+          modal.setBusy(true);
+          confirmBtn.disabled = true;
+          cancelBtn.disabled = true;
+          try {
+            await api.deactivateAdminAccount(detail.accountId, {
+              expectedVersion: currentVersion,
+              reason: reasonInput.value.trim(),
+              confirmGroupImpact: true,
+              impactFingerprint: impact.impactFingerprint
+            });
             modal.close(true);
             activeModal = null;
-          }
-        }
-      },
-      'Hủy'
-    ) as HTMLButtonElement;
-
-    const confirmBtn = createEl(
-      'button',
-      {
-        className: 'btn btn--danger control danger',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            void (async () => {
-              clearChildren(modalErrorSlot);
-              const reasonErr = validateAdminReason(reasonInput.value);
-              if (reasonErr) {
-                modalErrorSlot.appendChild(createBanner('error', reasonErr));
-                focusElement(reasonInput);
-                return;
-              }
-              if (!confirmImpactCheck.checked) {
-                modalErrorSlot.appendChild(
-                  createBanner(
-                    'error',
-                    'Bạn cần xác nhận đã xem tác động đến các nhóm trước khi vô hiệu hóa.'
-                  )
-                );
-                focusElement(confirmImpactCheck);
-                return;
-              }
-
-              modal.setBusy(true);
-              confirmBtn.disabled = true;
-              cancelBtn.disabled = true;
+            if (disposed) return;
+            showAdminFlash(page.flash, 'success', `Đã vô hiệu hoá ${detail.displayName}.`);
+            await loadAccounts(currentPage);
+            await loadAccountDetail(detail.accountId);
+          } catch (error) {
+            if (error instanceof ApiHttpError && error.status === 409) {
               try {
-                await api.deactivateAdminAccount(detail.accountId, {
-                  expectedVersion: currentVersion,
-                  reason: reasonInput.value.trim(),
-                  confirmGroupImpact: true,
-                  impactFingerprint: impact.impactFingerprint
-                });
-                modal.close(true);
-                activeModal = null;
-                showStatus(
-                  'success',
-                  `Đã vô hiệu hóa tài khoản "${detail.username}" và áp dụng toàn bộ tác động nhóm nguyên tử.`
+                const [refreshedDetail, refreshedImpact] = await Promise.all([
+                  api.getAdminAccount(detail.accountId),
+                  api.previewAdminAccountDeactivation(detail.accountId)
+                ]);
+                currentVersion = refreshedDetail.version;
+                impact = refreshedImpact;
+                confirmImpactCheck.checked = false;
+                if (!disposed) renderDetail(refreshedDetail);
+                renderImpactPreview();
+                void hydrateMissingSuccessors();
+                showError(
+                  'Ảnh hưởng tới nhóm vừa thay đổi. Đã tải bản xem trước mới, lý do vẫn giữ. Hãy xem lại rồi xác nhận.',
+                  'notice'
                 );
-                await loadAccounts(currentPage);
-              } catch (error) {
-                if (error instanceof ApiHttpError && error.status === 409) {
-                  try {
-                    const [refreshedDetail, refreshedImpact] = await Promise.all([
-                      api.getAdminAccount(detail.accountId),
-                      api.previewAdminAccountDeactivation(detail.accountId)
-                    ]);
-                    selectedDetail = refreshedDetail;
-                    currentVersion = refreshedDetail.version;
-                    impact = refreshedImpact;
-                    confirmImpactCheck.checked = false;
-                    renderDetailPanel();
-                    renderImpactPreview();
-                    void hydrateMissingSuccessors();
-                    modalErrorSlot.appendChild(
-                      createBanner(
-                        'warn',
-                        'Tác động nhóm hoặc phiên bản tài khoản đã thay đổi. Đã tải lại bản xem trước mới nhất; lý do của bạn vẫn được giữ lại. Hãy kiểm tra lại và xác nhận.'
-                      )
-                    );
-                  } catch {
-                    modalErrorSlot.appendChild(createBanner('error', error.message));
-                  }
-                } else {
-                  const msg =
-                    error instanceof Error ? error.message : 'Không thể vô hiệu hóa tài khoản.';
-                  modalErrorSlot.appendChild(createBanner('error', msg));
-                }
-              } finally {
-                modal.setBusy(false);
-                confirmBtn.disabled = false;
-                cancelBtn.disabled = false;
+                return;
+              } catch {
+                /* báo câu chung bên dưới */
               }
-            })();
+            }
+            const text = adminErrorText(error, 'Chưa vô hiệu hoá được tài khoản.');
+            if (text) showError(text);
+          } finally {
+            modal.setBusy(false);
+            confirmBtn.disabled = false;
+            cancelBtn.disabled = false;
           }
-        }
-      },
-      'Xác nhận vô hiệu hóa'
-    ) as HTMLButtonElement;
+        })();
+      }
+    });
 
     modal.body.appendChild(
       createEl(
         'div',
-        { className: 'stack-md' },
-        modalErrorSlot,
+        { className: 'form' },
         impactHost,
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui19-deactivate-reason' } }, 'Lý do vô hiệu hóa (bắt buộc)'),
-          reasonInput
-        ),
+        errorSlot,
+        adminField('ui19-deactivate-reason', 'Lý do vô hiệu hoá', reasonInput),
         createEl(
           'label',
-          { className: 'checkbox-row', attrs: { for: 'ui19-deactivate-confirm-impact' } },
+          { className: 'check', attrs: { for: 'ui19-deactivate-confirm-impact' } },
           confirmImpactCheck,
-          createEl(
-            'span',
-            {},
-            'Tôi đã kiểm tra tác động đối với các nhóm trên và xác nhận vô hiệu hóa vĩnh viễn tài khoản này.'
-          )
+          createEl('span', {}, 'Tôi đã xem ảnh hưởng ở trên. Việc này không hoàn tác được.')
         ),
-        createEl('div', { className: 'actions dialog__actions' }, cancelBtn, confirmBtn)
+        createEl('div', { className: 'btns' }, confirmBtn, cancelBtn)
       )
     );
     focusElement(reasonInput);
   }
 
-  function renderListPanel(): void {
-    clearChildren(listSlot);
-
-    if (accounts.length === 0) {
-      listSlot.appendChild(
-        createCard({
-          title: 'Danh sách tài khoản',
-          body: createEmptyState({
-            icon: 'user-cog',
-            title: 'Không tìm thấy tài khoản phù hợp',
-            description: 'Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc tình trạng tài khoản.'
-          })
-        })
-      );
-      return;
-    }
-
-    const tbody = createEl(
-      'tbody',
-      {},
-      ...accounts.map((acc) => {
-        const isSelected = acc.accountId === selectedAccountId;
-        return createEl(
-          'tr',
-          { className: isSelected ? 'admin-row--selected' : '' },
-          createEl(
-            'td',
-            { attrs: { 'data-label': 'Tài khoản' } },
-            createEl(
-              'div',
-              { className: 'list-title-cell' },
-              createEl('strong', {}, acc.username),
-              createEl('span', { className: 'field-hint' }, `${acc.displayName} · ${acc.email}`)
-            )
-          ),
-          createEl(
-            'td',
-            { attrs: { 'data-label': 'Tình trạng' } },
-            createBadge(accountStatusLabel(acc.status), accountStatusTone(acc.status))
-          ),
-          createEl(
-            'td',
-            { attrs: { 'data-label': 'Vai trò' } },
-            createBadge(
-              acc.role === 'ADMIN' ? 'Quản trị viên' : 'Người dùng',
-              acc.role === 'ADMIN' ? 'family' : 'muted'
-            )
-          ),
-          createEl(
-            'td',
-            { attrs: { 'data-label': 'Thao tác' } },
-            createEl(
-              'button',
-              {
-                className: isSelected ? 'btn btn--primary control primary' : 'btn control',
-                attrs: { type: 'button' },
-                on: { click: () => void loadAccountDetail(acc.accountId) }
-              },
-              isSelected ? 'Đang xem' : 'Xem chi tiết'
-            )
-          )
-        );
-      })
-    );
-
-    const table = createEl(
-      'table',
-      { className: 'data-table' },
-      createEl(
-        'thead',
-        {},
-        createEl(
-          'tr',
-          {},
-          createEl('th', { attrs: { scope: 'col' } }, 'Tài khoản'),
-          createEl('th', { attrs: { scope: 'col' } }, 'Tình trạng'),
-          createEl('th', { attrs: { scope: 'col' } }, 'Vai trò'),
-          createEl('th', { attrs: { scope: 'col' } }, 'Thao tác')
-        )
-      ),
-      tbody
-    );
-
-    const pagination = createPaginationBar({
-      page: currentPage,
-      pageSize,
-      total: totalAccounts,
-      onPageChange: (nextPage) => {
-        void loadAccounts(nextPage);
-      }
-    });
-
-    listSlot.appendChild(
-      createCard({
-        title: 'Danh sách tài khoản',
-        headerRight: createBadge(`${totalAccounts} tài khoản`, 'info'),
-        body: table,
-        footer: pagination
-      })
-    );
-  }
-
-  function renderDetailPanel(): void {
-    clearChildren(detailSlot);
-
-    if (detailLoading) {
-      detailSlot.appendChild(
-        createCard({
-          title: 'Chi tiết tài khoản',
-          body: createSkeletonPlaceholder('Đang tải chi tiết tài khoản…', 4)
-        })
-      );
-      return;
-    }
-
-    if (!selectedDetail) {
-      detailSlot.appendChild(
-        createCard({
-          title: 'Chi tiết tài khoản',
-          body: createEmptyState({
-            icon: 'user-cog',
-            title: 'Chưa chọn tài khoản',
-            description: 'Chọn một tài khoản từ danh sách bên trái để xem số phiên đang mở và quản lý quyền truy cập.'
-          })
-        })
-      );
-      return;
-    }
-
-    const detail = selectedDetail;
-    const isProtectedAdmin = detail.role === 'ADMIN';
-
-    const editDisplayInput = createEl('input', {
-      id: 'ui19-edit-display',
-      className: 'input',
-      attrs: { type: 'text', value: detail.displayName, disabled: isProtectedAdmin }
-    }) as HTMLInputElement;
-    const editUsernameInput = createEl('input', {
-      id: 'ui19-edit-username',
-      className: 'input',
-      attrs: { type: 'text', value: detail.username, disabled: isProtectedAdmin }
-    }) as HTMLInputElement;
-    const editEmailInput = createEl('input', {
-      id: 'ui19-edit-email',
-      className: 'input',
-      attrs: { type: 'email', value: detail.email, disabled: isProtectedAdmin }
-    }) as HTMLInputElement;
-
-    const saveEditBtn = createEl(
-      'button',
-      {
-        className: 'btn control',
-        attrs: { type: 'submit', disabled: isProtectedAdmin }
-      },
-      'Lưu thông tin sửa'
-    ) as HTMLButtonElement;
-
-    const editForm = createEl(
-      'form',
-      {
-        className: 'subpanel',
-        attrs: { novalidate: true },
-        on: {
-          submit: (event) => {
-            event.preventDefault();
-            if (isProtectedAdmin) {
-              return;
-            }
-            void (async () => {
-              saveEditBtn.disabled = true;
-              try {
-                const nextDisplay = editDisplayInput.value.trim();
-                const nextUsername = editUsernameInput.value.trim();
-                const nextEmail = editEmailInput.value.trim();
-                const displayChanged = nextDisplay !== detail.displayName;
-                const updated = await api.updateAdminAccount(detail.accountId, {
-                  expectedVersion: detail.version,
-                  username: nextUsername !== detail.username ? nextUsername : undefined,
-                  email: nextEmail !== detail.email ? nextEmail : undefined,
-                  displayName: displayChanged ? nextDisplay : undefined,
-                  expectedProfileVersion: displayChanged ? detail.profileVersion : undefined
-                });
-                showStatus(
-                  'success',
-                  `Đã cập nhật thông tin tài khoản "${updated.username}" (phiên bản ${updated.version}).`
-                );
-                await loadAccounts(currentPage);
-              } catch (error) {
-                if (error instanceof ApiHttpError && error.status === 409) {
-                  showStatus(
-                    'warn',
-                    'Tài khoản đã được cập nhật ở nơi khác. Đang tải lại chi tiết mới nhất…'
-                  );
-                  await loadAccountDetail(detail.accountId);
-                } else if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-                  showStatus('error', error.message);
-                }
-              } finally {
-                saveEditBtn.disabled = isProtectedAdmin;
-              }
-            })();
-          }
-        }
-      },
-      createEl('h3', {}, 'Sửa thông tin tài khoản'),
-      createEl(
-        'div',
-        { className: 'fields' },
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui19-edit-display' } }, 'Tên hiển thị'),
-          editDisplayInput
-        ),
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui19-edit-username' } }, 'Tên đăng nhập'),
-          editUsernameInput
-        ),
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui19-edit-email' } }, 'Email'),
-          editEmailInput
-        )
-      ),
-      createEl('div', { className: 'actions' }, saveEditBtn)
-    );
-
-    const actionBar = createEl('div', { className: 'actions' });
-
-    if (isProtectedAdmin) {
-      actionBar.appendChild(
-        createEl(
-          'p',
-          { className: 'note' },
-          'Tài khoản quản trị duy nhất được bảo vệ — không hỗ trợ khóa, sửa qua trang này hoặc vô hiệu hóa.'
-        )
-      );
-    } else {
-      if (detail.status === 'ACTIVE') {
-        const lockBtn = createEl(
-          'button',
-          {
-            className: 'btn btn--primary control primary',
-            attrs: { type: 'button' },
-            on: { click: () => openLockDialog(detail, lockBtn) }
-          },
-          createIcon('lock', 'sm'),
-          'Khóa tài khoản'
-        );
-        actionBar.appendChild(lockBtn);
-      }
-
-      if (detail.status === 'LOCKED') {
-        const unlockBtn = createEl(
-          'button',
-          {
-            className: 'btn btn--primary control primary',
-            attrs: { type: 'button' },
-            on: {
-              click: () => {
-                closeOverlays();
-                activeConfirmClose = openConfirmDialog({
-                  title: `Mở khóa tài khoản "${detail.username}"?`,
-                  message: 'Tài khoản sẽ được chuyển về trạng thái Hoạt động và có thể đăng nhập lại.',
-                  confirmLabel: 'Xác nhận mở khóa',
-                  triggerEl: unlockBtn,
-                  onConfirm: async () => {
-                    try {
-                      await api.unlockAdminAccount(detail.accountId, {
-                        expectedVersion: detail.version
-                      });
-                      showStatus('success', `Đã mở khóa tài khoản "${detail.username}".`);
-                      await loadAccounts(currentPage);
-                    } catch (error) {
-                      if (error instanceof ApiHttpError && error.status === 409) {
-                        showStatus('warn', 'Tài khoản đã thay đổi. Đang tải lại…');
-                        await loadAccountDetail(detail.accountId);
-                      } else if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-                        showStatus('error', error.message);
-                      }
-                    }
-                  }
-                });
-              }
-            }
-          },
-          'Mở khóa tài khoản'
-        );
-        actionBar.appendChild(unlockBtn);
-      }
-
-      if (detail.status !== 'DEACTIVATED') {
-        const previewDeactivateBtn = createEl(
-          'button',
-          {
-            className: 'btn btn--danger control danger',
-            attrs: { type: 'button' },
-            on: { click: () => void openDeactivateDialog(detail, previewDeactivateBtn) }
-          },
-          createIcon('alert-triangle', 'sm'),
-          'Xem tác động trước khi vô hiệu hóa'
-        );
-        actionBar.appendChild(previewDeactivateBtn);
-      }
-    }
-
-    const kvGrid = createEl(
-      'div',
-      { className: 'detail-kv' },
-      createEl(
-        'div',
-        { className: 'detail-kv__item' },
-        createEl('span', { className: 'detail-kv__label' }, 'Trạng thái'),
-        createEl('span', { className: 'detail-kv__val' }, accountStatusLabel(detail.status))
-      ),
-      createEl(
-        'div',
-        { className: 'detail-kv__item' },
-        createEl('span', { className: 'detail-kv__label' }, 'Phiên đang mở'),
-        createEl('span', { className: 'detail-kv__val tabular' }, `${detail.activeSessionCount} phiên`)
-      ),
-      createEl(
-        'div',
-        { className: 'detail-kv__item' },
-        createEl('span', { className: 'detail-kv__label' }, 'Phiên bản tài khoản'),
-        createEl('span', { className: 'detail-kv__val tabular' }, `v${detail.version}`)
-      ),
-      createEl(
-        'div',
-        { className: 'detail-kv__item' },
-        createEl('span', { className: 'detail-kv__label' }, 'Phiên bản hồ sơ'),
-        createEl('span', { className: 'detail-kv__val tabular' }, `v${detail.profileVersion}`)
-      )
-    );
-
-    detailSlot.appendChild(
-      createCard({
-        title: `Quyền truy cập · ${detail.username}`,
-        subtitle: `${detail.displayName} · ${detail.email}`,
-        headerRight: createEl(
-          'div',
-          { className: 'meta-line' },
-          createBadge(accountStatusLabel(detail.status), accountStatusTone(detail.status)),
-          createBadge(`${detail.activeSessionCount} phiên đang mở`, detail.activeSessionCount > 0 ? 'info' : 'muted')
-        ),
-        body: [
-          kvGrid,
-          createEl(
-            'p',
-            { className: 'note' },
-            'Khóa tài khoản chỉ thu hồi phiên đăng nhập, không chuyển trưởng và không ngừng nhóm. Vô hiệu hóa mở hộp thoại xem trước tác động nhóm riêng.'
-          ),
-          actionBar,
-          editForm
-        ]
-      })
-    );
-  }
-
-  renderFilterBar();
+  renderTools();
   void loadAccounts(1);
 
   return () => {
     disposed = true;
     closeOverlays();
+    page.dispose();
   };
 }
