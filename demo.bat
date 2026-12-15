@@ -166,10 +166,12 @@ echo.
 echo ============================================================
 echo  Mo: %OPEN_URL%
 if defined TS_ON echo  (dien thoai va may tinh deu mo dia chi nay; localhost se khong dang nhap duoc)
-echo  Tai khoan mau (mat khau chung DemoUser#2026!):
-echo    minh_anh   - truong nhom "Gia dinh Minh Anh"
-echo    quoc_bao   - thanh vien cung nhom
-echo    lan_phuong - ca nhan, co loi moi vao nhom
+if defined TS_ON echo  Tren dien thoai PHAI go ca "https://" - thieu thi trinh duyet tai ve file "document" va man hinh trang.
+echo  Tai khoan mau (ten dang nhap / mat khau):
+echo    admin      / admin123      - quan tri vien
+echo    truongnhom / truongnhom123 - truong nhom "Gia dinh Minh Anh"
+echo    thanhvien  / thanhvien123  - thanh vien cung nhom
+echo    canhan     / canhan123     - ca nhan, co loi moi vao nhom
 echo  Dung server: Ctrl+C, roi chon N de tat luon Tailscale Serve cong %TS_PORT%.
 echo ============================================================
 echo.

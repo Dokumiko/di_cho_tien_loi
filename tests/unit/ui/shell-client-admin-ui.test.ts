@@ -271,6 +271,10 @@ function installFakeDom(initialHash = ''): InstalledFakeDom {
       },
       set hash(val: string) {
         currentHash = val;
+      },
+      replace(url: string): void {
+        const i = url.indexOf('#');
+        currentHash = i >= 0 ? url.slice(i) : '';
       }
     },
     addEventListener(type: string, fn: () => void): void {
@@ -635,7 +639,7 @@ describe('Phiên 1 — F3-01 & F3-05: AppShell navigation dedup & UF-05 recovery
 
     expect(switchedScopeCalled).toBe(true);
     expect(window.location.hash).toBe('#/profile');
-    expect(dom.root.textContent).toContain('Bạn không còn quyền ở phạm vi cũ');
+    expect(dom.root.textContent).toContain('Bạn không còn trong nhóm cũ');
     shell.dispose();
   });
 });
@@ -1234,8 +1238,10 @@ describe('Phiên 1 — F2-01 & F3-04: UI-20 O01 AiStats/RunStats formatting & Mo
     });
     await flushMicrotasks();
 
+    // T08 (v4): cảnh báo là dòng bảng; bấm nút tiêu đề của dòng mở chi tiết (không còn nút "Mở cảnh báo");
+    // tiêu đề dựng từ phần hệ thống + mức (AC-12), câu tóm tắt gốc nằm trong "Chi tiết kỹ thuật".
     const openBtn = dom.root.findAll(
-      (el) => el.tagName === 'BUTTON' && el.textContent.includes('Mở cảnh báo')
+      (el) => el.tagName === 'BUTTON' && el.textContent.includes('Sự cố nhắc hạn')
     )[0];
     openBtn!.click();
     await flushMicrotasks();

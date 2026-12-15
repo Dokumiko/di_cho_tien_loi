@@ -116,14 +116,14 @@ npm run build
 npm run seed:demo
 ```
 
-**Tài khoản dùng thử sau khi seed demo** (mật khẩu chung cho 3 tài khoản `USER`: **`DemoUser#2026!`**):
+**Tài khoản dùng thử sau khi seed demo** (mật khẩu = tên đăng nhập + `123`; kịch bản trình diễn từng bước ở [docs/Huong_Dan_Demo.md](docs/Huong_Dan_Demo.md)):
 
-| Tài khoản | Email | Vai trò & Kịch bản sẵn có |
+| Tài khoản / mật khẩu | Email | Vai trò & Kịch bản sẵn có |
 |---|---|---|
-| `minh_anh` | `minhanh@dichotienloi.local` | Trưởng nhóm **Gia đình Minh Anh**; có dị ứng *Hải sản có vỏ* (`HARD`) & *Không ăn cay* (`SOFT`), đã cấp quyền ràng buộc nhóm; có đầy đủ danh sách, kho FEFO và kế hoạch bữa ăn. |
-| `quoc_bao` | `quocbao@dichotienloi.local` | Thành viên nhóm **Gia đình Minh Anh**; dị ứng *Đậu phộng* (`HARD`); có mục được phân công mua và thông báo chưa đọc. |
-| `lan_phuong` | `lanphuong@dichotienloi.local` | Tài khoản cá nhân *Ăn chay* (`HARD`), có 1 lời mời chờ vào nhóm và 1 ràng buộc nhập tự do chờ kiểm duyệt (`UI-18`). |
-| `admin` *(hoặc `BOOTSTRAP_ADMIN_USERNAME`)* | `admin@dichotienloi.local` | Quản trị viên duy nhất (`UI-17`–`UI-20`), đăng nhập bằng `BOOTSTRAP_ADMIN_PASSWORD` trong `.env`. |
+| `truongnhom` / `truongnhom123` | `truongnhom@dichotienloi.local` | Trưởng nhóm **Gia đình Minh Anh**; có dị ứng *Hải sản có vỏ* (`HARD`) & *Không ăn cay* (`SOFT`), đã cấp quyền ràng buộc nhóm; có đầy đủ danh sách, kho FEFO và kế hoạch bữa ăn. |
+| `thanhvien` / `thanhvien123` | `thanhvien@dichotienloi.local` | Thành viên nhóm **Gia đình Minh Anh**; dị ứng *Đậu phộng* (`HARD`); có mục được phân công mua và thông báo chưa đọc. |
+| `canhan` / `canhan123` | `canhan@dichotienloi.local` | Tài khoản cá nhân *Ăn chay* (`HARD`), có 1 lời mời chờ vào nhóm và 1 ràng buộc nhập tự do chờ kiểm duyệt (`UI-18`). |
+| `admin` / `admin123` | `admin@dichotienloi.local` | Quản trị viên duy nhất (`UI-17`–`UI-20`). `seed:demo` đặt lại mật khẩu ADMIN thành `admin123` (chỉ DB dev). |
 
 ### Bước 6: Chạy kiểm tra kiểu & bộ kiểm thử
 ```bash
@@ -196,9 +196,9 @@ Kết quả chạy thực tế trên môi trường Node.js `v22.21.0` + Postgre
 |---|---:|---:|---|
 | TypeScript typecheck (`npm run typecheck`) | — | — | Đạt (`0` lỗi) |
 | Biên dịch sản phẩm (`npm run build`) | — | — | Đạt (`0` lỗi) |
-| Unit tests (`tests/unit/`) | 31 | 308 | 308/308 đạt |
+| Unit tests (`tests/unit/`) | 51 | 666 | 666/666 đạt |
 | Integration tests (`tests/integration/` — `DB-T01–T20`, `AI-T01–T08`, `TX-01–TX-05`, Web Push) | 23 | 128 | 128/128 đạt |
 | End-to-End tests (`tests/e2e/` — `E2E-01`–`E2E-06`) | 6 | 23 | 23/23 đạt |
 | Security & Architecture regression (`tests/security/`) | 1 | 6 | 6/6 đạt |
 | Black-box regression (`tests/blackbox/` — `BB-01`–`BB-04`) | 4 | 19 | 19/19 đạt |
-| **Tổng cộng (`npm test`)** | **65** | **484** | **484/484 đạt (100%)** |
+| **Tổng cộng (`npm test`)** | **85** | **842** | **842/842 đạt (100%)** |

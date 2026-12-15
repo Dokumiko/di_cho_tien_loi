@@ -1,48 +1,30 @@
 /**
- * UI-03 Hồ sơ và phạm vi (TKCT-BT-1.0, UC-03, A05-A08, A26-A27 [BT-R01], K01 [BT-R03]).
- * - Workspace scope switcher (no data movement across scopes).
- * - Profile & dietary constraints editor: allergen forced HARD, raw values flagged as unverified,
- *   deletion requires explicit confirmation, 409 shows latest server version diff without wiping edits.
- * - Group constraint grant panel [BT-R01]: owner-only Allow/Revoke with confirm dialog.
+ * UI-03 Hồ sơ ăn uống (UC-03, A05–A08, A26–A27 [BT-R01], K01; mockup-v4 diet.html).
+ * - Dị ứng / ăn hạn chế là dòng danh sách; thêm, đổi mức, xoá qua bảng trượt, mỗi lần lưu ngay.
+ *   Dị ứng trong danh mục luôn "Tránh hẳn"; xoá phải xác nhận lần hai (confirmRemoval).
+ *   Món gõ tự do không có trong danh mục được ghi rõ là gợi ý món chưa kiểm được.
+ * - Hồ sơ chưa xác nhận: một nút chính "Xác nhận hồ sơ này đúng" (danh sách trống không có nghĩa là không dị ứng).
+ * - Chia sẻ với nhóm [BT-R01]: công tắc từng nhóm, bật hay tắt đều qua bảng đồng ý rõ ràng.
+ * - 409: tải bản mới của máy chủ, giữ bảng và chữ đang nhập, bấm lại là lưu trên bản mới.
+ * Đổi nhóm đang xem nằm ở chip "Đang xem" trên thanh đầu (spec 6b), không ở màn này.
  */
 
 import {
   ApiHttpError,
-  ApiNetworkError,
   type ApiClient,
   type CatalogOptionDto,
   type ConstraintStrengthDto,
   type GrantViewDto,
-  type ProfileConstraintWriteDto,
   type ProfileViewDto,
   type ScopeOptionDto,
   type ScopeSelectionDto
 } from './api-client.js';
-import {
-  createBadge,
-  createCard,
-  createEmptyState,
-  createKpiGrid,
-  createPageHeader,
-  createSkeletonPlaceholder,
-  createStatCard
-} from './components.js';
-import {
-  clearChildren,
-  createBanner,
-  createEl,
-  focusElement,
-  openConfirmDialog
-} from './dom-safe.js';
+import { plainErrorText } from './components.js';
+import { clearChildren, createEl } from './dom-safe.js';
+import { browserLocalStorage, clearSuggestionCache } from './home-today.js';
 import { createIcon } from './icons.js';
-
-interface EditableConstraint {
-  readonly ruleId: string | null;
-  readonly rawValue: string | null;
-  readonly strength: ConstraintStrengthDto;
-  readonly ruleKind?: 'ALLERGEN' | 'DIET' | 'TASTE';
-  readonly label: string;
-}
+import { createButton, createList, createListRow, openSheet, type SheetHandle } from './ui-kit.js';
+import { createErrBox, createField, createTextInput, showErr } from './ui-05-lists.js';
 
 export interface Ui03MountOptions {
   readonly container: HTMLElement;
@@ -51,26 +33,17 @@ export interface Ui03MountOptions {
   readonly onDisplayNameUpdated: (displayName: string) => void;
 }
 
-function serializeConstraintKey(item: {
+interface ConstraintKey {
   readonly ruleId: string | null;
   readonly rawValue: string | null;
   readonly strength: ConstraintStrengthDto;
-}): string {
+}
+
+function serializeConstraintKey(item: ConstraintKey): string {
   return `${item.ruleId ?? ''}::${(item.rawValue ?? '').trim()}::${item.strength}`;
 }
 
-export function hasRemovedSavedConstraints(
-  saved: readonly {
-    readonly ruleId: string | null;
-    readonly rawValue: string | null;
-    readonly strength: ConstraintStrengthDto;
-  }[],
-  next: readonly {
-    readonly ruleId: string | null;
-    readonly rawValue: string | null;
-    readonly strength: ConstraintStrengthDto;
-  }[]
-): boolean {
+export function hasRemovedSavedConstraints(saved: readonly ConstraintKey[], next: readonly ConstraintKey[]): boolean {
   const nextCounts = new Map<string, number>();
   for (const item of next) {
     const k = serializeConstraintKey(item);
@@ -87,85 +60,478 @@ export function hasRemovedSavedConstraints(
   return false;
 }
 
+function ruleLabel(c: ConstraintKey, rules: readonly CatalogOptionDto[]): string {
+  return rules.find((r) => r.id === c.ruleId)?.label ?? c.rawValue ?? 'Món chưa rõ tên';
+}
+
+function lowerVi(text: string): string {
+  return text.toLocaleLowerCase('vi');
+}
+
+/** Tóm tắt một dòng cho Tài khoản: "Tránh: đậu phộng. Ăn ít: đồ ngọt." */
+export function describeDiet(profile: ProfileViewDto, rules: readonly CatalogOptionDto[]): string {
+  if (!profile.constraintsConfirmedAt) return 'Chưa xác nhận. Chạm để xem lại.';
+  const names = (strength: ConstraintStrengthDto): string =>
+    profile.constraints
+      .filter((c) => c.strength === strength)
+      .map((c) => lowerVi(ruleLabel(c, rules)))
+      .join(', ');
+  const hard = names('HARD');
+  const soft = names('SOFT');
+  if (!hard && !soft) return 'Không dị ứng, không kiêng món nào';
+  return [hard ? `Tránh: ${hard}.` : '', soft ? `Ăn ít: ${soft}.` : ''].filter(Boolean).join(' ');
+}
+
+function foldVi(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .trim()
+    .toLowerCase();
+}
+
+const STRENGTH_CHOICES: readonly { readonly value: ConstraintStrengthDto; readonly label: string; readonly hint: string }[] = [
+  { value: 'HARD', label: 'Tránh hẳn', hint: 'Không bao giờ gợi ý' },
+  { value: 'SOFT', label: 'Ăn hạn chế', hint: 'Vẫn gợi ý nhưng ít hơn' }
+];
+
+/** Nhóm lựa chọn mức (radio phủ kín ô, có dòng giải thích). Dị ứng trong danh mục chỉ có "Tránh hẳn". */
+function strengthField(name: string, value: ConstraintStrengthDto, allergen: boolean, onChange: (v: ConstraintStrengthDto) => void): HTMLElement {
+  return createEl(
+    'fieldset',
+    { className: 'field' },
+    createEl('legend', { className: 'label' }, 'Mức'),
+    createEl(
+      'div',
+      { className: 'choices choices--stack' },
+      ...STRENGTH_CHOICES.filter((c) => !allergen || c.value === 'HARD').map((c) => {
+        const input = createEl('input', {
+          attrs: { type: 'radio', name, value: c.value },
+          on: { change: () => onChange(c.value) }
+        });
+        input.checked = c.value === value;
+        return createEl('label', { className: 'choice' }, input, createEl('span', {}, c.label), createEl('small', {}, c.hint));
+      })
+    ),
+    allergen ? createEl('p', { className: 'hint' }, 'Đây là dị ứng nên luôn tránh hẳn.') : null
+  );
+}
+
 export function mountUi03Profile(options: Ui03MountOptions): () => void {
   const { container, api } = options;
   let disposed = false;
-
   let profile: ProfileViewDto | null = null;
-  let scopeSelection: ScopeSelectionDto | null = null;
+  let scopes: readonly ScopeOptionDto[] = [];
   let grants: readonly GrantViewDto[] = [];
-  let ruleOptions: readonly CatalogOptionDto[] = [];
-  let workingConstraints: EditableConstraint[] = [];
-  let workingDisplayName = '';
-  let conflictServerProfile: ProfileViewDto | null = null;
+  let rules: readonly CatalogOptionDto[] = [];
 
-  const headerSlot = createEl('div');
-  const statusSlot = createEl('div');
-  const bodySlot = createEl('div', { className: 'stack-lg' });
-
+  const flashSlot = createEl('div', { className: 'flash-slot' });
+  const body = createEl('div', { className: 'diet__body' });
   clearChildren(container);
-  container.appendChild(createEl('section', { className: 'stack-lg' }, headerSlot, statusSlot, bodySlot));
+  container.appendChild(createEl('div', { className: 'diet' }, flashSlot, body));
 
-  function renderHeader(scopeLabel?: string): void {
-    clearChildren(headerSlot);
-    headerSlot.appendChild(
-      createPageHeader({
-        title: 'Hồ sơ và phạm vi',
-        subtitle: 'Khai báo ràng buộc ăn uống an toàn dị ứng, chọn phạm vi làm việc và kiểm soát quyền theo nhóm.',
-        scopeLabel,
-        scopeTone: 'family',
-        actions: [
-          createEl(
-            'button',
-            {
-              className: 'btn btn--sm btn-reload',
-              attrs: { type: 'button' },
-              on: { click: () => void loadAll() }
-            },
-            createIcon('refresh', 'sm'),
-            'Tải lại'
-          )
-        ]
+  const flash = (message: string): void => {
+    clearChildren(flashSlot);
+    flashSlot.appendChild(createEl('div', { className: 'flash', attrs: { role: 'status' } }, createEl('p', {}, message)));
+  };
+
+  const findRule = (ruleId: string | null): CatalogOptionDto | undefined =>
+    ruleId ? rules.find((r) => r.id === ruleId) : undefined;
+  const isAllergen = (c: ConstraintKey): boolean => findRule(c.ruleId)?.ruleKind === 'ALLERGEN';
+  const current = (): ConstraintKey[] =>
+    (profile?.constraints ?? []).map((c) => ({ ruleId: c.ruleId, rawValue: c.rawValue, strength: c.strength }));
+
+  // -------------------------------------------------------------------------
+  // Lưu
+  // -------------------------------------------------------------------------
+
+  /**
+   * Gửi hồ sơ. `build` dựng danh sách mới từ bản hồ sơ đang có (gọi lại sau 409 để dựa trên bản mới).
+   * Trả true khi lưu xong; false khi lỗi (đã báo vào `errBox`).
+   */
+  const save = async (
+    build: (list: ConstraintKey[]) => ConstraintKey[],
+    errBox: HTMLElement,
+    extra: { readonly displayName?: string; readonly confirmConstraints?: boolean } = {}
+  ): Promise<boolean> => {
+    if (!profile) return false;
+    showErr(errBox, null);
+    const before = current();
+    const constraints: ConstraintKey[] = build(before).map((c) => ({
+      ruleId: c.ruleId,
+      rawValue: c.rawValue,
+      strength: isAllergen(c) ? 'HARD' : c.strength
+    }));
+    try {
+      const updated = await api.updateProfile({
+        expectedVersion: profile.version,
+        displayName: extra.displayName ?? profile.displayName,
+        constraints,
+        confirmConstraints: extra.confirmConstraints ?? true,
+        // Bớt hoặc đổi mức một món đã lưu: người dùng đã bấm Xoá/Lưu trên bảng của món đó.
+        confirmRemoval: hasRemovedSavedConstraints(before, constraints)
+      });
+      if (disposed) return true;
+      // Hồ sơ đổi thì gợi ý A1 đã lưu ở Hôm nay (kể cả "chưa xác nhận hồ sơ") không còn đúng.
+      clearSuggestionCache(browserLocalStorage());
+      profile = updated;
+      grants = updated.grants;
+      if (extra.displayName) options.onDisplayNameUpdated(updated.displayName);
+      render();
+      return true;
+    } catch (error) {
+      if (disposed) return false;
+      if (error instanceof ApiHttpError && error.status === 409) {
+        try {
+          profile = await api.getProfile();
+          render();
+          showErr(errBox, 'Hồ sơ vừa được sửa ở nơi khác. Đã tải bản mới, bấm lại để lưu.');
+        } catch {
+          showErr(errBox, 'Hồ sơ vừa được sửa ở nơi khác. Tải lại trang rồi thử lại.');
+        }
+        return false;
+      }
+      showErr(errBox, profileErrorText(error, 'Chưa lưu được hồ sơ. Thử lại sau.'));
+      return false;
+    }
+  };
+
+  /** Nút chân bảng chạy việc lưu: khoá nút khi đang gửi, đóng bảng khi xong. */
+  const sheetAction = (
+    label: string,
+    kind: 'primary' | 'danger',
+    getHandle: () => SheetHandle,
+    run: () => Promise<boolean>,
+    done: string
+  ): HTMLButtonElement => {
+    const btn = createButton(label, {
+      kind,
+      block: true,
+      onClick: () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        void run().then((ok) => {
+          btn.disabled = false;
+          if (ok) {
+            getHandle().close();
+            flash(done);
+          }
+        });
+      }
+    });
+    return btn;
+  };
+
+  // -------------------------------------------------------------------------
+  // Bảng trượt
+  // -------------------------------------------------------------------------
+
+  const openAddSheet = (preset: ConstraintStrengthDto): void => {
+    let strength = preset;
+    const input = createTextInput('diet-add-name', '', { list: 'diet-rules', placeholder: 'Ví dụ: tôm, sữa bò', autocomplete: 'off' });
+    const datalist = createEl('datalist', { id: 'diet-rules' }, ...rules.map((r) => createEl('option', { attrs: { value: r.label } })));
+    const errBox = createErrBox();
+    let handle: SheetHandle | null = null;
+    const add = sheetAction(
+      'Thêm',
+      'primary',
+      () => handle!,
+      async () => {
+        const name = input.value.trim();
+        if (!name) {
+          showErr(errBox, 'Nhập tên món hoặc nguyên liệu.');
+          return false;
+        }
+        const rule = rules.find((r) => foldVi(r.label) === foldVi(name));
+        const item: ConstraintKey = rule
+          ? { ruleId: rule.id, rawValue: null, strength: rule.ruleKind === 'ALLERGEN' ? 'HARD' : strength }
+          : { ruleId: null, rawValue: name, strength };
+        const key = (c: ConstraintKey): string => (c.ruleId ? `r:${c.ruleId}` : `t:${foldVi(c.rawValue ?? '')}`);
+        if (current().some((c) => key(c) === key(item))) {
+          showErr(errBox, `${rule?.label ?? name} đã có trong hồ sơ.`);
+          return false;
+        }
+        return save((list) => [...list.filter((c) => key(c) !== key(item)), item], errBox);
+      },
+      'Đã lưu hồ sơ ăn uống.'
+    );
+    handle = openSheet({
+      title: preset === 'HARD' ? 'Thêm dị ứng hoặc món không ăn' : 'Thêm món ăn hạn chế',
+      body: [
+        errBox,
+        createField('diet-add-name', 'Tên món hoặc nguyên liệu', input),
+        datalist,
+        strengthField('diet-add-level', strength, false, (v) => (strength = v))
+      ],
+      foot: [add, createButton('Huỷ', { kind: 'text', block: true, onClick: () => handle?.close() })]
+    });
+  };
+
+  const openItemSheet = (item: ConstraintKey): void => {
+    const name = ruleLabel(item, rules);
+    const allergen = isAllergen(item);
+    let strength = item.strength;
+    const errBox = createErrBox();
+    const same = (c: ConstraintKey): boolean => serializeConstraintKey(c) === serializeConstraintKey(item);
+    let handle: SheetHandle | null = null;
+    const saveBtn = sheetAction(
+      'Lưu',
+      'primary',
+      () => handle!,
+      () => save((list) => list.map((c) => (same(c) ? { ...c, strength } : c)), errBox),
+      'Đã lưu hồ sơ ăn uống.'
+    );
+    handle = openSheet({
+      title: name,
+      body: [
+        errBox,
+        strengthField('diet-item-level', strength, allergen, (v) => (strength = v)),
+        item.ruleId === null
+          ? createEl('p', { className: 'hint' }, 'Món này chưa có trong danh mục nên gợi ý món chưa kiểm được. Quản trị viên sẽ bổ sung.')
+          : null
+      ],
+      foot: [
+        saveBtn,
+        createButton('Xoá khỏi danh sách', {
+          kind: 'text',
+          block: true,
+          onClick: () => {
+            handle?.close();
+            openRemoveSheet(item, name);
+          }
+        })
+      ]
+    });
+    handle.panel.querySelector('.sheet__foot .btn--text')?.classList.add('btn--danger-text');
+  };
+
+  const openRemoveSheet = (item: ConstraintKey, name: string): void => {
+    const errBox = createErrBox();
+    let handle: SheetHandle | null = null;
+    let removed = false;
+    const remove = sheetAction(
+      'Xoá',
+      'danger',
+      () => handle!,
+      () =>
+        save((list) => {
+          removed = false;
+          return list.filter((c) => {
+            if (!removed && serializeConstraintKey(c) === serializeConstraintKey(item)) {
+              removed = true;
+              return false;
+            }
+            return true;
+          });
+        }, errBox),
+      `Đã xoá ${lowerVi(name)} khỏi hồ sơ.`
+    );
+    handle = openSheet({
+      title: `Xoá ${name} khỏi hồ sơ?`,
+      body: [errBox, createEl('p', { className: 'lead' }, `Gợi ý món sẽ không tránh ${lowerVi(name)} nữa.`)],
+      foot: [remove, createButton('Huỷ', { kind: 'text', block: true, onClick: () => handle?.close() })]
+    });
+  };
+
+  const openGrantSheet = (grant: GrantViewDto, groupName: string): void => {
+    const next = !grant.granted;
+    const errBox = createErrBox();
+    let handle: SheetHandle | null = null;
+    const confirm = sheetAction(
+      next ? 'Chia sẻ' : 'Thôi chia sẻ',
+      'primary',
+      () => handle!,
+      async () => {
+        if (!profile) return false;
+        showErr(errBox, null);
+        try {
+          await api.setProfileGrant(grant.scopeId, { granted: next, expectedVersion: profile.version });
+          const [p, g] = await Promise.all([api.getProfile(), api.listProfileGrants()]);
+          if (disposed) return true;
+          profile = p;
+          grants = g.items;
+          render();
+          return true;
+        } catch (error) {
+          if (error instanceof ApiHttpError && error.status === 409) {
+            await loadAll();
+            showErr(errBox, 'Hồ sơ vừa được sửa ở nơi khác. Đã tải bản mới, bấm lại để lưu.');
+            return false;
+          }
+          showErr(errBox, profileErrorText(error, 'Chưa đổi được chia sẻ. Thử lại sau.'));
+          return false;
+        }
+      },
+      next ? `Đã chia sẻ dị ứng với ${groupName}.` : `Đã thôi chia sẻ dị ứng với ${groupName}.`
+    );
+    handle = openSheet({
+      title: next ? `Chia sẻ dị ứng với ${groupName}?` : `Thôi chia sẻ với ${groupName}?`,
+      body: [
+        errBox,
+        createEl(
+          'p',
+          { className: 'lead' },
+          next
+            ? 'Gợi ý món cho cả nhóm sẽ tránh dị ứng và món bạn không ăn. Người trong nhóm không xem được hồ sơ chi tiết của bạn.'
+            : 'Gợi ý món cho cả nhóm sẽ không tránh được dị ứng của bạn nữa.'
+        )
+      ],
+      foot: [confirm, createButton('Huỷ', { kind: 'text', block: true, onClick: () => handle?.close() })]
+    });
+  };
+
+  const openNameSheet = (): void => {
+    if (!profile) return;
+    const input = createTextInput('diet-name', profile.displayName, { autocomplete: 'name' });
+    const errBox = createErrBox();
+    let handle: SheetHandle | null = null;
+    const saveBtn = sheetAction(
+      'Lưu',
+      'primary',
+      () => handle!,
+      async () => {
+        const name = input.value.trim();
+        if (!name) {
+          showErr(errBox, 'Tên hiển thị không được để trống.');
+          return false;
+        }
+        // Đổi tên không coi là xác nhận lại danh sách món.
+        return save((list) => list, errBox, { displayName: name, confirmConstraints: false });
+      },
+      'Đã đổi tên hiển thị.'
+    );
+    handle = openSheet({
+      title: 'Tên hiển thị',
+      body: [errBox, createField('diet-name', 'Tên người trong nhà thấy', input)],
+      foot: [saveBtn, createButton('Huỷ', { kind: 'text', block: true, onClick: () => handle?.close() })]
+    });
+  };
+
+  // -------------------------------------------------------------------------
+  // Vẽ màn
+  // -------------------------------------------------------------------------
+
+  const constraintSection = (title: string, strength: ConstraintStrengthDto, addLabel: string): HTMLElement => {
+    const items = current().filter((c) => c.strength === strength);
+    const rows = items.map((c) =>
+      createListRow({
+        title: ruleLabel(c, rules),
+        meta:
+          c.ruleId === null
+            ? 'Chưa có trong danh mục, gợi ý món chưa kiểm được'
+            : isAllergen(c)
+              ? 'Dị ứng, luôn tránh hẳn'
+              : strength === 'HARD'
+                ? 'Tránh hẳn'
+                : 'Ăn ít, gợi ý vẫn có thể có',
+        onClick: () => openItemSheet(c)
       })
     );
-  }
+    const add = createListRow({ title: addLabel, tone: 'add', lead: createIcon('plus', 'md'), onClick: () => openAddSheet(strength) });
+    add.querySelector('.chev')?.remove();
+    add.querySelector('.row')?.classList.add('row--nochev');
+    rows.push(add);
+    return createEl('section', { className: 'sec' }, createEl('h2', {}, title), createList(rows));
+  };
 
-  renderHeader();
+  const grantSection = (): HTMLElement => {
+    const groups = grants;
+    const label = (scopeId: string): string => scopes.find((s) => s.scopeId === scopeId)?.label ?? 'Nhóm của bạn';
+    return createEl(
+      'section',
+      { className: 'sec' },
+      createEl('h2', {}, 'Chia sẻ với nhóm'),
+      groups.length > 0
+        ? createList(
+            groups.map((g) =>
+              createEl(
+                'li',
+                {},
+                createEl(
+                  'div',
+                  { className: 'switchrow' },
+                  createEl(
+                    'span',
+                    { className: 'row__main' },
+                    createEl('span', { className: 'row__title' }, label(g.scopeId)),
+                    createEl(
+                      'span',
+                      { className: 'row__meta' },
+                      g.granted ? 'Gợi ý cho cả nhóm sẽ tránh dị ứng của bạn' : 'Đang không chia sẻ'
+                    )
+                  ),
+                  createEl('button', {
+                    className: 'switch',
+                    attrs: {
+                      type: 'button',
+                      role: 'switch',
+                      'aria-checked': g.granted ? 'true' : 'false',
+                      'aria-label': `Chia sẻ dị ứng với ${label(g.scopeId)}`
+                    },
+                    on: { click: () => openGrantSheet(g, label(g.scopeId)) }
+                  })
+                )
+              )
+            )
+          )
+        : null,
+      createEl(
+        'p',
+        { className: 'note' },
+        groups.length > 0
+          ? 'Tắt thì gợi ý món cho cả nhóm sẽ không tránh được dị ứng của bạn.'
+          : 'Khi vào một nhóm, bạn tự chọn có chia sẻ dị ứng với nhóm đó không.'
+      )
+    );
+  };
 
-  function findRuleOption(ruleId: string | null): CatalogOptionDto | undefined {
-    if (!ruleId) {
-      return undefined;
+  const render = (): void => {
+    if (disposed || !profile) return;
+    clearChildren(body);
+    body.appendChild(createEl('p', { className: 'lead' }, 'Gợi ý món dựa vào đây để tránh món bạn không ăn được.'));
+    if (!profile.constraintsConfirmedAt) {
+      const errBox = createErrBox();
+      const confirmBtn = createButton('Xác nhận hồ sơ này đúng', {
+        kind: 'primary',
+        block: true,
+        onClick: () => {
+          confirmBtn.disabled = true;
+          void save((list) => list, errBox).then((ok) => {
+            confirmBtn.disabled = false;
+            if (ok) flash('Đã xác nhận hồ sơ ăn uống.');
+          });
+        }
+      });
+      body.appendChild(
+        createEl(
+          'div',
+          { className: 'notice diet__confirm' },
+          createEl(
+            'p',
+            {},
+            'Hồ sơ chưa được xác nhận. Gợi ý món chỉ tránh được dị ứng khi bạn xác nhận danh sách dưới đây là đúng (để trống không có nghĩa là không dị ứng).'
+          ),
+          errBox,
+          confirmBtn
+        )
+      );
     }
-    return ruleOptions.find((r) => r.id === ruleId);
-  }
-
-  function findScopeLabel(scopeId: string): string {
-    const found = scopeSelection?.scopes.find((s) => s.scopeId === scopeId);
-    return found ? found.label : scopeId;
-  }
-
-  function syncWorkingFromProfile(loaded: ProfileViewDto): void {
-    profile = loaded;
-    workingDisplayName = loaded.displayName;
-    workingConstraints = loaded.constraints.map((c) => {
-      const rule = findRuleOption(c.ruleId);
-      return {
-        ruleId: c.ruleId,
-        rawValue: c.rawValue,
-        strength: rule?.ruleKind === 'ALLERGEN' ? 'HARD' : c.strength,
-        ruleKind: rule?.ruleKind,
-        label: rule ? rule.label : (c.rawValue ?? 'Ràng buộc chưa xác định')
-      };
-    });
-  }
+    body.appendChild(constraintSection('Dị ứng, không ăn được', 'HARD', 'Thêm dị ứng'));
+    body.appendChild(constraintSection('Ăn hạn chế', 'SOFT', 'Thêm món hạn chế'));
+    body.appendChild(grantSection());
+    body.appendChild(
+      createEl(
+        'section',
+        { className: 'sec' },
+        createEl('h2', {}, 'Tên hiển thị'),
+        createList([createListRow({ title: profile.displayName, meta: 'Người trong nhóm thấy tên này', onClick: openNameSheet })])
+      )
+    );
+  };
 
   async function loadAll(): Promise<void> {
-    clearChildren(statusSlot);
-    clearChildren(bodySlot);
-    bodySlot.appendChild(
-      createSkeletonPlaceholder('Đang tải hồ sơ, phạm vi và danh mục ràng buộc…', 4)
-    );
-
     try {
       const [loadedProfile, loadedScopes, loadedGrants, loadedRules] = await Promise.all([
         api.getProfile(),
@@ -173,767 +539,34 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
         api.listProfileGrants(),
         api.lookupActiveOptions({ kind: 'DIETARY_RULE', pageSize: 100 })
       ]);
-
-      if (disposed) {
-        return;
-      }
-
-      ruleOptions = loadedRules.items;
-      scopeSelection = loadedScopes;
+      if (disposed) return;
+      profile = loadedProfile;
+      scopes = loadedScopes.scopes;
       grants = loadedGrants.items;
-      conflictServerProfile = null;
-      syncWorkingFromProfile(loadedProfile);
+      rules = loadedRules.items;
       options.onScopeSelectionUpdated(loadedScopes);
-      renderLoaded();
+      render();
     } catch (error) {
-      if (disposed) {
-        return;
-      }
-      clearChildren(bodySlot);
-      const message =
-        error instanceof ApiHttpError || error instanceof ApiNetworkError
-          ? error.message
-          : 'Không tải được dữ liệu hồ sơ.';
-      statusSlot.appendChild(
-        createBanner('error', message)
-      );
-      bodySlot.appendChild(
-        createEl(
-          'div',
-          { className: 'actions' },
-          createEl(
-            'button',
-            {
-              className: 'btn btn--primary',
-              attrs: { type: 'button' },
-              on: { click: () => void loadAll() }
-            },
-            createIcon('refresh', 'sm'),
-            'Thử tải lại'
-          )
-        )
-      );
+      if (disposed || (error instanceof ApiHttpError && error.status === 401)) return;
+      clearChildren(body);
+      body.appendChild(createEl('p', { className: 'errbox', attrs: { role: 'alert' } }, 'Chưa tải được hồ sơ. Kiểm tra mạng rồi thử lại.'));
+      body.appendChild(createButton('Thử tải lại', { kind: 'secondary', block: true, onClick: () => void loadAll() }));
     }
   }
 
-  function renderConstraintRows(listHost: HTMLElement): void {
-    clearChildren(listHost);
-    if (workingConstraints.length === 0) {
-      listHost.appendChild(
-        createEmptyState({
-          icon: 'shield-check',
-          title: 'Chưa khai báo ràng buộc ăn uống nào',
-          description:
-            'Lưu ý an toàn: danh sách trống không đồng nghĩa với không dị ứng. Hãy chọn quy tắc chuẩn hoặc ghi mô tả tự do bên dưới rồi xác nhận.'
-        })
-      );
-      return;
-    }
-
-    const listEl = createEl('div', { className: 'constraint-list' });
-    workingConstraints.forEach((item, index) => {
-      const isRaw = item.ruleId === null;
-      const isAllergen = item.ruleKind === 'ALLERGEN';
-
-      const rowClass =
-        item.strength === 'HARD'
-          ? 'constraint-row constraint-row--hard'
-          : isRaw
-            ? 'constraint-row constraint-row--raw'
-            : 'constraint-row';
-
-      const row = createEl(
-        'div',
-        { className: rowClass },
-        createEl(
-          'div',
-          { className: 'constraint-row__meta' },
-          createEl('strong', {}, item.label),
-          createBadge(
-            item.strength === 'HARD' ? 'Bắt buộc' : 'Ưu tiên',
-            item.strength === 'HARD' ? 'danger' : 'family',
-            item.strength === 'HARD' ? 'lock' : undefined
-          ),
-          isAllergen
-            ? createEl('span', { className: 'field-hint' }, 'Dị ứng luôn khóa ở mức Cứng')
-            : null,
-          isRaw
-            ? createBadge(
-                'Chờ chuẩn hóa — chưa dùng để kiểm tra dị ứng',
-                'warn',
-                'alert-triangle'
-              )
-            : null
-        ),
-        createEl(
-          'button',
-          {
-            className: 'btn btn--sm',
-            attrs: { type: 'button' },
-            on: {
-              click: () => {
-                workingConstraints = workingConstraints.filter((_, idx) => idx !== index);
-                renderConstraintRows(listHost);
-              }
-            }
-          },
-          createIcon('trash', 'sm'),
-          'Xóa dòng'
-        )
-      );
-
-      listEl.appendChild(row);
-    });
-    listHost.appendChild(listEl);
-  }
-
-  function renderLoaded(): void {
-    if (!profile || !scopeSelection) {
-      return;
-    }
-    const currentProfile = profile;
-    const currentSelection = scopeSelection;
-
-    const currentScopeObj: ScopeOptionDto | undefined = currentSelection.scopes.find(
-      (s) => s.scopeId === currentSelection.currentScopeId
-    );
-    renderHeader(currentScopeObj?.label ?? 'Cá nhân');
-
-    clearChildren(bodySlot);
-
-    const hardCount = workingConstraints.filter((c) => c.strength === 'HARD').length;
-    const softCount = workingConstraints.length - hardCount;
-    const grantedCount = grants.filter((g) => g.granted).length;
-
-    const kpiRow = createKpiGrid([
-      createStatCard({
-        label: 'Không gian hiện tại',
-        value: currentScopeObj?.label ?? 'Cá nhân',
-        hint: currentScopeObj?.type === 'GROUP' ? 'Phạm vi Nhóm gia đình' : 'Phạm vi Cá nhân',
-        tone: 'family',
-        icon: 'users'
-      }),
-      createStatCard({
-        label: 'Ràng buộc ăn uống',
-        value: `${workingConstraints.length} mục`,
-        hint: `${hardCount} bắt buộc · ${softCount} ưu tiên`,
-        tone: hardCount > 0 ? 'danger' : 'ok',
-        icon: 'shield-check'
-      }),
-      createStatCard({
-        label: 'Nhóm đã cấp quyền',
-        value: `${grantedCount} / ${grants.length}`,
-        hint: 'Chỉ hệ thống dùng kiểm tra món ăn',
-        tone: 'info',
-        icon: 'lock'
-      })
-    ]);
-
-    // 1. Scope switcher card
-    const scopeSelect = createEl('select', {
-      id: 'ui03-scope-select',
-      className: 'input'
-    });
-    for (const s of currentSelection.scopes) {
-      const opt = createEl(
-        'option',
-        { attrs: { value: s.scopeId } },
-        `${s.label} (${s.type === 'PERSONAL' ? 'Cá nhân' : 'Nhóm'})`
-      );
-      if (s.scopeId === currentSelection.currentScopeId) {
-        opt.selected = true;
-      }
-      scopeSelect.appendChild(opt);
-    }
-
-    const switchScopeBtn = createEl(
-      'button',
-      {
-        className: 'btn btn--family',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            void (async () => {
-              if (!profile) {
-                return;
-              }
-              switchScopeBtn.disabled = true;
-              clearChildren(statusSlot);
-              try {
-                const updated = await api.switchScope({
-                  scopeId: scopeSelect.value,
-                  expectedVersion: profile.version
-                });
-                scopeSelection = updated;
-                profile = { ...profile, version: updated.profileVersion };
-                options.onScopeSelectionUpdated(updated);
-                statusSlot.appendChild(
-                  createBanner('success', 'Đã chuyển phạm vi làm việc hiện tại.')
-                );
-                renderLoaded();
-              } catch (error) {
-                if (error instanceof ApiHttpError && error.status === 409) {
-                  statusSlot.appendChild(
-                    createBanner(
-                      'warn',
-                      'Phiên bản hồ sơ đã thay đổi trước khi chuyển phạm vi. Đang tải lại…')
-                  );
-                  await loadAll();
-                } else {
-                  const msg = error instanceof Error ? error.message : 'Không thể chuyển phạm vi.';
-                  statusSlot.appendChild(
-                    createBanner('error', msg)
-                  );
-                }
-              } finally {
-                switchScopeBtn.disabled = false;
-              }
-            })();
-          }
-        }
-      },
-      'Chuyển phạm vi'
-    );
-
-    const scopeCard = createCard({
-      title: 'Phạm vi làm việc',
-      subtitle: 'Chuyển phạm vi chỉ đổi nơi làm việc, không di chuyển dữ liệu giữa Cá nhân và Nhóm.',
-      headerRight: createBadge(currentScopeObj?.label ?? 'Chưa chọn', 'family'),
-      body: [
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui03-scope-select' } }, 'Chọn không gian làm việc'),
-          scopeSelect
-        ),
-        createEl('div', { className: 'actions' }, switchScopeBtn)
-      ]
-    });
-
-    // 2. Profile & Constraints form card
-    const displayNameInput = createEl('input', {
-      id: 'ui03-display-name',
-      className: 'input',
-      attrs: { type: 'text', value: workingDisplayName, required: true },
-      on: {
-        input: () => {
-          workingDisplayName = displayNameInput.value;
-        }
-      }
-    });
-
-    const constraintsListHost = createEl('div');
-    renderConstraintRows(constraintsListHost);
-
-    // Rule picker via K01
-    const ruleSelect = createEl('select', {
-      id: 'ui03-rule-select',
-      className: 'input'
-    });
-    const ruleStrengthSelect = createEl('select', {
-      id: 'ui03-rule-strength',
-      className: 'input'
-    });
-    ruleStrengthSelect.appendChild(createEl('option', { attrs: { value: 'HARD' } }, 'Bắt buộc'));
-    ruleStrengthSelect.appendChild(createEl('option', { attrs: { value: 'SOFT' } }, 'Ưu tiên'));
-
-    function syncRuleSelectStrength(): void {
-      const selectedRule = findRuleOption(ruleSelect.value);
-      if (selectedRule?.ruleKind === 'ALLERGEN') {
-        ruleStrengthSelect.value = 'HARD';
-        ruleStrengthSelect.disabled = true;
-      } else {
-        ruleStrengthSelect.disabled = false;
-      }
-    }
-
-    if (ruleOptions.length === 0) {
-      ruleSelect.appendChild(
-        createEl('option', { attrs: { value: '' } }, 'Không có quy tắc chuẩn khả dụng')
-      );
-      ruleSelect.disabled = true;
-    } else {
-      for (const r of ruleOptions) {
-        const kindLabel =
-          r.ruleKind === 'ALLERGEN'
-            ? 'Dị ứng'
-            : r.ruleKind === 'DIET'
-              ? 'Chế độ ăn'
-              : 'Khẩu vị';
-        ruleSelect.appendChild(
-          createEl('option', { attrs: { value: r.id } }, `${r.label} (${kindLabel})`)
-        );
-      }
-      ruleSelect.addEventListener('change', syncRuleSelectStrength);
-      syncRuleSelectStrength();
-    }
-
-    const addRuleBtn = createEl(
-      'button',
-      {
-        className: 'btn btn--sm',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            const rule = findRuleOption(ruleSelect.value);
-            if (!rule) {
-              return;
-            }
-            const strength: ConstraintStrengthDto =
-              rule.ruleKind === 'ALLERGEN'
-                ? 'HARD'
-                : (ruleStrengthSelect.value as ConstraintStrengthDto);
-            workingConstraints = [
-              ...workingConstraints,
-              {
-                ruleId: rule.id,
-                rawValue: null,
-                strength,
-                ruleKind: rule.ruleKind,
-                label: rule.label
-              }
-            ];
-            renderConstraintRows(constraintsListHost);
-          }
-        }
-      },
-      createIcon('plus', 'sm'),
-      'Thêm quy tắc chuẩn'
-    );
-    if (ruleOptions.length === 0) {
-      addRuleBtn.disabled = true;
-    }
-
-    // Raw value input
-    const rawValueInput = createEl('input', {
-      id: 'ui03-raw-input',
-      className: 'input',
-      attrs: { type: 'text', placeholder: 'Ví dụ: Không ăn mắm tôm' }
-    });
-    const rawStrengthSelect = createEl(
-      'select',
-      { id: 'ui03-raw-strength', className: 'input' },
-      createEl('option', { attrs: { value: 'SOFT' } }, 'Ưu tiên'),
-      createEl('option', { attrs: { value: 'HARD' } }, 'Bắt buộc')
-    );
-    const addRawBtn = createEl(
-      'button',
-      {
-        className: 'btn btn--sm',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            const raw = rawValueInput.value.trim();
-            if (raw.length === 0) {
-              focusElement(rawValueInput);
-              return;
-            }
-            workingConstraints = [
-              ...workingConstraints,
-              {
-                ruleId: null,
-                rawValue: raw,
-                strength: rawStrengthSelect.value as ConstraintStrengthDto,
-                label: raw
-              }
-            ];
-            rawValueInput.value = '';
-            renderConstraintRows(constraintsListHost);
-          }
-        }
-      },
-      createIcon('plus', 'sm'),
-      'Thêm mô tả tự do'
-    );
-
-    const confirmConstraintsCheck = createEl('input', {
-      id: 'ui03-confirm-constraints',
-      attrs: { type: 'checkbox' }
-    });
-    if (currentProfile.constraintsConfirmedAt !== null) {
-      confirmConstraintsCheck.checked = true;
-    }
-
-    const saveProfileBtn = createEl(
-      'button',
-      { className: 'btn btn--primary', attrs: { type: 'submit' } },
-      'Lưu hồ sơ'
-    );
-
-    let savingProfile = false;
-
-    async function executeProfileSave(confirmRemoval: boolean): Promise<void> {
-      if (!profile || savingProfile) {
-        return;
-      }
-      clearChildren(statusSlot);
-      const trimmedName = workingDisplayName.trim();
-      if (trimmedName.length === 0) {
-        const banner = createBanner('error', 'Tên hiển thị không được để trống.');
-        statusSlot.appendChild(banner);
-        focusElement(displayNameInput);
-        return;
-      }
-      if (!confirmConstraintsCheck.checked) {
-        const banner = createBanner(
-          'error',
-          'Bạn cần xác nhận danh sách ràng buộc hiện tại trước khi lưu.');
-        statusSlot.appendChild(banner);
-        focusElement(confirmConstraintsCheck);
-        return;
-      }
-
-      const payloadConstraints: ProfileConstraintWriteDto[] = workingConstraints.map((c) => ({
-        ruleId: c.ruleId,
-        rawValue: c.rawValue,
-        strength: c.strength
-      }));
-
-      savingProfile = true;
-      saveProfileBtn.disabled = true;
-      saveProfileBtn.textContent = 'Đang lưu…';
-
-      try {
-        const updated = await api.updateProfile({
-          expectedVersion: profile.version,
-          displayName: trimmedName,
-          constraints: payloadConstraints,
-          confirmConstraints: true,
-          confirmRemoval
-        });
-        conflictServerProfile = null;
-        syncWorkingFromProfile(updated);
-        grants = updated.grants;
-        options.onDisplayNameUpdated(updated.displayName);
-        statusSlot.appendChild(
-          createBanner('success', `Đã lưu hồ sơ (phiên bản ${updated.version}).`)
-        );
-        renderLoaded();
-      } catch (error) {
-        if (error instanceof ApiHttpError && error.status === 409) {
-          try {
-            const latest = await api.getProfile();
-            conflictServerProfile = latest;
-            profile = latest;
-            grants = latest.grants;
-            statusSlot.appendChild(
-              createBanner(
-                'warn',
-                `Hồ sơ đã thay đổi ở nơi khác (phiên bản máy chủ ${latest.version}). Nội dung bạn đang sửa vẫn được giữ lại để đối chiếu.`)
-            );
-            renderLoaded();
-          } catch {
-            statusSlot.appendChild(
-              createBanner('error', error.message)
-            );
-          }
-        } else if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-          const banner = createBanner('error', error.message);
-          statusSlot.appendChild(banner);
-          focusElement(banner);
-        } else {
-          statusSlot.appendChild(
-            createBanner('error', 'Không thể lưu hồ sơ.')
-          );
-        }
-      } finally {
-        savingProfile = false;
-        saveProfileBtn.disabled = false;
-        saveProfileBtn.textContent = 'Lưu hồ sơ';
-      }
-    }
-
-    const diffBox = conflictServerProfile
-      ? createEl(
-          'div',
-          { className: 'diff-box' },
-          createEl(
-            'strong',
-            {},
-            `Đối chiếu với bản trên máy chủ (phiên bản ${conflictServerProfile.version})`
-          ),
-          createEl(
-            'p',
-            {},
-            `Tên hiển thị trên máy chủ: "${conflictServerProfile.displayName}" · Số ràng buộc trên máy chủ: ${conflictServerProfile.constraints.length}`
-          ),
-          createEl(
-            'div',
-            { className: 'actions' },
-            createEl(
-              'button',
-              {
-                className: 'btn btn--sm',
-                attrs: { type: 'button' },
-                on: {
-                  click: () => {
-                    if (!conflictServerProfile) {
-                      return;
-                    }
-                    syncWorkingFromProfile(conflictServerProfile);
-                    conflictServerProfile = null;
-                    renderLoaded();
-                  }
-                }
-              },
-              'Nạp lại bản máy chủ (bỏ phần đang sửa)'
-            )
-          )
-        )
-      : null;
-
-    const profileForm = createEl(
-      'form',
-      {
-        className: 'stack-md',
-        attrs: { novalidate: true },
-        on: {
-          submit: (event) => {
-            event.preventDefault();
-            if (!profile) {
-              return;
-            }
-            const needsRemovalConfirm = hasRemovedSavedConstraints(
-              profile.constraints,
-              workingConstraints
-            );
-            if (needsRemovalConfirm) {
-              openConfirmDialog({
-                title: 'Xác nhận xóa ràng buộc?',
-                message:
-                  'Bạn đã bỏ một hoặc nhiều ràng buộc đã lưu trước đó. Hãy xác nhận việc xóa để tiếp tục lưu hồ sơ.',
-                confirmLabel: 'Xác nhận lưu',
-                danger: true,
-                triggerEl: saveProfileBtn,
-                onConfirm: () => executeProfileSave(true)
-              });
-              return;
-            }
-            void executeProfileSave(false);
-          }
-        }
-      },
-      createEl(
-        'div',
-        { className: 'field-group' },
-        createEl('label', { attrs: { for: 'ui03-display-name' } }, 'Tên hiển thị'),
-        displayNameInput
-      ),
-      createEl(
-        'div',
-        { className: 'stack-md' },
-        createEl('h3', {}, 'Danh sách ràng buộc ăn uống'),
-        constraintsListHost
-      ),
-      createEl(
-        'div',
-        { className: 'subpanel' },
-        createEl('strong', {}, 'Thêm từ quy tắc chuẩn'),
-        createEl(
-          'div',
-          { className: 'fields' },
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', { attrs: { for: 'ui03-rule-select' } }, 'Quy tắc'),
-            ruleSelect
-          ),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', { attrs: { for: 'ui03-rule-strength' } }, 'Mức độ'),
-            ruleStrengthSelect
-          )
-        ),
-        createEl('div', { className: 'actions' }, addRuleBtn)
-      ),
-      createEl(
-        'div',
-        { className: 'subpanel' },
-        createEl('strong', {}, 'Hoặc ghi mô tả tự do (chờ chuẩn hóa)'),
-        createEl(
-          'div',
-          { className: 'fields' },
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', { attrs: { for: 'ui03-raw-input' } }, 'Mô tả'),
-            rawValueInput
-          ),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', { attrs: { for: 'ui03-raw-strength' } }, 'Mức độ'),
-            rawStrengthSelect
-          )
-        ),
-        createEl('div', { className: 'actions' }, addRawBtn)
-      ),
-      createEl(
-        'label',
-        { className: 'checkbox-row', attrs: { for: 'ui03-confirm-constraints' } },
-        confirmConstraintsCheck,
-        createEl(
-          'span',
-          {},
-          'Tôi xác nhận danh sách ràng buộc hiện tại là đúng (không suy trống là không dị ứng).'
-        )
-      ),
-      createEl('div', { className: 'actions' }, saveProfileBtn)
-    );
-
-    const profileCard = createCard({
-      title: 'Hồ sơ của tôi',
-      subtitle: 'Dị ứng luôn ở mức Bắt buộc. Mô tả tự do được đánh dấu chờ chuẩn hóa.',
-      headerRight: createEl(
-        'div',
-        { className: 'chip-row' },
-        currentProfile.constraintsConfirmedAt
-          ? createBadge('Đã xác nhận', 'ok', 'check-circle')
-          : createBadge('Chưa xác nhận', 'warn', 'alert-triangle')
-      ),
-      body: [diffBox, profileForm]
-    });
-
-    // 3. Group grant panel [BT-R01]
-    const grantPanelContent: HTMLElement =
-      grants.length === 0
-        ? createEmptyState({
-            icon: 'users',
-            title: 'Bạn chưa tham gia nhóm',
-            description: 'Khi bạn tham gia một nhóm gia đình, quyền cho phép hệ thống kiểm tra ràng buộc ăn uống của bạn trong nhóm đó sẽ hiện ở đây.'
-          })
-        : createEl(
-            'table',
-            { className: 'data-table' },
-            createEl(
-              'thead',
-              {},
-              createEl(
-                'tr',
-                {},
-                createEl('th', { attrs: { scope: 'col' } }, 'Nhóm'),
-                createEl('th', { attrs: { scope: 'col' } }, 'Quyền hiện tại'),
-                createEl('th', { attrs: { scope: 'col' } }, 'Thao tác')
-              )
-            ),
-            createEl(
-              'tbody',
-              {},
-              ...grants.map((grant) => {
-                const groupLabel = findScopeLabel(grant.scopeId);
-                const statusBadge = createBadge(
-                  grant.granted ? 'Đang cho phép' : 'Chưa cho phép',
-                  grant.granted ? 'ok' : 'warn',
-                  grant.granted ? 'check-circle' : 'lock'
-                );
-
-                const toggleBtn = createEl(
-                  'button',
-                  {
-                    className: grant.granted ? 'btn btn--sm' : 'btn btn--primary btn--sm',
-                    attrs: { type: 'button' },
-                    on: {
-                      click: () => {
-                        const nextGranted = !grant.granted;
-                        openConfirmDialog({
-                          title: nextGranted
-                            ? `Cho phép ${groupLabel}?`
-                            : `Thu hồi cho ${groupLabel}?`,
-                          message: nextGranted
-                            ? 'Hệ thống sẽ được phép dùng ràng buộc của bạn khi kiểm tra món ăn trong nhóm này. Thành viên khác vẫn không xem được hồ sơ.'
-                            : 'Các đề nghị đang chờ sẽ không dùng quyền cũ.',
-                          confirmLabel: nextGranted ? 'Cho phép' : 'Thu hồi',
-                          danger: !nextGranted,
-                          triggerEl: toggleBtn,
-                          onConfirm: async () => {
-                            if (!profile) {
-                              return;
-                            }
-                            clearChildren(statusSlot);
-                            try {
-                              await api.setProfileGrant(grant.scopeId, {
-                                granted: nextGranted,
-                                expectedVersion: profile.version
-                              });
-                              const [refreshedProfile, refreshedGrants] = await Promise.all([
-                                api.getProfile(),
-                                api.listProfileGrants()
-                              ]);
-                              if (disposed) {
-                                return;
-                              }
-                              grants = refreshedGrants.items;
-                              syncWorkingFromProfile(refreshedProfile);
-                              statusSlot.appendChild(
-                                createBanner(
-                                  'success',
-                                  nextGranted
-                                    ? `Đã cho phép ${groupLabel} dùng ràng buộc khi kiểm tra món ăn.`
-                                    : `Đã thu hồi quyền dùng ràng buộc đối với ${groupLabel}.`)
-                              );
-                              renderLoaded();
-                            } catch (error) {
-                              if (error instanceof ApiHttpError && error.status === 409) {
-                                statusSlot.appendChild(
-                                  createBanner(
-                                    'warn',
-                                    'Phiên bản hồ sơ đã thay đổi. Đang tải lại trạng thái quyền.')
-                                );
-                                await loadAll();
-                              } else {
-                                const msg =
-                                  error instanceof Error
-                                    ? error.message
-                                    : 'Không thể cập nhật quyền.';
-                                statusSlot.appendChild(
-                                  createBanner('error', msg)
-                                );
-                              }
-                            }
-                          }
-                        });
-                      }
-                    }
-                  },
-                  grant.granted ? 'Thu hồi…' : 'Cho phép…'
-                );
-
-                return createEl(
-                  'tr',
-                  {},
-                  createEl('td', { dataset: { label: 'Nhóm' } }, groupLabel),
-                  createEl('td', { dataset: { label: 'Quyền hiện tại' } }, statusBadge),
-                  createEl('td', { dataset: { label: 'Thao tác' } }, toggleBtn)
-                );
-              })
-            )
-          );
-
-    const grantsCard = createCard({
-      title: 'Quyền dùng ràng buộc theo nhóm',
-      subtitle: 'Chính chủ tự cấp hoặc thu hồi từng nhóm.',
-      headerRight: createBadge('Riêng tư', 'info', 'lock'),
-      body: [
-        createBanner(
-          'info',
-          'Chỉ hệ thống dùng để kiểm tra món ăn. Thành viên khác không xem được hồ sơ chi tiết của bạn.',
-          { icon: createIcon('shield-check', 'md') }
-        ),
-        grantPanelContent
-      ]
-    });
-
-    const sideCol = createEl('div', { className: 'stack-lg' }, scopeCard, grantsCard);
-    const twoCol = createEl('div', { className: 'profile-grid' }, profileCard, sideCol);
-
-    bodySlot.appendChild(kpiRow);
-    bodySlot.appendChild(twoCol);
-  }
-
+  body.appendChild(createEl('p', { className: 'hint', attrs: { role: 'status' } }, 'Đang tải hồ sơ…'));
   void loadAll();
 
   return () => {
     disposed = true;
   };
+}
+
+/** Lỗi ghi hồ sơ → câu đời thường (không hiện lời máy chủ, AC-12). */
+function profileErrorText(error: unknown, fallback: string): string {
+  const gone = 'Không còn sửa được mục này. Tải lại trang rồi thử lại.';
+  return plainErrorText(error, fallback, {
+    codes: { REMOVAL_CONFIRMATION_REQUIRED: 'Cần xác nhận trước khi xoá món khỏi hồ sơ.' },
+    status: { 403: gone, 404: gone, 429: 'Bạn thao tác hơi nhanh. Chờ một chút rồi thử lại.' }
+  });
 }

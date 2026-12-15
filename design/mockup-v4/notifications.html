@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e5a60">
+<title>Thông báo | Đi chợ tiện lợi</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="app no-tabs">
+<header class="topbar">
+  <a class="iconbtn" href="home.html" aria-label="Quay lại Hôm nay" title="Quay lại Hôm nay"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+  <h1 class="topbar__title">Thông báo</h1>
+  <a class="btn btn--text btn--sm" href="#da-doc">Đọc hết</a>
+</header>
+<main class="main">
+<div class="flash" id="da-doc" role="status"><p>Đã đánh dấu đọc hết.</p></div>
+<section class="sec"><h2>Hôm nay</h2>
+<ul class="list">
+<li class="noti noti--new"><p class="noti__time">17:00, nhắc hạn</p><p class="noti__title">4 món hết hạn hôm nay hoặc mai, 2 món đã quá hạn</p><p class="note">Gia đình Minh Anh: đậu phụ, cá lóc, rau ngổ, cà chua.</p><a class="btn btn--primary btn--block" href="clean.html">Dọn tủ ngay</a></li>
+<li><a class="row " href="list-mine.html"><span class="row__lead"><span class="dot dot--later" aria-hidden="true"></span></span><span class="row__main"><span class="row__title">Lan giao cho bạn mua thịt ba chỉ</span><span class="row__meta">15:20, Đi chợ cuối tuần</span></span><span class="row__value"></span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li>
+<li><a class="row " href="home-invite.html"><span class="row__lead"><span class="dot dot--later" aria-hidden="true"></span></span><span class="row__main"><span class="row__title">Bà Hoa mời bạn vào nhóm Nhà bà ngoại</span><span class="row__meta">09:05</span></span><span class="row__value"></span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li>
+</ul></section>
+<section class="sec"><h2>Trước đó</h2>
+<ul class="list">
+<li><a class="row row--nolead " href="inventory.html"><span class="row__main"><span class="row__title">Bố Tuấn đã cất 6 món vào tủ</span><span class="row__meta">Hôm qua, 18:40</span></span><span class="row__value"></span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li>
+<li class="noti"><p class="noti__time">Hôm qua, 17:00, nhắc hạn</p><p class="noti__title">3 món hết hạn hôm nay hoặc mai</p><a class="btn btn--secondary btn--block" href="clean.html">Dọn tủ ngay</a></li>
+</ul></section>
+<p class="note">Trên điện thoại, nhắc hạn còn hiện ở khay thông báo của máy. Chạm vào đó sẽ mở màn này.</p>
+</main>
+<nav class="tabbar" aria-label="Mục chính">
+  <a class="brand tabbar__brand" href="home.html"><span class="brand__mark"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span><span>Đi chợ tiện lợi</span></a>
+  <a class="tab" href="home.html" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><span>Hôm nay</span></a>
+  <a class="tab" href="lists.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 11-1 9"/><path d="m19 11-4-7"/><path d="M2 11h20"/><path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4"/><path d="M4.5 15.5h15"/><path d="m5 11 4-7"/><path d="m9 11 1 9"/></svg><span>Đi chợ</span></a>
+  <a class="tab" href="inventory.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6Z"/><path d="M5 10h14"/><path d="M15 7v6"/></svg><span>Tủ lạnh</span></a>
+  <a class="tab" href="meal-plan.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg><span>Bữa ăn</span></a>
+  <a class="tab tab--account" href="account.html"><span class="avatar" aria-hidden="true">MA</span><span>Tài khoản</span></a>
+</nav>
+
+</body>
+</html>

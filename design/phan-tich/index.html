@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phân tích luồng sử dụng: Đi chợ tiện lợi (spec v4)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="toc" aria-label="Mục lục">
+  <p class="toc-title">Mục lục</p>
+  <ol>
+    <li><a href="#nguoi-dung">Người dùng và lúc mở app</a></li>
+    <li><a href="#vong-lap">Vòng lặp lõi</a></li>
+    <li><a href="#tinh-nang">Đánh giá tính năng</a></li>
+    <li><a href="#ai">Chỗ dùng AI</a></li>
+    <li><a href="#user-story">User story theo luồng</a></li>
+    <li>
+      <a href="#luong-man-hinh">Luồng màn hình</a>
+      <ul class="toc-sub">
+        <li><a href="#viec-nen-lam">6a. Thẻ "Việc nên làm"</a></li>
+        <li><a href="#truy-vet">6b. Truy vết SRS → giao diện</a></li>
+        <li><a href="#bo-do">6c. Lý do bỏ đồ → mã API</a></li>
+      </ul>
+    </li>
+    <li><a href="#quy-tac">Quy tắc mobile-first</a></li>
+    <li><a href="#nghiem-thu">Tiêu chí nghiệm thu</a></li>
+    <li><a href="#cho-chot">Câu chờ Hiệp chốt</a></li>
+    <li><a href="#gia-dinh">Giả định</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<header class="doc-head">
+  <p class="doc-kicker">Đồ án TKXDPM · Phân tích vòng 4</p>
+  <h1>Đi chợ tiện lợi: luồng sử dụng và cấu trúc giao diện mobile-first</h1>
+  <p class="doc-meta">Nguồn: <code>.team/spec.md</code> (spec v4, bản sau rà soát; mục 2–11) · Ngày 11/12/2026 · Trạng thái: chờ Hiệp duyệt</p>
+</header>
+
+<aside class="pending-banner">
+  <p><strong>Còn 2 câu chờ Hiệp chốt</strong> trước khi dựng mockup: Q-C3 (tích ở chợ lưu thế nào) và Q-C5 (thông báo nhắc hạn mở đâu). Xem <a href="#cho-chot">mục 9</a>.</p>
+</aside>
+
+<!-- 1 -->
+<section id="nguoi-dung">
+  <h2><span class="num">1</span>Người dùng và lúc họ mở app</h2>
+  <p class="lead">Ba vai đầu dùng điện thoại, thường chỉ rảnh một tay. Quản trị viên làm việc trên máy tính.</p>
+
+  <div class="persona-grid">
+    <article class="persona user">
+      <h3>Người nội trợ</h3>
+      <p class="who">USER, thường là trưởng nhóm gia đình</p>
+      <dl>
+        <dt>Thiết bị</dt><dd>Điện thoại, một tay</dd>
+        <dt>Mở app khi</dt><dd>Buổi sáng hoặc trước khi nấu, khi có nhắc hạn lúc 17h, cuối tuần lên thực đơn</dd>
+      </dl>
+    </article>
+    <article class="persona user">
+      <h3>Người đi chợ</h3>
+      <p class="who">Thành viên được phân công</p>
+      <dl>
+        <dt>Thiết bị</dt><dd>Điện thoại, tay kia cầm giỏ</dd>
+        <dt>Mở app khi</dt><dd>Đang ở chợ hoặc siêu thị, mỗi lần vài giây</dd>
+      </dl>
+    </article>
+    <article class="persona user">
+      <h3>Người cất đồ</h3>
+      <p class="who">Ai đi chợ về</p>
+      <dl>
+        <dt>Thiết bị</dt><dd>Điện thoại</dd>
+        <dt>Mở app khi</dt><dd>Vừa về nhà, đang cất đồ vào tủ</dd>
+      </dl>
+    </article>
+    <article class="persona admin">
+      <h3>Quản trị viên</h3>
+      <p class="who">ADMIN</p>
+      <dl>
+        <dt>Thiết bị</dt><dd>Chủ yếu máy tính</dd>
+        <dt>Mở app khi</dt><dd>Giờ hành chính: kiểm duyệt, dữ liệu nền, tài khoản, giám sát</dd>
+      </dl>
+    </article>
+  </div>
+</section>
+
+<!-- 2 -->
+<section id="vong-lap">
+  <h2><span class="num">2</span>Vòng lặp lõi của app</h2>
+  <p class="lead">Mọi màn phải phục vụ vòng này. Khối viền đứt là chỗ gợi ý món chen vào.</p>
+
+  <div class="loop" role="figure" aria-label="Vòng lặp lõi: lên thực đơn, ra danh sách thiếu, đi chợ, cất vào tủ, nấu hoặc dùng, nhắc hạn, đồ sắp hạn quay lại gợi ý món">
+    <ol>
+      <li><div class="step">Lên thực đơn</div><span class="arrow" aria-hidden="true"></span></li>
+      <li><div class="step">Ra danh sách thiếu</div><span class="arrow" aria-hidden="true"></span></li>
+      <li><div class="step">Đi chợ</div><span class="arrow" aria-hidden="true"></span></li>
+      <li><div class="step">Cất vào tủ<small>nhập hạn</small></div><span class="arrow" aria-hidden="true"></span></li>
+      <li><div class="step">Nấu / dùng</div><span class="arrow" aria-hidden="true"></span></li>
+      <li><div class="step">Nhắc hạn</div><span class="arrow" aria-hidden="true"></span></li>
+      <li><div class="step ai">Đồ sắp hạn<small>quay lại gợi ý món</small></div></li>
+    </ol>
+    <p class="back">↺ Gợi ý món đưa người dùng về lại <strong>Lên thực đơn</strong>, vòng bắt đầu lại.</p>
+  </div>
+</section>
+
+<!-- 3 -->
+<section id="tinh-nang">
+  <h2><span class="num">3</span>Đánh giá tính năng: hợp với "đi chợ tiện lợi" tới đâu</h2>
+
+  <ul class="legend" aria-label="Chú thích mức">
+    <li><span class="tag lv-core">Lõi</span> dùng hằng ngày, ở thanh dưới hoặc một chạm</li>
+    <li><span class="tag lv-support">Hỗ trợ</span> dùng hằng tuần, hai chạm</li>
+    <li><span class="tag lv-rare">Thỉnh thoảng</span> vào qua Tài khoản</li>
+    <li><span class="tag lv-admin">Quản trị</span> vai ADMIN</li>
+  </ul>
+
+  <div class="table-wrap">
+    <table class="t-features">
+      <thead>
+        <tr><th>UC</th><th>Tính năng</th><th>Mức</th><th>Nhận xét về độ phù hợp</th><th>Cách đặt mới trên mobile</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="code">UC-05</td>
+          <td>Danh sách đi chợ, thêm/tích mặt hàng</td>
+          <td><span class="tag lv-core">Lõi</span></td>
+          <td>Đúng tên app. Đang quá tải: 22 nút gồm sửa, ẩn, phân công, chia sẻ, mua, phiếu.</td>
+          <td>Tab <strong>Đi chợ</strong>. Mỗi dòng chỉ có ô tích, tên và số lượng. Phân công, sửa, ẩn nằm trong bảng chi tiết khi chạm vào tên.</td>
+        </tr>
+        <tr>
+          <td class="code">UC-06</td>
+          <td>Xác nhận đã mua, tự nhập kho</td>
+          <td><span class="tag lv-core">Lõi</span></td>
+          <td>Rất hợp vì bỏ được bước nhập kho lần hai. Đang là hộp thoại nhiều ô dính nhau.</td>
+          <td>Tích ở chợ theo cách chốt ở <a href="#q-c3">Q-C3</a>. Một nút dưới cùng "Xong, cất vào tủ (n món)" mở <strong>một</strong> màn xác nhận: mỗi món một dòng gọn với lượng thực mua, hạn dùng, chỗ cất (cả ba điền sẵn), chạm dòng để sửa. Có một ô "Tôi đã kiểm tra hạn dùng" rồi mới tới nút Xác nhận (GT-05, ST-14). Mua thiếu thì phần còn lại vẫn Chưa mua (GT-04).</td>
+        </tr>
+        <tr>
+          <td class="code">UC-07</td>
+          <td>Kho theo lô, dùng/bỏ/điều chỉnh (FEFO)</td>
+          <td><span class="tag lv-core">Lõi</span></td>
+          <td>Hợp, nhưng "lô", "biến động", "điều chỉnh" là chữ của kế toán.</td>
+          <td>Tab <strong>Tủ lạnh</strong>, gom theo độ tươi. Chạm món mở bảng chi tiết có 2 nút "Dùng" và "Bỏ"; "Sửa hạn", "Chỉnh số lượng", "Lịch sử" nằm trong menu ⋯.</td>
+        </tr>
+        <tr>
+          <td class="code">INT-01</td>
+          <td>Nhắc hạn + Web Push</td>
+          <td><span class="tag lv-core">Lõi</span></td>
+          <td>Lý do chính để mở app mỗi ngày.</td>
+          <td>Thông báo dẫn tới <strong>chế độ dọn tủ</strong> (xử lý nhanh) theo cách chốt ở <a href="#q-c5">Q-C5</a>.</td>
+        </tr>
+        <tr>
+          <td class="code">UC-08</td>
+          <td>Kế hoạch bữa ngày/tuần</td>
+          <td><span class="tag lv-support">Hỗ trợ</span></td>
+          <td>Hợp nhưng nặng tay (15 nút): người dùng phải tự chọn từng món.</td>
+          <td>Tab <strong>Bữa ăn</strong>. Lịch tuần là danh sách ngày, mỗi ô bữa trống có một nút "+". Thêm nút "Gợi ý cả tuần" (AI, mục 4).</td>
+        </tr>
+        <tr>
+          <td class="code">UC-09</td>
+          <td>Nguyên liệu thiếu → danh sách</td>
+          <td><span class="tag lv-support">Hỗ trợ</span></td>
+          <td>Rất hợp, là cầu nối giữa thực đơn và đi chợ. Đang bị giấu ở màn riêng.</td>
+          <td>Bỏ màn riêng. Đầu thực đơn có một dòng "Thiếu 6 nguyên liệu cho tuần này → Thêm vào danh sách đi chợ". Chạm vào thì xem trước rồi xác nhận.</td>
+        </tr>
+        <tr>
+          <td class="code">UC-10</td>
+          <td>Tra công thức, độ phủ kho</td>
+          <td><span class="tag lv-support">Hỗ trợ</span></td>
+          <td>Hợp khi gắn với kho ("nhà có đủ 5/6").</td>
+          <td>Trong <strong>Bữa ăn</strong>, mục "Món ăn". Bộ lọc thu vào một nút. Mỗi món hiện "có đủ / thiếu 2".</td>
+        </tr>
+        <tr>
+          <td class="code">UC-11</td>
+          <td>Gợi ý món AI</td>
+          <td><span class="tag lv-core">Lõi <small>(bắt buộc của đề)</small></span></td>
+          <td>Hợp nhất khi xuất hiện đúng lúc có đồ sắp hạn. Đang nằm ở tab riêng.</td>
+          <td>Gắn vào 4 chỗ (A1–A4, <a href="#ai">mục 4</a>): thẻ "Tối nay nấu gì" ở Hôm nay, ô bữa trống, nút "Gợi ý cả tuần", chế độ dọn tủ. Màn gợi ý đầy đủ vẫn còn, mở từ các chỗ đó.</td>
+        </tr>
+        <tr>
+          <td class="code">UC-12</td>
+          <td>Công thức cá nhân, yêu thích, món phổ biến</td>
+          <td><span class="tag lv-rare">Thỉnh thoảng</span></td>
+          <td>Yêu thích thì hợp. "Đánh dấu món phổ biến" ít giá trị cho người dùng.</td>
+          <td>Nút tim ở chi tiết món; "Món của tôi" là bộ lọc trong Món ăn. "Đánh dấu phổ biến" chuyển vào menu ⋯.</td>
+        </tr>
+        <tr>
+          <td class="code">UC-13</td>
+          <td>Báo cáo mua/dùng/lãng phí</td>
+          <td><span class="tag lv-rare">Thỉnh thoảng</span></td>
+          <td>Có ích vào cuối tháng. Đặt ở trang chủ thành 4 chỉ số thì gây áp lực.</td>
+          <td>Hôm nay chỉ còn 1 dòng đếm số lần: "Tháng này: 21 lần dùng, 3 lần bỏ do hết hạn" (<a href="#viec-nen-lam">mục 6a</a>). Báo cáo đầy đủ ở Tài khoản → Thống kê.</td>
+        </tr>
+        <tr>
+          <td class="code">UC-03</td>
+          <td>Hồ sơ, dị ứng, cấp quyền ràng buộc cho nhóm (BT-R01)</td>
+          <td><span class="tag lv-rare">Thỉnh thoảng</span></td>
+          <td>Cần cho gợi ý an toàn, nhưng chỉ khai một lần.</td>
+          <td>Tài khoản → Hồ sơ ăn uống. Lần đầu dùng gợi ý mà chưa khai dị ứng thì nhắc một dòng.</td>
+        </tr>
+        <tr>
+          <td class="code">UC-03</td>
+          <td>Đổi phạm vi Cá nhân/Nhóm</td>
+          <td><span class="tag lv-rare">Thỉnh thoảng</span></td>
+          <td>Cần, nhưng chữ "phạm vi" khó hiểu.</td>
+          <td>Chip tên nhóm trên thanh đầu trang Hôm nay, hiển thị thành "Đang xem: Gia đình Minh Anh".</td>
+        </tr>
+        <tr>
+          <td class="code">UC-04</td>
+          <td>Nhóm gia đình, mời, rời, chuyển trưởng nhóm</td>
+          <td><span class="tag lv-rare">Thỉnh thoảng</span></td>
+          <td>Cần để cả nhà dùng chung.</td>
+          <td>Tài khoản → Gia đình. Việc của trưởng nhóm (mời, loại, chuyển quyền) nằm trong ⋯ của từng thành viên, không bày nút ra.</td>
+        </tr>
+        <tr>
+          <td class="code">UC-05<br>(GT-25)</td>
+          <td>Chia sẻ danh sách sang nhóm (đổi scope)</td>
+          <td><span class="tag lv-rare">Thỉnh thoảng</span></td>
+          <td>Hiếm dùng.</td>
+          <td>Menu ⋯ của danh sách.</td>
+        </tr>
+        <tr>
+          <td class="code">UC-05<br>(BR-10)</td>
+          <td>Phân công người mua</td>
+          <td><span class="tag lv-support">Hỗ trợ</span></td>
+          <td>Hợp khi nhà có nhiều người.</td>
+          <td>Trong bảng chi tiết mặt hàng. Danh sách có chip lọc "Phần của tôi".</td>
+        </tr>
+        <tr>
+          <td class="code">UC-01/02</td>
+          <td>Đăng ký, đăng nhập</td>
+          <td><span class="tag lv-core">Lõi <small>(cửa vào)</small></span></td>
+          <td>Hiện chưa nói app làm gì.</td>
+          <td>Màn đầu nói rõ 3 việc app làm, form gọn ngay trong màn đầu.</td>
+        </tr>
+        <tr>
+          <td class="code">UC-14/15/16</td>
+          <td>Dữ liệu nền, kiểm duyệt, tài khoản, giám sát</td>
+          <td><span class="tag lv-admin">Quản trị</span></td>
+          <td>Đúng vai; admin làm trên máy tính.</td>
+          <td>Thiết kế <strong>desktop-first</strong> (bảng, thanh bên). Trên mobile chỉ cần đọc được, không tràn, danh sách phẳng.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="note">
+    <p><strong>Kết luận.</strong> So với đề bài, không có tính năng nào thừa. Cái thừa là số chỗ đặt nút: thao tác hiếm dùng đang được bày ngang hàng với thao tác hằng ngày.</p>
+    <p>Từ 19 màn, trên điện thoại còn 4 tab ứng với 4 việc trong ngày: <span class="tab-tag">Hôm nay</span><span class="tab-tag">Đi chợ</span><span class="tab-tag">Tủ lạnh</span><span class="tab-tag">Bữa ăn</span>. Mọi thứ khác nằm sau ảnh đại diện (<strong>Tài khoản</strong>).</p>
+  </div>
+
+</section>
+
+<!-- 4 -->
+<section id="ai">
+  <h2><span class="num">4</span>AI áp dụng vào đâu</h2>
+  <p class="lead">AI chỉ xuất hiện lúc người dùng đang bí và chỉ đưa đề xuất; người dùng luôn là người bấm xác nhận. Mọi kết quả qua hậu kiểm BR-07, câu cảnh báo an toàn vẫn giữ.</p>
+
+  <div class="note">
+    <p><strong>Người ăn mặc định.</strong> Khi gọi nhanh từ A1, A2, A3 hoặc A4, người ăn (<code>dinerIds</code>, GT-15) là bản thân cộng những người trong nhóm đã cấp quyền dị ứng cho nhóm. Thẻ kết quả ghi "Cho: A, B · đổi" để đổi người ăn.</p>
+  </div>
+
+  <div class="table-wrap">
+    <table class="t-ai">
+      <thead>
+        <tr><th>#</th><th>Chỗ dùng AI</th><th>Người dùng đang bí gì</th><th>Làm bằng gì</th><th>Trong phạm vi lần này</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="code">A1</td>
+          <td><strong>"Tối nay nấu gì"</strong> ở Hôm nay</td>
+          <td>Có đồ sắp hạn, không biết nấu gì</td>
+          <td><code>POST /recipes/suggestions</code> với kho hiện tại, ưu tiên món dùng nhiều đồ sắp hạn nhất. Hiện 1 món chính và nút "Món khác".</td>
+          <td><span class="tag yes">Có</span><br><small>API sẵn có</small></td>
+        </tr>
+        <tr>
+          <td class="code">A2</td>
+          <td><strong>Ô bữa trống</strong> trong thực đơn → "Gợi ý món"</td>
+          <td>Lên thực đơn mà hết ý</td>
+          <td>Cùng API, ngày nấu là ngày của ô. Chọn món thì thêm vào ô (<code>meal_dish</code> nhận <code>ai_candidate</code>).</td>
+          <td><span class="tag yes">Có</span></td>
+        </tr>
+        <tr>
+          <td class="code">A3</td>
+          <td><strong>"Gợi ý cả tuần"</strong></td>
+          <td>Lên thực đơn tuần mất 20 phút</td>
+          <td>
+            <ul class="cell-list">
+              <li><strong>Mỗi ngày trống gọi API một lần</strong>, <code>cookDate</code> là ngày đó để hậu kiểm hạn đúng ngày (GT-09).</li>
+              <li>Gọi lần lượt, hiện tiến độ "Đang gợi ý 3/7".</li>
+              <li>Bỏ món trùng tên với món đã chọn trong tuần.</li>
+              <li>Gặp 429 thì dừng, giữ phần đã có, báo "Thử lại sau N giây".</li>
+              <li>Ngày không có món phù hợp thì để trống kèm câu báo.</li>
+              <li>Người dùng duyệt từng món hoặc "Nhận tất cả".</li>
+            </ul>
+          </td>
+          <td><span class="tag yes">Có</span></td>
+        </tr>
+        <tr>
+          <td class="code">A4</td>
+          <td><strong>Chế độ dọn tủ</strong>: nút "Nấu gì để dùng hết mấy món này?"</td>
+          <td>Nhiều đồ sắp hạn, hoảng</td>
+          <td>Gọi gợi ý <strong>ưu tiên</strong> các món đang chọn (<code>preferFoodIds</code> + <code>prioritizeExpiry</code>).</td>
+          <td><span class="tag yes">Có</span></td>
+        </tr>
+        <tr>
+          <td class="code">A5</td>
+          <td><strong>Gõ nhanh danh sách bằng câu</strong>: "2 bó rau muống, nửa cân thịt ba chỉ"</td>
+          <td>Gõ từng món, chọn đơn vị rất chậm</td>
+          <td>Cần thêm API phân tích câu bằng AI.</td>
+          <td><span class="tag no">Không</span><br><small>Cần route mới. Đề xuất mở rộng trong báo cáo; lần này dùng ô gõ có gợi ý từ danh mục.</small></td>
+        </tr>
+        <tr>
+          <td class="code">A6</td>
+          <td><strong>Chụp hoá đơn để cất đồ (OCR)</strong></td>
+          <td>Nhập kho sau khi đi chợ</td>
+          <td>Đề bài để là bonus (W-01).</td>
+          <td><span class="tag no">Không</span><br><small>Đề xuất mở rộng</small></td>
+        </tr>
+        <tr>
+          <td class="code">A7</td>
+          <td><strong>Dự đoán sắp hết đồ</strong> (gạo, trứng, sữa) để nhắc mua</td>
+          <td>Quên mua đồ dùng thường xuyên</td>
+          <td>Đề bài để là bonus (W-02). Có thể làm bằng thống kê đơn giản trước khi dùng AI.</td>
+          <td><span class="tag no">Không</span><br><small>Đề xuất mở rộng</small></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 5 -->
+<section id="user-story">
+  <h2><span class="num">5</span>User story theo luồng sử dụng</h2>
+  <p class="lead">Mỗi story viết theo dạng "Khi … tôi muốn … để …" và gắn với UC/ST trong SRS §7.3. Các luồng xếp theo khoảnh khắc sử dụng, từ lần đầu mở app tới việc của quản trị.</p>
+
+  <div class="flows">
+
+    <article class="flow-card">
+      <header><span class="flow-id">L0</span><h3>Lần đầu và vào app</h3><span class="dur none">spec chưa ghi thời lượng</span></header>
+      <ul>
+        <li><span class="us-id">US-00a</span> <span class="refs">UC-01</span><br>Khi lần đầu biết tới app, tôi muốn màn đầu nói rõ app giúp gì và đăng ký trong một màn.</li>
+        <li><span class="us-id">US-00b</span> <span class="refs">UC-02</span><br>Khi phiên hết hạn, tôi muốn được đưa về đăng nhập rồi quay lại đúng chỗ đang làm.</li>
+      </ul>
+    </article>
+
+    <article class="flow-card">
+      <header><span class="flow-id">L1</span><h3>Buổi sáng, xem hôm nay</h3><span class="dur">10 giây</span></header>
+      <ul>
+        <li><span class="us-id">US-01</span> <span class="refs">UC-07, INT-01</span><br>Khi mở app buổi sáng, tôi muốn thấy ngay một việc nên làm nhất, để không phải tự đọc cả kho.</li>
+        <li><span class="us-id">US-02</span> <span class="refs">UC-11, A1</span><br>Khi có đồ sắp hạn, tôi muốn được gợi ý một món tối nay dùng được nhiều đồ đó nhất, để không bỏ phí.</li>
+        <li><span class="us-id">US-03</span> <span class="refs">UC-08</span><br>Khi đã có thực đơn hôm nay, tôi muốn thấy bữa hôm nay đủ hay thiếu đồ, để biết có phải mua thêm không.</li>
+      </ul>
+    </article>
+
+    <article class="flow-card">
+      <header><span class="flow-id">L2</span><h3>Cuối tuần, lên thực đơn và ra danh sách</h3><span class="dur">5 phút</span></header>
+      <ul>
+        <li><span class="us-id">US-04</span> <span class="refs">UC-08, A3</span><br>Khi lên thực đơn tuần, tôi muốn app gợi ý sẵn món cho các bữa còn trống, để tôi chỉ cần duyệt.</li>
+        <li><span class="us-id">US-05</span> <span class="refs">UC-08, A2</span><br>Khi một bữa còn trống, tôi muốn chạm "+" rồi chọn món từ gợi ý, công thức hoặc món yêu thích.</li>
+        <li><span class="us-id">US-06</span> <span class="refs">UC-09</span><br>Khi thực đơn xong, tôi muốn thấy tổng nguyên liệu còn thiếu và đưa vào danh sách đi chợ bằng một nút, để khỏi phải tự tính.</li>
+      </ul>
+    </article>
+
+    <article class="flow-card">
+      <header><span class="flow-id">L3</span><h3>Đang ở chợ</h3><span class="dur">vài giây mỗi lần, một tay</span></header>
+      <ul>
+        <li><span class="us-id">US-07</span> <span class="refs">UC-05</span><br>Khi đứng ở quầy, tôi muốn tích món đã lấy bằng một chạm trên chữ to, để không phải đặt giỏ xuống.</li>
+        <li><span class="us-id">US-08</span> <span class="refs">UC-05, BR-10</span><br>Khi nhà chia nhau đi chợ, tôi muốn chỉ xem phần được giao cho tôi.</li>
+        <li><span class="us-id">US-09</span> <span class="refs">UC-05</span><br>Khi thấy thiếu món, tôi muốn thêm nhanh bằng ô gõ ở cuối danh sách.</li>
+        <li><span class="us-id">US-09b</span> <span class="refs">UC-05, BR-12</span><br>Khi người nhà vừa sửa cùng danh sách, tôi muốn thấy thay đổi của họ và được báo nhẹ nếu thao tác của tôi bị trùng, không mất dữ liệu.</li>
+        <li><span class="us-id">US-09c</span> <span class="refs">UC-05, FR-01</span><br>Khi bắt đầu tuần mới, tôi muốn tạo danh sách cho ngày hoặc tuần, và ẩn danh sách cũ đã xong.</li>
+      </ul>
+    </article>
+
+    <article class="flow-card">
+      <header><span class="flow-id">L4</span><h3>Đi chợ về, cất đồ</h3><span class="dur">1 phút</span></header>
+      <ul>
+        <li><span class="us-id">US-10</span> <span class="refs">UC-06, BR-03</span><br>Khi mua xong, tôi muốn bấm một nút "Cất vào tủ" và chỉ sửa hạn dùng của món nào cần, để kho tự cập nhật.</li>
+        <li><span class="us-id">US-11</span> <span class="refs">UC-07</span><br>Khi mua đồ ngoài danh sách, tôi muốn thêm thẳng vào tủ với hạn dùng gợi ý sẵn.</li>
+      </ul>
+    </article>
+
+    <article class="flow-card">
+      <header><span class="flow-id">L5</span><h3>Nấu ăn (trừ kho)</h3><span class="dur none">spec chưa ghi thời lượng</span></header>
+      <ul>
+        <li><span class="us-id">US-12</span> <span class="refs">UC-10, UC-07 FEFO, GT-22</span><br>Khi nấu xong một món, tôi muốn bấm "Đã nấu", xem app đề xuất trừ những gì (lấy đồ gần hạn trước), chỉnh nếu cần rồi xác nhận.</li>
+        <li><span class="us-id">US-13</span> <span class="refs">UC-07</span><br>Khi dùng lẻ một món, tôi muốn chạm vào món trong tủ rồi bấm "Dùng" và nhập số lượng.</li>
+      </ul>
+    </article>
+
+    <article class="flow-card">
+      <header><span class="flow-id">L6</span><h3>17h có nhắc hạn</h3><span class="dur">1 phút</span></header>
+      <ul>
+        <li><span class="us-id">US-14</span> <span class="refs">INT-01, UC-07, BR-05</span><br>Khi nhận thông báo, tôi muốn mở thẳng danh sách đồ sắp hạn và xử lý từng món bằng một chạm (Dùng hết / Bỏ), hoặc bỏ cả nhóm "đã quá hạn" một lần.</li>
+        <li><span class="us-id">US-15</span> <span class="refs">UC-11, A4</span><br>Khi còn nhiều đồ sắp hạn, tôi muốn hỏi "nấu gì để dùng hết mấy món này".</li>
+      </ul>
+    </article>
+
+    <article class="flow-card">
+      <header><span class="flow-id">L7</span><h3>Gia đình dùng chung</h3><span class="dur none">spec chưa ghi thời lượng</span></header>
+      <ul>
+        <li><span class="us-id">US-16</span> <span class="refs">UC-04</span><br>Khi lập nhóm, tôi muốn mời người nhà bằng tên đăng nhập và thấy ai đã nhận lời.</li>
+        <li><span class="us-id">US-17</span> <span class="refs">UC-03, BT-R01</span><br>Khi vào nhóm, tôi muốn tự quyết có chia sẻ dị ứng của mình cho nhóm không.</li>
+        <li><span class="us-id">US-18</span> <span class="refs">UC-03</span><br>Khi dùng cả danh sách riêng và chung, tôi muốn luôn biết mình đang xem của ai.</li>
+        <li><span class="us-id">US-18b</span> <span class="refs">UC-04</span><br>Khi được mời vào nhóm, tôi muốn thấy lời mời ngay ở Hôm nay và nhận hoặc từ chối bằng một chạm.</li>
+        <li><span class="us-id">US-18c</span> <span class="refs">UC-05, BR-10</span><br>Khi được giao mua món, tôi muốn nhận thông báo và thấy món đó ở "Phần của tôi".</li>
+      </ul>
+    </article>
+
+    <article class="flow-card">
+      <header><span class="flow-id">L8</span><h3>Cuối tháng</h3><span class="dur none">spec chưa ghi thời lượng</span></header>
+      <ul>
+        <li><span class="us-id">US-19</span> <span class="refs">UC-13</span><br>Khi xem thống kê, tôi muốn thấy trước phần làm tốt (dùng kịp bao nhiêu), rồi mới đến món hay bị bỏ, để biết lần sau mua ít đi.</li>
+      </ul>
+    </article>
+
+    <article class="flow-card admin">
+      <header><span class="flow-id">L9</span><h3>Quản trị</h3><span class="dur none">trên máy tính, spec chưa ghi thời lượng</span></header>
+      <ul>
+        <li><span class="us-id">US-20</span> <span class="refs">UC-14</span><br>Khi có nội dung người dùng gõ tự do, tôi muốn duyệt, chuẩn hoá hoặc từ chối từ một hàng đợi.</li>
+        <li><span class="us-id">US-21</span> <span class="refs">UC-14</span><br>Khi cập nhật danh mục, tôi muốn tìm, sửa, ngừng dùng mục đã được tham chiếu (không xoá cứng, BR-09).</li>
+        <li><span class="us-id">US-22a</span> <span class="refs">UC-15</span><br>Khi cần tài khoản cho người dùng mới hoặc admin khác, tôi muốn tạo tài khoản từ màn quản lý.</li>
+        <li><span class="us-id">US-22</span> <span class="refs">UC-15</span><br>Khi tài khoản vi phạm, tôi muốn khoá hoặc vô hiệu hoá và xem trước hệ quả (ví dụ chuyển trưởng nhóm, GT-20).</li>
+        <li><span class="us-id">US-23</span> <span class="refs">UC-16</span><br>Khi hệ thống chậm, tôi muốn thấy cảnh báo và ghi lại cách đã xử lý.</li>
+      </ul>
+    </article>
+
+  </div>
+</section>
+
+<!-- 6 -->
+<section id="luong-man-hinh">
+  <h2><span class="num">6</span>Luồng màn hình</h2>
+  <p class="lead">Khối nền xanh là màn hoặc tab. Khối viền đứt có gọi gợi ý món (AI). Khối xám là các lựa chọn trên cùng một màn.</p>
+
+  <h3>Người dùng, trên điện thoại</h3>
+  <div class="screen-map">
+
+    <div class="zone">
+      <p class="zone-title">Cửa vào và Hôm nay</p>
+      <div class="tree wide">
+        <div class="tree-root">
+          <ul class="chain">
+            <li><span class="node screen">Đăng nhập</span></li>
+            <li><span class="node screen">Hôm nay</span></li>
+          </ul>
+        </div>
+        <ul class="branches">
+          <li>
+            <ul class="chain">
+              <li><span class="node">Thẻ "Việc nên làm" <small>(bảng 6a)</small></span></li>
+              <li><span class="node choice ai">Tiếp tục đi chợ<span class="sep">|</span>Dọn tủ<span class="sep">|</span>Món tối nay<span class="sep">|</span>Bữa tiếp theo</span></li>
+            </ul>
+          </li>
+          <li>
+            <ul class="chain">
+              <li><span class="node">Chip nhóm</span></li>
+              <li><span class="node">Bảng chọn nhóm</span></li>
+            </ul>
+          </li>
+          <li>
+            <ul class="chain">
+              <li><span class="node">Chuông</span></li>
+              <li><span class="node screen">Thông báo</span></li>
+            </ul>
+          </li>
+          <li>
+            <ul class="chain">
+              <li><span class="node">Ảnh đại diện</span></li>
+              <li><span class="node screen">Tài khoản</span></li>
+              <li><span class="node choice">Hồ sơ ăn uống<span class="sep">·</span>Gia đình<span class="sep">·</span>Thống kê<span class="sep">·</span>Đăng xuất</span></li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="zone">
+      <p class="zone-title">Tab Đi chợ</p>
+      <ul class="chain">
+        <li><span class="node screen">Các danh sách</span></li>
+        <li><span class="node screen">Một danh sách (tích)</span></li>
+        <li><span class="node">"Cất vào tủ (n)"</span></li>
+        <li><span class="node screen">Xác nhận hạn</span></li>
+        <li><span class="node screen">Tủ lạnh</span></li>
+      </ul>
+    </div>
+
+    <div class="zone">
+      <p class="zone-title">Tab Tủ lạnh</p>
+      <div class="tree wide">
+        <div class="tree-root">
+          <span class="node screen">Gom theo độ tươi</span>
+        </div>
+        <ul class="branches">
+          <li>
+            <ul class="chain">
+              <li><span class="node">Chạm món</span></li>
+              <li><span class="node">Bảng chi tiết</span></li>
+              <li><span class="node choice">Dùng<span class="sep">|</span>Bỏ<span class="sep">|</span>⋯</span></li>
+            </ul>
+          </li>
+          <li>
+            <ul class="chain">
+              <li><span class="node">"Dọn tủ"</span></li>
+              <li><span class="node screen">Chế độ xử lý nhanh</span></li>
+              <li><span class="node choice ai">Dùng hết<span class="sep">|</span>Bỏ<span class="sep">|</span>"Nấu gì với mấy món này?"</span></li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="zone">
+      <p class="zone-title">Tab Bữa ăn</p>
+      <div class="tree wide">
+        <div class="tree-root">
+          <span class="node screen">Thực đơn tuần</span>
+        </div>
+        <ul class="branches">
+          <li>
+            <ul class="chain">
+              <li><span class="node">Ô trống "+"</span></li>
+              <li><span class="node">Chọn món</span></li>
+              <li><span class="node choice ai">Gợi ý<span class="sep">|</span>Công thức<span class="sep">|</span>Yêu thích</span></li>
+            </ul>
+          </li>
+          <li>
+            <ul class="chain">
+              <li><span class="node ai">"Gợi ý cả tuần"</span></li>
+              <li><span class="node">Duyệt</span></li>
+              <li><span class="node">Nhận</span></li>
+            </ul>
+          </li>
+          <li>
+            <ul class="chain">
+              <li><span class="node">"Thiếu n nguyên liệu"</span></li>
+              <li><span class="node">Xem trước</span></li>
+              <li><span class="node">Thêm vào danh sách</span></li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+      <ul class="chain chain-after">
+        <li><span class="node screen">Món ăn</span></li>
+        <li><span class="node screen">Chi tiết món</span></li>
+        <li><span class="node choice">đủ/thiếu<span class="sep">·</span>Đã nấu<span class="sep">·</span>♥</span></li>
+      </ul>
+    </div>
+
+    <div class="zone">
+      <p class="zone-title">Từ ngoài app</p>
+      <ul class="chain">
+        <li><span class="node">Thông báo nhắc hạn (push)</span></li>
+        <li><span class="node screen">Dọn tủ</span></li>
+      </ul>
+      <p class="zone-note">Đi thẳng tới Dọn tủ hay qua Hộp thư tuỳ cách chốt ở <a href="#q-c5">Q-C5</a>.</p>
+    </div>
+
+  </div>
+
+  <h3>Quản trị viên, trên máy tính</h3>
+  <div class="screen-map">
+    <div class="zone admin-zone">
+      <p class="zone-title">Khu admin</p>
+      <div class="tree wide">
+        <div class="tree-root">
+          <ul class="chain">
+            <li><span class="node screen">Đăng nhập</span></li>
+            <li><span class="node screen">Thanh bên cố định</span></li>
+          </ul>
+        </div>
+        <ul class="branches">
+          <li>
+            <ul class="chain">
+              <li><span class="node screen">Kiểm duyệt <small>(mặc định)</small></span></li>
+              <li><span class="node choice">duyệt<span class="sep">·</span>chuẩn hoá<span class="sep">·</span>từ chối</span></li>
+            </ul>
+          </li>
+          <li>
+            <ul class="chain">
+              <li><span class="node screen">Dữ liệu nền</span></li>
+              <li><span class="node choice">sửa<span class="sep">·</span>ngừng dùng</span></li>
+            </ul>
+          </li>
+          <li>
+            <ul class="chain">
+              <li><span class="node screen">Tài khoản</span></li>
+              <li><span class="node choice">khoá<span class="sep">·</span>vô hiệu hoá (có xem trước)</span></li>
+            </ul>
+          </li>
+          <li>
+            <ul class="chain">
+              <li><span class="node screen">Giám sát</span></li>
+              <li><span class="node choice">ghi hành động xử lý cảnh báo</span></li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+      <p class="zone-note">Mục nào cũng theo một khuôn: bảng có tìm kiếm và lọc → chạm dòng mở bảng chi tiết bên phải → thao tác. Kiểm duyệt mở mặc định vì đó là việc có hàng đợi.</p>
+    </div>
+  </div>
+
+  <!-- 6a -->
+  <h3 id="viec-nen-lam" class="sub-h">6a. Thẻ "Việc nên làm bây giờ" ở Hôm nay</h3>
+  <p>Xét từ trên xuống, lấy dòng đầu tiên thoả điều kiện. Dữ liệu lấy theo nhóm đang xem.</p>
+  <div class="table-wrap">
+    <table class="t-card">
+      <thead>
+        <tr><th>#</th><th>Điều kiện</th><th>Thẻ hiện</th><th>Nút chính</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="code">1</td><td>Có lời mời vào nhóm chưa trả lời</td><td>"Minh Anh mời bạn vào Gia đình Minh Anh"</td><td>Nhận lời <small class="muted">(phụ: Từ chối)</small></td></tr>
+        <tr><td class="code">2</td><td>Có danh sách đang ở trạng thái Đang mua (SHOPPING) và còn món chưa mua được giao cho tôi hoặc chưa giao ai</td><td>"Tiếp tục đi chợ · còn n món"</td><td>Mở danh sách</td></tr>
+        <tr><td class="code">3</td><td>Có đồ đã quá hạn</td><td>"n món đã quá hạn"</td><td>Dọn tủ</td></tr>
+        <tr><td class="code">4</td><td>Có đồ hết hạn hôm nay hoặc ngày mai</td><td>"Tối nay nấu X: dùng được k món sắp hạn" (A1)</td><td>Xem cách nấu <small class="muted">(phụ: Món khác)</small></td></tr>
+        <tr><td class="code">5</td><td>Có bữa đã xác nhận trong hôm nay hoặc ngày mai</td><td>"Bữa tối: X · đủ đồ / thiếu n"</td><td>Xem món</td></tr>
+        <tr><td class="code">6</td><td>Không có gì ở trên</td><td>"Tủ lạnh ổn. Lên thực đơn tuần này?"</td><td>Lên thực đơn</td></tr>
+        <tr><td class="code">7</td><td>Tài khoản mới, chưa có dữ liệu</td><td>Hướng dẫn 3 bước: tạo danh sách · thêm đồ vào tủ · khai dị ứng</td><td>Tạo danh sách đầu tiên</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note">
+    <p>Dòng "Tháng này" ở cuối Hôm nay <strong>đếm số lần</strong>, không cộng lượng, vì GT-06 không quy đổi quả/bó/gói. Ví dụ: "Tháng này: 21 lần dùng, 3 lần bỏ do hết hạn". Không hiện phần trăm.</p>
+  </div>
+
+  <!-- 6b -->
+  <h3 id="truy-vet" class="sub-h">6b. Truy vết hành vi SRS → chỗ thao tác mới</h3>
+  <p>Mỗi hành vi trong SRS có một chỗ để đi tới trong giao diện mới. AC-09 kiểm bảng này trên mockup.</p>
+  <div class="table-wrap">
+    <table class="t-trace">
+      <thead>
+        <tr><th>UC</th><th>Hành vi (SRS)</th><th>Ở đâu trong giao diện mới</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="code">UC-01</td><td>Đăng ký</td><td>Màn Đăng nhập → "Tạo tài khoản"</td></tr>
+        <tr><td class="code">UC-02</td><td>Đăng nhập, đăng xuất, hết phiên</td><td>Màn Đăng nhập; Tài khoản → Đăng xuất; hết phiên → Đăng nhập rồi quay lại trang cũ</td></tr>
+        <tr><td class="code">UC-03</td><td>Hồ sơ khẩu vị/dị ứng/ràng buộc cứng-mềm</td><td>Tài khoản → Hồ sơ ăn uống</td></tr>
+        <tr><td class="code">UC-03</td><td>Cấp/thu quyền dị ứng cho từng nhóm (BT-R01)</td><td>Tài khoản → Hồ sơ ăn uống → "Chia sẻ với nhóm"</td></tr>
+        <tr><td class="code">UC-03</td><td>Đổi nhóm đang xem</td><td>Chip "Đang xem" ở Hôm nay (và đầu các tab)</td></tr>
+        <tr><td class="code">UC-04</td><td>Tạo nhóm, mời, huỷ lời mời, loại thành viên, chuyển trưởng nhóm, rời nhóm</td><td>Tài khoản → Gia đình; việc trưởng nhóm trong ⋯ của từng người</td></tr>
+        <tr><td class="code">UC-04</td><td>Nhận/từ chối lời mời</td><td>Thẻ ở Hôm nay (6a dòng 1) và Thông báo</td></tr>
+        <tr><td class="code">UC-05</td><td>Tạo danh sách ngày/tuần, sửa, ẩn; trạng thái Đang lập → Đang mua → Hoàn tất</td><td>Đi chợ → nút "Danh sách mới"; ⋯ của danh sách: Sửa, Ẩn, Chia sẻ sang nhóm</td></tr>
+        <tr><td class="code">UC-05</td><td>Thêm/sửa/ẩn mặt hàng, nhóm theo danh mục (FR-02)</td><td>Trong danh sách: ô gõ cuối danh sách; mặt hàng gom theo danh mục; chạm tên → bảng chi tiết (sửa, ẩn, giao cho)</td></tr>
+        <tr><td class="code">UC-05</td><td>Phân công (BR-10), lọc phần của tôi</td><td>Bảng chi tiết mặt hàng; chip "Phần của tôi"</td></tr>
+        <tr><td class="code">UC-05</td><td>Đồng bộ nhiều người (FR-04, BR-12)</td><td>Tự làm mới; xung đột → thông báo nhẹ, tải lại dòng đó</td></tr>
+        <tr><td class="code">UC-06</td><td>Xác nhận đã mua, mua thiếu, nhập kho một lần (BR-03)</td><td>"Cất vào tủ (n)" → màn xác nhận</td></tr>
+        <tr><td class="code">UC-07</td><td>Xem, tìm theo tên/danh mục, lọc vị trí và trạng thái hạn (FR-07)</td><td>Tủ lạnh: ô tìm + chip vị trí cuộn ngang + nhóm theo độ tươi</td></tr>
+        <tr><td class="code">UC-07</td><td>Thêm đồ thủ công</td><td>Tủ lạnh → nút "Thêm đồ"</td></tr>
+        <tr><td class="code">UC-07</td><td>Dùng (FEFO có xem trước), bỏ (lý do), điều chỉnh do nhập sai, sửa hạn, lịch sử</td><td>Chạm món → Dùng / Bỏ; ⋯ → Sửa hạn, Sửa do nhập sai, Lịch sử</td></tr>
+        <tr><td class="code">UC-07</td><td>Hướng dẫn bảo quản (FR-09)</td><td>Bảng chi tiết món: mục "Cách bảo quản" thu gọn</td></tr>
+        <tr><td class="code">INT-01</td><td>Nhắc hạn, push</td><td>Chuông + Thông báo; push → theo <a href="#q-c5">Q-C5</a></td></tr>
+        <tr><td class="code">UC-08</td><td>Lập kế hoạch ngày/tuần, thêm món, khẩu phần, Nháp → Xác nhận</td><td>Bữa ăn → Thực đơn: "+" ở ô bữa; chạm món sửa khẩu phần; nút chính "Chốt thực đơn tuần" (khi còn Nháp)</td></tr>
+        <tr><td class="code">UC-09</td><td>Nguyên liệu thiếu → danh sách (BR-06/BR-11)</td><td>Dòng "Thiếu n nguyên liệu" ở đầu Thực đơn → xem trước → thêm</td></tr>
+        <tr><td class="code">UC-10</td><td>Tra công thức, độ phủ kho</td><td>Bữa ăn → Món ăn; chi tiết món: đủ/thiếu, "Đã nấu"</td></tr>
+        <tr><td class="code">UC-11</td><td>Gợi ý AI (chọn người ăn, chế độ có/không mua thêm)</td><td>A1–A4; màn gợi ý đầy đủ ở Bữa ăn → Món ăn → "Gợi ý cho tôi"</td></tr>
+        <tr><td class="code">UC-12</td><td>Lưu món AI thành của tôi, yêu thích, đánh dấu phổ biến</td><td>Thẻ kết quả gợi ý: "Lưu món"; chi tiết món: ♥; ⋯ → Đánh dấu phổ biến; Món ăn → chip "Của tôi"</td></tr>
+        <tr><td class="code">UC-13</td><td>Báo cáo mua/dùng/bỏ, xu hướng</td><td>Tài khoản → Thống kê; một dòng ở Hôm nay</td></tr>
+        <tr><td class="code">UC-14</td><td>Dữ liệu nền, thư viện công thức, kiểm duyệt</td><td>Admin → Dữ liệu nền; Kiểm duyệt</td></tr>
+        <tr><td class="code">UC-15</td><td>Tạo, sửa, khoá/mở khoá, vô hiệu hoá (xem trước) tài khoản</td><td>Admin → Tài khoản</td></tr>
+        <tr><td class="code">UC-16</td><td>Giám sát, cảnh báo, ghi hành động</td><td>Admin → Giám sát</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 6c -->
+  <h3 id="bo-do" class="sub-h">6c. Bỏ đồ: lý do trên giao diện → mã API</h3>
+  <div class="table-wrap">
+    <table class="t-discard">
+      <thead>
+        <tr><th>Lựa chọn</th><th><code>reason</code></th><th><code>reasonNote</code> mặc định</th><th>Tính lãng phí (BR-08/GT-08)</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Hết hạn</td><td class="code">EXPIRED_DISCARD</td><td>"Hết hạn"</td><td><span class="tag yes">Có</span></td></tr>
+        <tr><td>Hỏng, dập, có mùi</td><td class="code">OTHER_DISCARD</td><td>"Hỏng"</td><td><span class="tag no">Không</span></td></tr>
+        <tr><td>Lý do khác</td><td class="code">OTHER_DISCARD</td><td>người dùng gõ</td><td><span class="tag no">Không</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>"Bỏ tất cả đồ quá hạn" là một lần gọi <code>discards</code> với mảng phân bổ, lý do Hết hạn. Trước khi bỏ có bước xác nhận liệt kê các món.</p>
+</section>
+
+<!-- 7 -->
+<section id="quy-tac">
+  <h2><span class="num">7</span>Quy tắc thiết kế mobile-first</h2>
+  <p class="lead">Bắt buộc cho mockup vòng 4.</p>
+
+  <ol class="rules">
+    <li>
+      <h3>Một việc chính mỗi màn</h3>
+      <p>Mỗi màn có tối đa <strong>một</strong> nút chính (màu đặc), đặt ở thanh dưới cố định hoặc ở cuối nội dung. Thao tác khác dùng nút viền hoặc chữ.</p>
+    </li>
+    <li>
+      <h3>Dòng trong danh sách không có hàng nút</h3>
+      <p>Mỗi dòng gồm ô tích hoặc chấm trạng thái, chữ, giá trị và ›. Chạm vào dòng để mở chi tiết. Ngoại lệ duy nhất là chế độ dọn tủ: tối đa 2 nút mỗi dòng, "Dùng hết" và "Bỏ".</p>
+    </li>
+    <li>
+      <h3>Thao tác hiếm dùng vào menu ⋯</h3>
+      <p>Sửa, ẩn, chia sẻ, lịch sử, chỉnh số, đánh dấu phổ biến, việc của trưởng nhóm.</p>
+    </li>
+    <li>
+      <h3>Bảng trượt (bottom sheet) và form</h3>
+      <ul>
+        <li>Một cột, nhãn đặt trên ô.</li>
+        <li>Ô cao ≥ 48px, khoảng cách giữa các ô ≥ 16px.</li>
+        <li>Không đặt hai ô sát nhau trên một hàng, trừ cặp "số lượng + đơn vị" với khoảng hở ≥ 12px.</li>
+        <li>Nút ở chân bảng: nút chính chiếm trọn chiều ngang, "Huỷ" là chữ hoặc nút phụ.</li>
+        <li>Bảng có tay kéo và tiêu đề.</li>
+        <li>Không bao giờ có ô dính vào nhau.</li>
+      </ul>
+    </li>
+    <li>
+      <h3>Vùng chạm ≥ 48px cho thao tác ở chợ</h3>
+      <p>Chữ trong danh sách đi chợ ≥ 18px.</p>
+    </li>
+    <li>
+      <h3>Thanh dưới có 4 tab</h3>
+      <p>Hôm nay · Đi chợ · Tủ lạnh · Bữa ăn. Tài khoản mở qua ảnh đại diện, Thông báo mở qua chuông.</p>
+    </li>
+    <li>
+      <h3>Chip lọc và tab cuộn ngang trên một dòng</h3>
+      <p>Không xuống hàng.</p>
+    </li>
+    <li>
+      <h3>Câu chữ đời thường</h3>
+      <ul>
+        <li>"tủ lạnh / đồ trong tủ" thay cho "kho / lô";</li>
+        <li>"dùng / bỏ" thay cho "biến động / loại bỏ";</li>
+        <li>"đang xem" thay cho "phạm vi";</li>
+        <li>không hiện mã nội bộ, không hiện thời gian dạng ISO.</li>
+      </ul>
+    </li>
+    <li>
+      <h3>Không theme tối, không nút nổi đè nội dung, không thẻ lồng thẻ</h3>
+      <p>Bo góc vừa phải, 8–12px.</p>
+    </li>
+    <li>
+      <h3>Gu thị giác</h3>
+      <p>Theo skill <code>frontend-design</code>: có chủ đích, không theo mẫu có sẵn, kiểu chữ có thứ bậc rõ, ít màu và màu nào cũng có nghĩa. Màu cảnh báo chỉ dùng cho độ tươi. Xanh lá giữ làm màu thương hiệu.</p>
+    </li>
+    <li>
+      <h3>Admin desktop-first</h3>
+      <p>Thanh bên, bảng dày thông tin. Ở ≤ 600px chuyển thành danh sách phẳng, không tràn.</p>
+    </li>
+  </ol>
+</section>
+
+<!-- 8 -->
+<section id="nghiem-thu">
+  <h2><span class="num">8</span>Tiêu chí nghiệm thu</h2>
+  <p class="lead">Nhóm M nghiệm thu trên mockup (pha 3), nhóm C nghiệm thu trên app thật (pha 4–5). AC nào thuộc nhóm M thì cũng phải đúng trên app thật.</p>
+
+  <ul class="legend" aria-label="Chú thích nhóm nghiệm thu">
+    <li><span class="tag grp-m">M</span> mockup</li>
+    <li><span class="tag grp-c">C</span> app thật</li>
+  </ul>
+
+  <div class="table-wrap">
+    <table class="t-ac">
+      <thead>
+        <tr><th>Mã</th><th>Ưu tiên</th><th>Nhóm</th><th>Tiêu chí</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="code">AC-01</td><td><span class="tag pri-0">P0</span></td><td><span class="tag grp-m">M</span> <span class="tag grp-c">C</span></td><td>KHI USER đăng nhập THÌ mở Hôm nay, có đúng một thẻ "Việc nên làm bây giờ" chọn theo bảng 6a (gồm trường hợp 6 và 7).</td></tr>
+        <tr><td class="code">AC-02</td><td><span class="tag pri-0">P0</span></td><td><span class="tag grp-m">M</span> <span class="tag grp-c">C</span></td><td>Thanh dưới của USER có đúng 4 tab: Hôm nay, Đi chợ, Tủ lạnh, Bữa ăn. Hồ sơ ăn uống, Gia đình, Thống kê, Đăng xuất mở qua Tài khoản (ảnh đại diện).</td></tr>
+        <tr><td class="code">AC-03</td><td><span class="tag pri-0">P0</span></td><td><span class="tag grp-m">M</span> <span class="tag grp-c">C</span></td><td>Trong danh sách đi chợ, mỗi mặt hàng là một dòng gồm ô tích, tên, số lượng; không có nút nào khác trên dòng; tích bằng một chạm; vùng chạm ≥ 48px.</td></tr>
+        <tr><td class="code">AC-04</td><td><span class="tag pri-0">P0</span></td><td><span class="tag grp-m">M</span> <span class="tag grp-c">C</span></td><td>KHI có món đã tích THÌ có một nút "Cất vào tủ (n)". Màn xác nhận: mỗi món một dòng có lượng thực mua, hạn dùng, chỗ cất (đều điền sẵn, chạm để sửa), một ô "Tôi đã kiểm tra hạn dùng" bắt buộc trước nút Xác nhận.</td></tr>
+        <tr><td class="code">AC-04b</td><td><span class="tag pri-0">P0</span></td><td><span class="tag grp-c">C</span></td><td>Gửi xác nhận cho n món: món nào lưu thành công thì nhập kho đúng một lần (BR-03), gửi lại không tạo lô trùng; món nào lỗi thì vẫn ở trạng thái Chưa mua và được báo tên; mua thiếu thì phần còn lại vẫn Chưa mua (GT-04).</td></tr>
+        <tr><td class="code">AC-05</td><td><span class="tag pri-0">P0</span></td><td><span class="tag grp-m">M</span> <span class="tag grp-c">C</span></td><td>Mọi bảng trượt và form là một cột, nhãn trên ô, ô cao ≥ 48px, khoảng cách dọc ≥ 16px, nút chính trọn chiều ngang; ở 320–430px không có hai ô điều khiển nào chạm hoặc đè nhau (khoảng hở ≥ 8px).</td></tr>
+        <tr><td class="code">AC-06</td><td><span class="tag pri-0">P0</span></td><td><span class="tag grp-m">M</span> <span class="tag grp-c">C</span></td><td>Mỗi màn có tối đa một nút chính (màu đặc). Các thao tác trong quy tắc 3 của mục 7 chỉ xuất hiện trong menu ⋯ hoặc bảng chi tiết.</td></tr>
+        <tr><td class="code">AC-07</td><td><span class="tag pri-0">P0</span></td><td><span class="tag grp-m">M</span> <span class="tag grp-c">C</span></td><td>Gợi ý món mở được từ thẻ Hôm nay (A1), ô bữa trống (A2), "Gợi ý cả tuần" (A3), chế độ dọn tủ (A4); thẻ kết quả hiện người ăn và cho đổi. Có ít nhất một món thì có câu cảnh báo an toàn; lùi về thư viện thì có nhãn "Chế độ dự phòng"; không có món nào thì báo không có món phù hợp, không nới ràng buộc.</td></tr>
+        <tr><td class="code">AC-07b</td><td><span class="tag pri-0">P0</span></td><td><span class="tag grp-c">C</span></td><td>"Gợi ý cả tuần" gọi mỗi ngày trống một lần với <code>cookDate</code> của ngày đó, không có hai bữa cùng tuần trùng tên món, gặp 429 thì dừng và giữ phần đã có.</td></tr>
+        <tr><td class="code">AC-08</td><td><span class="tag pri-0">P0</span></td><td><span class="tag grp-m">M</span> <span class="tag grp-c">C</span></td><td>Chế độ dọn tủ gom theo Quá hạn / Hôm nay–ngày mai / Trong tuần; mỗi món có Dùng hết và Bỏ; có "Bỏ tất cả đồ quá hạn" kèm bước xác nhận; lý do bỏ đổi sang mã API theo bảng 6c.</td></tr>
+        <tr><td class="code">AC-08b</td><td><span class="tag pri-0">P0</span></td><td><span class="tag grp-c">C</span></td><td>Thông báo nhắc hạn dẫn tới chế độ dọn tủ theo cách đã chốt ở <a href="#q-c5">Q-C5</a>.</td></tr>
+        <tr><td class="code">AC-09</td><td><span class="tag pri-0">P0</span></td><td><span class="tag grp-m">M</span></td><td>Mọi hành vi ở bảng 6b có đường đi tới được trong mockup (có liên kết bấm được).</td></tr>
+        <tr><td class="code">AC-10</td><td><span class="tag pri-1">P1</span></td><td><span class="tag grp-m">M</span> <span class="tag grp-c">C</span></td><td>Ở Thực đơn, nguyên liệu thiếu hiện thành một dòng tóm tắt; chạm → xem trước → thêm vào danh sách (BR-06/BR-11). Còn Nháp thì nút chính là "Chốt thực đơn".</td></tr>
+        <tr><td class="code">AC-11</td><td><span class="tag pri-1">P1</span></td><td><span class="tag grp-m">M</span> <span class="tag grp-c">C</span></td><td>Nút "Đã nấu" mở bước xem phân bổ đề xuất (gần hạn trước) cho chỉnh rồi mới trừ (GT-22).</td></tr>
+        <tr><td class="code">AC-12</td><td><span class="tag pri-1">P1</span></td><td><span class="tag grp-m">M</span> <span class="tag grp-c">C</span></td><td>Không còn ghi chú kỹ thuật, mã nội bộ, thời gian ISO, chữ "lô / phạm vi / biến động" trên giao diện người dùng.</td></tr>
+        <tr><td class="code">AC-13</td><td><span class="tag pri-1">P1</span></td><td><span class="tag grp-m">M</span> <span class="tag grp-c">C</span></td><td>Chip lọc và tab cuộn ngang một dòng. ui-audit sạch (C1–C7, C9–C11) ở mọi khổ mặc định 320–2560px, theme sáng.</td></tr>
+        <tr><td class="code">AC-14</td><td><span class="tag pri-1">P1</span></td><td><span class="tag grp-m">M</span> <span class="tag grp-c">C</span></td><td>Admin ở 1024–1440px có thanh bên và bảng; ở ≤ 600px là danh sách phẳng, không cuộn ngang trang.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 9 -->
+<section id="cho-chot">
+  <h2><span class="num">9</span>Câu chờ Hiệp chốt</h2>
+  <p class="lead">Hai câu này quyết định cách vẽ màn Đi chợ và đường đi của thông báo nhắc hạn. Chọn A hoặc B cho từng câu.</p>
+
+  <article class="decision" id="q-c3">
+    <header>
+      <span class="q-id">Q-C3</span>
+      <h3>Tích ở chợ lưu thế nào?</h3>
+    </header>
+    <p class="q-context">API chỉ có "xác nhận đã mua" cho từng món, và bước này bắt buộc nhập hạn dùng, chỗ cất. Không có API lưu riêng dấu tích.</p>
+    <div class="options">
+      <div class="option recommended">
+        <p class="opt-head"><span class="opt-key">A</span><span class="tag yes">Đề xuất</span></p>
+        <p>Tích chỉ lưu trên máy mình (tải lại không mất). Cuối buổi bấm "Cất vào tủ" mới gửi lên; người nhà chỉ thấy món đó đã mua sau khi cất.</p>
+        <p class="why">Nhanh nhất ở chợ. Nhà chia phần qua "giao cho" nên ít khi mua trùng.</p>
+      </div>
+      <div class="option">
+        <p class="opt-head"><span class="opt-key">B</span></p>
+        <p>Tích là xác nhận mua ngay: mỗi lần tích bật một bảng nhỏ để nhập hạn và chỗ cất.</p>
+        <p class="why">Người nhà thấy ngay, nhưng chậm khi đang ở chợ.</p>
+      </div>
+    </div>
+    <p class="pick">Hiệp chọn: <span class="checkbox" aria-hidden="true"></span> A &nbsp; <span class="checkbox" aria-hidden="true"></span> B</p>
+  </article>
+
+  <article class="decision" id="q-c5">
+    <header>
+      <span class="q-id">Q-C5</span>
+      <h3>Thông báo nhắc hạn mở đâu?</h3>
+    </header>
+    <p class="q-context">Hiện push luôn mở Hộp thư, vì đường dẫn được ghi cứng ở server.</p>
+    <div class="options">
+      <div class="option recommended">
+        <p class="opt-head"><span class="opt-key">A</span><span class="tag yes">Đề xuất</span></p>
+        <p>Sửa một chuỗi ở server: nếu mọi món trong lần nhắc thuộc cùng một nhóm thì mở thẳng Dọn tủ của nhóm đó, không thì mở Hộp thư.</p>
+        <p class="why">Không thêm route, không đổi DB.</p>
+      </div>
+      <div class="option">
+        <p class="opt-head"><span class="opt-key">B</span></p>
+        <p>Giữ nguyên server. Hộp thư có nút to "Dọn tủ ngay".</p>
+      </div>
+    </div>
+    <p class="pick">Hiệp chọn: <span class="checkbox" aria-hidden="true"></span> A &nbsp; <span class="checkbox" aria-hidden="true"></span> B</p>
+  </article>
+</section>
+
+<!-- 10 -->
+<section id="gia-dinh">
+  <h2><span class="num">10</span>Giả định</h2>
+  <p class="lead">Các điểm dưới đây đang gắn [GIẢ ĐỊNH] trong spec. Đánh dấu khi đồng ý, hoặc ghi lại nếu muốn khác.</p>
+
+  <ul class="assume">
+    <li>
+      <span class="checkbox" aria-hidden="true"></span>
+      Tên hiển thị "Kho" đổi thành <strong>"Tủ lạnh"</strong>, gồm cả ngăn đá và tủ bếp. Route vẫn giữ <code>#/inventory</code>.
+    </li>
+    <li>
+      <span class="checkbox" aria-hidden="true"></span>
+      Thứ tự thẻ "Việc nên làm" theo <a href="#viec-nen-lam">bảng 6a</a>.
+    </li>
+    <li>
+      <span class="checkbox" aria-hidden="true"></span>
+      Lý do bỏ đồ có 3 lựa chọn theo <a href="#bo-do">bảng 6c</a>.
+    </li>
+    <li>
+      <span class="checkbox" aria-hidden="true"></span>
+      Admin làm việc chủ yếu trên máy tính, nên màn admin thiết kế <strong>desktop-first</strong>.
+    </li>
+    <li>
+      <span class="checkbox" aria-hidden="true"></span>
+      Người ăn mặc định khi gọi gợi ý nhanh là <strong>bản thân cộng những người đã cấp quyền dị ứng cho nhóm</strong>.
+    </li>
+  </ul>
+</section>
+
+<footer class="doc-foot">
+  Tài liệu phân tích vòng 4, dự án Đi chợ tiện lợi. Nội dung theo <code>.team/spec.md</code> mục 2–11.
+</footer>
+
+</main>
+</body>
+</html>

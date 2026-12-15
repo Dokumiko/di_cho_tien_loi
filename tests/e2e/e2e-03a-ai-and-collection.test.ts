@@ -299,7 +299,7 @@ describe('E2E-03a — UI-13/14/15, R1–R7, A27 Grant, Fallback, Mid-Flight Chan
     // Guest redirected to ui-02
     expect(resolveRouteForSession('#/recipes/suggestions', null)).toBe('ui-02');
 
-    // Admin redirected to ui-17
+    // Admin redirected to ui-18 (T08: admin mặc định vào Kiểm duyệt)
     expect(
       resolveRouteForSession('#/recipes/collection', {
         account: {
@@ -313,7 +313,7 @@ describe('E2E-03a — UI-13/14/15, R1–R7, A27 Grant, Fallback, Mid-Flight Chan
         currentScopeId: null,
         scopes: []
       })
-    ).toBe('ui-17');
+    ).toBe('ui-18');
 
     // UI-13 pure helpers: UNKNOWN never displays 0
     expect(

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiHttpError, type ApiClient } from '../../../src/presentation/web/client/api-client.js';
 import {
-  createPushCard,
+  createPushSetting,
   registerServiceWorker,
   resetPushClientStateForTest,
   urlBase64ToUint8Array
@@ -111,7 +111,13 @@ function makeFakeSub(endpoint: string, keyBase64Url: string) {
   };
 }
 
-describe('push-client.ts lifecycle ([BT-R04])', () => {
+function switchOf(row: FakeEl): FakeEl {
+  return row.findButtons().find((b) => b.attributes.get('role') === 'switch')!;
+}
+
+// v4 (T07, AC-08b): bật/tắt nhắc hạn là công tắc trong Tài khoản thay cho thẻ ở màn Thông báo;
+// kỳ vọng đổi theo câu chữ mới, các bước vòng đời giữ nguyên.
+describe('push-client.ts lifecycle ([BT-R04], AC-08b)', () => {
   afterEach(() => {
     resetPushClientStateForTest();
     vi.unstubAllGlobals();
@@ -147,14 +153,14 @@ describe('push-client.ts lifecycle ([BT-R04])', () => {
     } as unknown as ApiClient;
 
     registerServiceWorker();
-    const card = createPushCard(api) as unknown as FakeEl;
+    const card = createPushSetting(api) as unknown as FakeEl;
     await flushMicrotasks();
 
     expect(staleSub.unsubscribe).toHaveBeenCalledTimes(1);
     expect(api.unsubscribePush).toHaveBeenCalledWith(staleSub.endpoint);
     expect(api.subscribePush).not.toHaveBeenCalled();
-    expect(card.textContent).toContain('Bật thông báo trên thiết bị này');
-    expect(card.textContent).toContain('Khóa thông báo của máy chủ đã đổi');
+    expect(switchOf(card).attributes.get('aria-checked')).toBe('false');
+    expect(card.textContent).toContain('Nhắc hạn trên máy này vừa tắt do app được cập nhật');
   });
 
   it('enable(): unsubscribes mismatched VAPID key and subscribes fresh subscription with new key', async () => {
@@ -188,17 +194,17 @@ describe('push-client.ts lifecycle ([BT-R04])', () => {
     } as unknown as ApiClient;
 
     registerServiceWorker();
-    const card = createPushCard(api) as unknown as FakeEl;
+    const card = createPushSetting(api) as unknown as FakeEl;
     await flushMicrotasks();
 
-    const enableBtn = card.findButtons()[0]!;
-    enableBtn.click();
+    switchOf(card).click();
     await flushMicrotasks();
 
     expect(staleSub.unsubscribe).toHaveBeenCalledTimes(1);
     expect(reg.pushManager.subscribe).toHaveBeenCalledTimes(1);
     expect(api.subscribePush).toHaveBeenCalledWith(freshSub.toJSON());
-    expect(card.textContent).toContain('Thiết bị này đang nhận nhắc hạn sử dụng.');
+    expect(switchOf(card).attributes.get('aria-checked')).toBe('true');
+    expect(card.textContent).toContain('Đã bật. Nhắc hạn sẽ hiện trên máy này.');
   });
 
   it('init(): does NOT set state=on when api.subscribePush fails; shows error banner and off state', async () => {
@@ -235,12 +241,12 @@ describe('push-client.ts lifecycle ([BT-R04])', () => {
     } as unknown as ApiClient;
 
     registerServiceWorker();
-    const card = createPushCard(api) as unknown as FakeEl;
+    const card = createPushSetting(api) as unknown as FakeEl;
     await flushMicrotasks();
 
-    expect(card.textContent).not.toContain('Thiết bị này đang nhận nhắc hạn sử dụng.');
-    expect(card.textContent).toContain('Bật thông báo trên thiết bị này');
-    expect(card.textContent).toContain('Máy chủ chưa bật thông báo đẩy.');
+    expect(switchOf(card).attributes.get('aria-checked')).toBe('false');
+    // AC-12: không hiện lời của máy chủ, chỉ câu đời thường.
+    expect(card.textContent).toContain('Chưa bật được nhắc hạn trên máy này. Thử lại sau.');
   });
 
   it('init(): does NOT hang forever when serviceWorker.register() fails', async () => {
@@ -267,11 +273,107 @@ describe('push-client.ts lifecycle ([BT-R04])', () => {
     } as unknown as ApiClient;
 
     registerServiceWorker();
-    const card = createPushCard(api) as unknown as FakeEl;
+    const card = createPushSetting(api) as unknown as FakeEl;
     await flushMicrotasks();
 
     expect(card.textContent).not.toContain('Đang kiểm tra trình duyệt');
-    expect(card.textContent).toContain('Bật thông báo trên thiết bị này');
-    expect(card.textContent).toContain('Không khởi tạo được trình chạy nền');
+    expect(switchOf(card).attributes.get('aria-checked')).toBe('false');
+    expect(card.textContent).toContain('Chưa khởi động được phần chạy nền của app');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// T07 sửa sau review: tắt, bị chặn, xin quyền ngay trong lượt bấm (AC-08b)
+// ---------------------------------------------------------------------------
+
+type FakeNotification = { permission: string; requestPermission: ReturnType<typeof vi.fn> };
+
+function setupPush(opts: { permission: string; sub: ReturnType<typeof makeFakeSub> | null }) {
+  installFakeDom();
+  const notification = (globalThis as unknown as { Notification: FakeNotification }).Notification;
+  notification.permission = opts.permission;
+  let current = opts.sub;
+  const reg = {
+    active: {},
+    pushManager: {
+      getSubscription: vi.fn(async () => current),
+      subscribe: vi.fn(async () => makeFakeSub('https://fcm.googleapis.com/fcm/send/new', KEY_NEW))
+    }
+  };
+  vi.stubGlobal('navigator', {
+    userAgent: 'Chrome',
+    platform: 'Win32',
+    maxTouchPoints: 0,
+    serviceWorker: {
+      register: vi.fn(async () => reg),
+      getRegistration: vi.fn(async () => reg),
+      ready: Promise.resolve(reg),
+      addEventListener: vi.fn()
+    }
+  });
+  const api = {
+    getPushPublicKey: vi.fn(async () => ({ publicKey: KEY_NEW })),
+    subscribePush: vi.fn(async () => undefined),
+    unsubscribePush: vi.fn(async () => undefined)
+  } as unknown as ApiClient & { unsubscribePush: ReturnType<typeof vi.fn> };
+  registerServiceWorker();
+  return { api, notification, reg, setSub: (s: ReturnType<typeof makeFakeSub> | null) => (current = s) };
+}
+
+describe('push-client.ts công tắc nhắc hạn (AC-08b, T07 sửa sau review)', () => {
+  afterEach(() => {
+    resetPushClientStateForTest();
+    vi.unstubAllGlobals();
+  });
+
+  it('AC-08b: tắt công tắc gỡ đăng ký ở máy chủ và trên máy, rồi vẽ theo trạng thái thật của trình duyệt', async () => {
+    const sub = makeFakeSub('https://fcm.googleapis.com/fcm/send/ok', KEY_NEW);
+    const { api, setSub } = setupPush({ permission: 'granted', sub });
+    sub.unsubscribe.mockImplementation(async () => {
+      setSub(null);
+      return true;
+    });
+    const row = createPushSetting(api) as unknown as FakeEl;
+    await flushMicrotasks();
+    expect(switchOf(row).attributes.get('aria-checked')).toBe('true');
+    switchOf(row).click();
+    await flushMicrotasks();
+    expect(api.unsubscribePush).toHaveBeenCalledWith('https://fcm.googleapis.com/fcm/send/ok');
+    expect(sub.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(switchOf(row).attributes.get('aria-checked')).toBe('false');
+    expect(row.textContent).toContain('Đã tắt nhắc hạn trên máy này.');
+  });
+
+  it('AC-08b: trình duyệt chưa gỡ được đăng ký thì công tắc vẫn bật và báo chưa tắt được', async () => {
+    const sub = makeFakeSub('https://fcm.googleapis.com/fcm/send/ok', KEY_NEW);
+    sub.unsubscribe.mockImplementation(async () => {
+      throw new Error('blocked');
+    });
+    const { api } = setupPush({ permission: 'granted', sub });
+    const row = createPushSetting(api) as unknown as FakeEl;
+    await flushMicrotasks();
+    switchOf(row).click();
+    await flushMicrotasks();
+    expect(switchOf(row).attributes.get('aria-checked')).toBe('true');
+    expect(row.textContent).toContain('Chưa tắt được nhắc hạn trên máy này');
+  });
+
+  it('AC-08b: người dùng đã chặn thông báo thì không có công tắc, chỉ hướng dẫn mở lại trong Cài đặt', async () => {
+    const { api } = setupPush({ permission: 'denied', sub: null });
+    const row = createPushSetting(api) as unknown as FakeEl;
+    await flushMicrotasks();
+    expect(row.findButtons().some((b) => b.attributes.get('role') === 'switch')).toBe(false);
+    expect(row.textContent).toContain('Bạn đã chặn thông báo');
+  });
+
+  it('AC-08b: bật công tắc xin quyền ngay trong lượt bấm (iPhone chỉ hỏi quyền khi người dùng chạm); từ chối thì về trạng thái bị chặn', async () => {
+    const { api, notification } = setupPush({ permission: 'default', sub: null });
+    notification.requestPermission.mockImplementation(async () => 'denied');
+    const row = createPushSetting(api) as unknown as FakeEl;
+    await flushMicrotasks();
+    switchOf(row).click();
+    expect(notification.requestPermission).toHaveBeenCalledTimes(1);
+    await flushMicrotasks();
+    expect(row.textContent).toContain('Bạn đã chặn thông báo');
   });
 });

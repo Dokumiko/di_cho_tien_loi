@@ -1,7 +1,7 @@
 /**
  * PWA & Web Push on the client:
  * - registerServiceWorker(): called once at boot; makes the app installable and receives pushes.
- * - createPushCard(api): "Thông báo trên điện thoại" card shown on UI-10.
+ * - createPushSetting(api): công tắc "Nhắc hạn trên máy này" ở Tài khoản (AC-08b).
  * - disablePushOnThisDevice(api): best-effort cleanup on logout so the next person using this
  *   browser does not receive the previous account's reminders.
  *
@@ -9,9 +9,8 @@
  * Screen, never in a Safari tab, and permission must be requested inside a user tap.
  */
 
-import { ApiHttpError, type ApiClient } from './api-client.js';
-import { createCard } from './components.js';
-import { clearChildren, createBanner, createEl } from './dom-safe.js';
+import type { ApiClient } from './api-client.js';
+import { clearChildren, createEl } from './dom-safe.js';
 
 type PushState =
   | 'loading'
@@ -51,14 +50,14 @@ export function registerServiceWorker(): void {
   }
 }
 
-function isIos(): boolean {
+export function isIos(): boolean {
   return (
     /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
   );
 }
 
-function isStandalone(): boolean {
+export function isStandalone(): boolean {
   return (
     window.matchMedia('(display-mode: standalone)').matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true
@@ -142,102 +141,90 @@ async function currentSubscription(): Promise<PushSubscription | null> {
   return reg.pushManager.getSubscription();
 }
 
-export async function disablePushOnThisDevice(api: ApiClient): Promise<void> {
+/** Gỡ đăng ký nhắc hạn của máy này. Trả `true` khi trình duyệt không còn đăng ký nào; không bao giờ ném lỗi. */
+export async function disablePushOnThisDevice(api: ApiClient): Promise<boolean> {
   if (typeof navigator === 'undefined' || !pushSupported()) {
-    return;
+    return true;
   }
   try {
     const reg = await navigator.serviceWorker.getRegistration();
     const sub = reg ? await reg.pushManager.getSubscription() : null;
     if (!sub) {
-      return;
+      return true;
     }
     await api.unsubscribePush(sub.endpoint).catch(() => undefined);
-    await sub.unsubscribe();
+    return await sub.unsubscribe();
   } catch {
     // Logout must never be blocked by push cleanup.
+    return false;
   }
 }
 
-export function createPushCard(api: ApiClient): HTMLElement {
-  const body = createEl('div', { className: 'stack' });
-  const card = createCard({
-    title: 'Thông báo trên điện thoại',
-    subtitle: 'Nhận nhắc hạn sử dụng ngay trên màn hình khóa, kể cả khi không mở ứng dụng.',
-    body
-  });
+export interface PushSettingOptions {
+  /** iPhone/iPad chưa cài app: mở hướng dẫn cài (install-app.ts). */
+  readonly onInstall?: () => void;
+}
+
+const PUSH_TITLE = 'Nhắc hạn trên máy này';
+
+const PUSH_STATE_TEXT: Readonly<Record<PushState, string>> = {
+  loading: 'Đang kiểm tra trình duyệt…',
+  'ios-install': 'Trên iPhone, cần cài app lên màn hình chính trước rồi mới bật được nhắc hạn.',
+  unsupported: 'Trình duyệt này chưa hiện được nhắc hạn trên máy. Nhắc hạn vẫn có ở chuông.',
+  'server-off': 'App chưa mở nhắc hạn trên điện thoại. Nhắc hạn vẫn có ở chuông.',
+  denied: 'Bạn đã chặn thông báo. Mở Cài đặt của máy (iPhone: Cài đặt › Thông báo › Đi chợ) để cho phép lại.',
+  off: 'Đang tắt. Bật để nhận nhắc hạn ngay trên máy này.',
+  on: 'Đang bật. Máy này nhận nhắc hạn sử dụng.'
+};
+
+/**
+ * Dòng công tắc "Nhắc hạn trên máy này" (Tài khoản, AC-08b): xin quyền khi bật, hiện đúng trạng thái,
+ * iPhone chưa cài app thì có nút cài trước. Trả về `li` để đặt trong `ul.list`.
+ */
+export function createPushSetting(api: ApiClient, options: PushSettingOptions = {}): HTMLElement {
+  const row = createEl('li');
 
   let state: PushState = 'loading';
   let publicKey: string | null = null;
   let busy = false;
-  let message: { kind: 'success' | 'error' | 'info'; text: string } | null = null;
-
-  const button = (label: string, primary: boolean, onClick: () => void): HTMLElement =>
-    createEl(
-      'button',
-      {
-        className: primary ? 'btn btn--primary' : 'btn',
-        attrs: { type: 'button', disabled: busy ? 'true' : undefined },
-        on: { click: onClick }
-      },
-      label
-    );
+  let message: string | null = null;
 
   const render = (): void => {
-    clearChildren(body);
-    if (message) {
-      body.appendChild(createBanner(message.kind, message.text));
+    clearChildren(row);
+    let control: HTMLElement | null = null;
+    if (state === 'off' || state === 'on') {
+      control = createEl('button', {
+        className: 'switch',
+        attrs: {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': state === 'on' ? 'true' : 'false',
+          'aria-label': PUSH_TITLE,
+          disabled: busy ? 'true' : undefined
+        },
+        on: { click: () => (state === 'on' ? void disable() : enable()) }
+      });
+    } else if (state === 'ios-install' && options.onInstall) {
+      const onInstall = options.onInstall;
+      control = createEl(
+        'button',
+        { className: 'btn btn--secondary btn--sm', attrs: { type: 'button' }, on: { click: () => onInstall() } },
+        'Cài app'
+      );
     }
-    switch (state) {
-      case 'loading':
-        body.appendChild(createEl('p', { className: 'muted' }, 'Đang kiểm tra trình duyệt…'));
-        break;
-      case 'ios-install':
-        body.appendChild(
-          createEl(
-            'ol',
-            {},
-            createEl('li', {}, 'Mở trang này bằng Safari (iOS/iPadOS 16.4 trở lên).'),
-            createEl('li', {}, 'Bấm nút Chia sẻ, chọn "Thêm vào Màn hình chính".'),
-            createEl('li', {}, 'Mở ứng dụng "Đi chợ" từ biểu tượng mới, đăng nhập rồi quay lại trang này.')
-          )
-        );
-        break;
-      case 'unsupported':
-        body.appendChild(
-          createEl(
-            'p',
-            { className: 'muted' },
-            'Trình duyệt này không hỗ trợ thông báo đẩy. Hãy dùng Chrome, Edge, Firefox hoặc Safari bản mới.'
-          )
-        );
-        break;
-      case 'server-off':
-        body.appendChild(
-          createEl(
-            'p',
-            { className: 'muted' },
-            'Máy chủ chưa bật thông báo đẩy. Nhắc hạn vẫn có trong hộp thư bên dưới.'
-          )
-        );
-        break;
-      case 'denied':
-        body.appendChild(
-          createEl(
-            'p',
-            { className: 'muted' },
-            'Bạn đã chặn thông báo cho ứng dụng này. Mở cài đặt trình duyệt (iPhone: Cài đặt → Thông báo → Đi chợ) để cho phép lại.'
-          )
-        );
-        break;
-      case 'off':
-        body.appendChild(button('Bật thông báo trên thiết bị này', true, enable));
-        break;
-      case 'on':
-        body.appendChild(createEl('p', {}, 'Thiết bị này đang nhận nhắc hạn sử dụng.'));
-        body.appendChild(button('Tắt trên thiết bị này', false, () => void disable()));
-        break;
-    }
+    row.appendChild(
+      createEl(
+        'div',
+        { className: 'switchrow' },
+        createEl(
+          'span',
+          { className: 'row__main' },
+          createEl('span', { className: 'row__title' }, PUSH_TITLE),
+          createEl('span', { className: 'row__meta', attrs: { 'aria-live': 'polite' } }, message ?? PUSH_STATE_TEXT[state])
+        ),
+        control
+      )
+    );
   };
 
   // Must run synchronously inside the click: iOS only shows the permission prompt for a user gesture.
@@ -270,17 +257,11 @@ export function createPushCard(api: ApiClient): HTMLElement {
         }
         await api.subscribePush(sub.toJSON());
         state = 'on';
-        message = { kind: 'success', text: 'Đã bật. Nhắc hạn sẽ hiện trên thiết bị này.' };
+        message = 'Đã bật. Nhắc hạn sẽ hiện trên máy này.';
       })
-      .catch((error: unknown) => {
+      .catch(() => {
         state = 'off';
-        message = {
-          kind: 'error',
-          text:
-            error instanceof ApiHttpError
-              ? error.message
-              : 'Không bật được thông báo. Hãy thử lại hoặc kiểm tra kết nối.'
-        };
+        message = 'Chưa bật được nhắc hạn trên máy này. Thử lại sau.';
       })
       .finally(() => {
         busy = false;
@@ -292,9 +273,11 @@ export function createPushCard(api: ApiClient): HTMLElement {
     busy = true;
     render();
     await disablePushOnThisDevice(api);
+    // Vẽ theo trạng thái thật của trình duyệt, không tin kết quả gỡ.
+    const still = await currentSubscription().catch(() => null);
     busy = false;
-    state = 'off';
-    message = { kind: 'info', text: 'Đã tắt thông báo đẩy trên thiết bị này.' };
+    state = still ? 'on' : 'off';
+    message = still ? 'Chưa tắt được nhắc hạn trên máy này. Thử lại sau.' : 'Đã tắt nhắc hạn trên máy này.';
     render();
   };
 
@@ -322,10 +305,7 @@ export function createPushCard(api: ApiClient): HTMLElement {
         sub = await currentSubscription();
       } catch {
         state = 'off';
-        message = {
-          kind: 'error',
-          text: 'Không khởi tạo được trình chạy nền cho thông báo. Hãy tải lại trang hoặc thử lại.'
-        };
+        message = 'Chưa khởi động được phần chạy nền của app. Tải lại trang rồi thử lại.';
         return;
       }
     }
@@ -334,25 +314,16 @@ export function createPushCard(api: ApiClient): HTMLElement {
         await api.unsubscribePush(sub.endpoint).catch(() => undefined);
         await sub.unsubscribe().catch(() => undefined);
         state = 'off';
-        message = {
-          kind: 'info',
-          text: 'Khóa thông báo của máy chủ đã đổi. Hãy bấm bật lại thông báo trên thiết bị này.'
-        };
+        message = 'Nhắc hạn trên máy này vừa tắt do app được cập nhật. Bật lại để tiếp tục nhận.';
         return;
       }
       // Re-bind to whoever is logged in now (the same browser may have been used by another account).
       try {
         await api.subscribePush(sub.toJSON());
         state = 'on';
-      } catch (error: unknown) {
+      } catch {
         state = 'off';
-        message = {
-          kind: 'error',
-          text:
-            error instanceof ApiHttpError
-              ? error.message
-              : 'Không đồng bộ được đăng ký thông báo với máy chủ. Hãy bấm bật lại.'
-        };
+        message = 'Chưa bật được nhắc hạn trên máy này. Thử lại sau.';
       }
     } else {
       state = 'off';
@@ -361,5 +332,5 @@ export function createPushCard(api: ApiClient): HTMLElement {
 
   render();
   void init().finally(render);
-  return card;
+  return row;
 }

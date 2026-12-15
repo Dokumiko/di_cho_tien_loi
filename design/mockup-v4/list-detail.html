@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e5a60">
+<title>Đi chợ cuối tuần | Đi chợ tiện lợi</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="app no-tabs split">
+<header class="topbar">
+  <a class="iconbtn" href="lists.html" aria-label="Quay lại Đi chợ" title="Quay lại Đi chợ"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+  <h1 class="topbar__title">Đi chợ cuối tuần</h1>
+  <a class="iconbtn" href="#menu" aria-label="Thao tác với danh sách" title="Thao tác với danh sách"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></a>
+</header>
+<main class="main">
+<div class="flash" id="da-them" role="status"><p>Đã thêm 6 món từ thực đơn vào danh sách.</p><a href="#">Hoàn tác</a></div><div class="flash" id="da-luu" role="status"><p>Đã lưu.</p></div><div class="flash" id="da-an" role="status"><p>Đã ẩn món khỏi danh sách.</p><a href="#">Hoàn tác</a></div><div class="flash" id="da-chia-se" role="status"><p>Đã chia sẻ cho Gia đình Minh Anh.</p></div><div class="flash" id="xung-dot" role="status"><p>Lan vừa sửa thịt ba chỉ thành 700 g. Dòng này đã cập nhật theo bản mới.</p></div>
+<p class="note">Lan vừa tích trứng gà, 1 phút trước.</p>
+<nav class="chips" aria-label="Lọc món"><a class="chip" href="list-detail.html" aria-current="true">Tất cả (12)</a><a class="chip" href="list-mine.html">Phần của tôi (5)</a></nav>
+<section class="cat"><h2>Rau củ</h2><ul class="list"><li class="item"><input class="tick" type="checkbox" checked aria-label="Đã lấy Rau muống, 2 bó"><a class="item__body" href="#mh-rau-muong"><span class="item__main"><span class="item__name">Rau muống</span></span><span class="item__qty">2 bó</span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li class="item"><input class="tick" type="checkbox" checked aria-label="Đã lấy Cà rốt, 3 củ"><a class="item__body" href="#mh-ca-rot"><span class="item__main"><span class="item__name">Cà rốt</span></span><span class="item__qty">3 củ</span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li class="item"><input class="tick" type="checkbox" aria-label="Đã lấy Bí đao, 1 quả"><a class="item__body" href="#mh-bi-dao"><span class="item__main"><span class="item__name">Bí đao</span><span class="item__meta">Giao cho bạn</span></span><span class="item__qty">1 quả</span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li class="item"><input class="tick" type="checkbox" aria-label="Đã lấy Hành tây, 2 củ"><a class="item__body" href="#mh-hanh-tay"><span class="item__main"><span class="item__name">Hành tây</span><span class="item__meta">Giao cho Lan</span></span><span class="item__qty">2 củ</span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li></ul></section>
+<section class="cat"><h2>Thịt, cá</h2><ul class="list"><li class="item"><input class="tick" type="checkbox" aria-label="Đã lấy Thịt ba chỉ, 500 g"><a class="item__body" href="#mh-thit-ba-chi"><span class="item__main"><span class="item__name">Thịt ba chỉ</span><span class="item__meta">Giao cho bạn</span></span><span class="item__qty">500 g</span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li class="item"><input class="tick" type="checkbox" checked aria-label="Đã lấy Cá thu, 2 khúc"><a class="item__body" href="#mh-ca-thu"><span class="item__main"><span class="item__name">Cá thu</span></span><span class="item__qty">2 khúc</span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li class="item"><input class="tick" type="checkbox" aria-label="Đã lấy Sườn non, 600 g"><a class="item__body" href="#mh-suon-non"><span class="item__main"><span class="item__name">Sườn non</span><span class="item__meta">Giao cho Bố Tuấn</span></span><span class="item__qty">600 g</span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li></ul></section>
+<section class="cat"><h2>Trứng, sữa</h2><ul class="list"><li class="item"><input class="tick" type="checkbox" checked aria-label="Đã lấy Trứng gà, 10 quả"><a class="item__body" href="#mh-trung-ga"><span class="item__main"><span class="item__name">Trứng gà</span></span><span class="item__qty">10 quả</span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li class="item"><input class="tick" type="checkbox" aria-label="Đã lấy Sữa tươi, 2 hộp 1 lít"><a class="item__body" href="#mh-sua-tuoi"><span class="item__main"><span class="item__name">Sữa tươi</span></span><span class="item__qty">2 hộp 1 lít</span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li></ul></section>
+<section class="cat"><h2>Đồ khô, gia vị</h2><ul class="list"><li class="item"><input class="tick" type="checkbox" checked aria-label="Đã lấy Nước mắm Nam Ngư, 1 chai"><a class="item__body" href="#mh-nuoc-mam"><span class="item__main"><span class="item__name">Nước mắm Nam Ngư</span></span><span class="item__qty">1 chai</span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li class="item"><input class="tick" type="checkbox" aria-label="Đã lấy Bún tươi, 1 kg"><a class="item__body" href="#mh-bun-tuoi"><span class="item__main"><span class="item__name">Bún tươi</span></span><span class="item__qty">1 kg</span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li class="item"><input class="tick" type="checkbox" aria-label="Đã lấy Miến dong, 1 gói"><a class="item__body" href="#mh-mien-dong"><span class="item__main"><span class="item__name">Miến dong</span></span><span class="item__qty">1 gói</span><svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li></ul></section>
+<p class="done-sum">Đã lấy 5/12 món.</p>
+<form class="addrow" action="list-detail.html"><div class="field"><label class="label" for="them-mon">Thêm món</label><input class="input" id="them-mon" type="text" list="danh-muc" placeholder="Gõ tên món, ví dụ: hành tím"></div><button class="btn btn--secondary" type="submit">Thêm</button></form>
+<datalist id="danh-muc"><option value="Hành tím"><option value="Hành lá"><option value="Hạt nêm"></datalist>
+</main>
+<div class="actionbar"><div class="actionbar__in"><a class="btn btn--primary btn--block" href="stow.html">Cất vào tủ (5 món)</a><p class="actionbar__note">Dấu tích lưu trên máy này cho tới khi cất vào tủ.</p></div></div>
+<aside class="pane-empty" aria-label="Chi tiết"><p>Chạm tên một món để sửa số lượng, giao người mua hoặc ẩn món.</p></aside>
+<nav class="tabbar" aria-label="Mục chính">
+  <a class="brand tabbar__brand" href="home.html"><span class="brand__mark"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span><span>Đi chợ tiện lợi</span></a>
+  <a class="tab" href="home.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><span>Hôm nay</span></a>
+  <a class="tab" href="lists.html" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 11-1 9"/><path d="m19 11-4-7"/><path d="M2 11h20"/><path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4"/><path d="M4.5 15.5h15"/><path d="m5 11 4-7"/><path d="m9 11 1 9"/></svg><span>Đi chợ</span></a>
+  <a class="tab" href="inventory.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6Z"/><path d="M5 10h14"/><path d="M15 7v6"/></svg><span>Tủ lạnh</span></a>
+  <a class="tab" href="meal-plan.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg><span>Bữa ăn</span></a>
+  <a class="tab tab--account" href="account.html"><span class="avatar" aria-hidden="true">MA</span><span>Tài khoản</span></a>
+</nav>
+<div class="sheet sheet--menu" id="menu" role="dialog" aria-labelledby="menu-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="menu-t">Danh sách</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><ul class="menu"><li><a href="#sua">Sửa tên và ngày<svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li><a href="#chia-se">Chia sẻ sang nhóm khác<svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li><li><a href="#an">Ẩn danh sách<svg class="ic ic--20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></li></ul></div>
+    
+  </div>
+</div><div class="sheet" id="sua" role="dialog" aria-labelledby="sua-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="sua-t">Sửa danh sách</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f155">Tên danh sách</label><input class="input" id="f155" type="text" value="Đi chợ cuối tuần"></div><fieldset class="field"><legend class="label">Đi chợ cho</legend><div class="choices"><label class="choice"><input type="radio" name="g156" checked><span>Một ngày</span></label><label class="choice"><input type="radio" name="g156"><span>Cả tuần</span></label></div></fieldset><div class="field"><label class="label" for="f157">Ngày đi chợ</label><input class="input" id="f157" type="text" value="19/12/2026" inputmode="numeric"></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="list-detail.html#da-luu">Lưu</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div><div class="sheet" id="chia-se" role="dialog" aria-labelledby="chia-se-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="chia-se-t">Chia sẻ sang nhóm khác</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><fieldset class="field"><legend class="label">Ai xem được</legend><div class="choices choices--stack"><label class="choice"><input type="radio" name="g158" checked><span>Gia đình Minh Anh</span><small>Đang dùng</small></label><label class="choice"><input type="radio" name="g158"><span>Nhà bà ngoại</span><small>3 người</small></label><label class="choice"><input type="radio" name="g158"><span>Chỉ mình tôi</span></label></div></fieldset><p class="note">Người trong nhóm mới sẽ thấy và tích được danh sách này.</p></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="list-detail.html#da-chia-se">Chia sẻ</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div><div class="sheet" id="an" role="dialog" aria-labelledby="an-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="an-t">Ẩn danh sách này?</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><p class="lead">Danh sách sẽ không hiện ở Đi chợ nữa. Món đã cất vào tủ vẫn giữ nguyên.</p></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="lists.html#da-an">Ẩn danh sách</a><a class="btn btn--text btn--block" href="#">Huỷ</a></div>
+  </div>
+</div><div class="sheet" id="mh-rau-muong" role="dialog" aria-labelledby="mh-rau-muong-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="mh-rau-muong-t">Rau muống</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f159">Tên món</label><input class="input" id="f159" type="text" value="Rau muống"></div><div class="pair"><div class="field"><label class="label" for="f160">Số lượng</label><input class="input" id="f160" type="text" inputmode="decimal" value="2"></div><div class="field"><label class="label" for="f161">Đơn vị</label><select class="select" id="f161"><option selected>bó</option><option>củ</option><option>quả</option><option>g</option><option>kg</option><option>khúc</option><option>con</option><option>hộp</option><option>hộp 1 lít</option><option>chai</option><option>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f162">Ai mua</label><select class="select" id="f162"><option selected>Chưa giao ai</option><option>Bạn (Minh Anh)</option><option>Lan</option><option>Bố Tuấn</option><option>Hà</option></select></div><div class="field"><label class="label" for="f163">Ghi chú</label><input class="input" id="f163" type="text" placeholder="Ví dụ: chọn bó non, lấy loại không đường"></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="list-detail.html#da-luu">Lưu</a><a class="btn btn--text btn--danger-text btn--block" href="list-detail.html#da-an">Ẩn món này</a></div>
+  </div>
+</div>
+<div class="sheet" id="mh-ca-rot" role="dialog" aria-labelledby="mh-ca-rot-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="mh-ca-rot-t">Cà rốt</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f164">Tên món</label><input class="input" id="f164" type="text" value="Cà rốt"></div><div class="pair"><div class="field"><label class="label" for="f165">Số lượng</label><input class="input" id="f165" type="text" inputmode="decimal" value="3"></div><div class="field"><label class="label" for="f166">Đơn vị</label><select class="select" id="f166"><option>bó</option><option selected>củ</option><option>quả</option><option>g</option><option>kg</option><option>khúc</option><option>con</option><option>hộp</option><option>hộp 1 lít</option><option>chai</option><option>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f167">Ai mua</label><select class="select" id="f167"><option selected>Chưa giao ai</option><option>Bạn (Minh Anh)</option><option>Lan</option><option>Bố Tuấn</option><option>Hà</option></select></div><div class="field"><label class="label" for="f168">Ghi chú</label><input class="input" id="f168" type="text" placeholder="Ví dụ: chọn bó non, lấy loại không đường"></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="list-detail.html#da-luu">Lưu</a><a class="btn btn--text btn--danger-text btn--block" href="list-detail.html#da-an">Ẩn món này</a></div>
+  </div>
+</div>
+<div class="sheet" id="mh-bi-dao" role="dialog" aria-labelledby="mh-bi-dao-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="mh-bi-dao-t">Bí đao</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f169">Tên món</label><input class="input" id="f169" type="text" value="Bí đao"></div><div class="pair"><div class="field"><label class="label" for="f170">Số lượng</label><input class="input" id="f170" type="text" inputmode="decimal" value="1"></div><div class="field"><label class="label" for="f171">Đơn vị</label><select class="select" id="f171"><option>bó</option><option>củ</option><option selected>quả</option><option>g</option><option>kg</option><option>khúc</option><option>con</option><option>hộp</option><option>hộp 1 lít</option><option>chai</option><option>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f172">Ai mua</label><select class="select" id="f172"><option>Chưa giao ai</option><option selected>Bạn (Minh Anh)</option><option>Lan</option><option>Bố Tuấn</option><option>Hà</option></select></div><div class="field"><label class="label" for="f173">Ghi chú</label><input class="input" id="f173" type="text" placeholder="Ví dụ: chọn bó non, lấy loại không đường"></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="list-detail.html#da-luu">Lưu</a><a class="btn btn--text btn--danger-text btn--block" href="list-detail.html#da-an">Ẩn món này</a></div>
+  </div>
+</div>
+<div class="sheet" id="mh-hanh-tay" role="dialog" aria-labelledby="mh-hanh-tay-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="mh-hanh-tay-t">Hành tây</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f174">Tên món</label><input class="input" id="f174" type="text" value="Hành tây"></div><div class="pair"><div class="field"><label class="label" for="f175">Số lượng</label><input class="input" id="f175" type="text" inputmode="decimal" value="2"></div><div class="field"><label class="label" for="f176">Đơn vị</label><select class="select" id="f176"><option>bó</option><option selected>củ</option><option>quả</option><option>g</option><option>kg</option><option>khúc</option><option>con</option><option>hộp</option><option>hộp 1 lít</option><option>chai</option><option>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f177">Ai mua</label><select class="select" id="f177"><option>Chưa giao ai</option><option>Bạn (Minh Anh)</option><option selected>Lan</option><option>Bố Tuấn</option><option>Hà</option></select></div><div class="field"><label class="label" for="f178">Ghi chú</label><input class="input" id="f178" type="text" placeholder="Ví dụ: chọn bó non, lấy loại không đường"></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="list-detail.html#da-luu">Lưu</a><a class="btn btn--text btn--danger-text btn--block" href="list-detail.html#da-an">Ẩn món này</a></div>
+  </div>
+</div>
+<div class="sheet" id="mh-thit-ba-chi" role="dialog" aria-labelledby="mh-thit-ba-chi-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="mh-thit-ba-chi-t">Thịt ba chỉ</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f179">Tên món</label><input class="input" id="f179" type="text" value="Thịt ba chỉ"></div><div class="pair"><div class="field"><label class="label" for="f180">Số lượng</label><input class="input" id="f180" type="text" inputmode="decimal" value="500"></div><div class="field"><label class="label" for="f181">Đơn vị</label><select class="select" id="f181"><option>bó</option><option>củ</option><option>quả</option><option selected>g</option><option>kg</option><option>khúc</option><option>con</option><option>hộp</option><option>hộp 1 lít</option><option>chai</option><option>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f182">Ai mua</label><select class="select" id="f182"><option>Chưa giao ai</option><option selected>Bạn (Minh Anh)</option><option>Lan</option><option>Bố Tuấn</option><option>Hà</option></select></div><div class="field"><label class="label" for="f183">Ghi chú</label><input class="input" id="f183" type="text" placeholder="Ví dụ: chọn bó non, lấy loại không đường"></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="list-detail.html#da-luu">Lưu</a><a class="btn btn--text btn--danger-text btn--block" href="list-detail.html#da-an">Ẩn món này</a></div>
+  </div>
+</div>
+<div class="sheet" id="mh-ca-thu" role="dialog" aria-labelledby="mh-ca-thu-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="mh-ca-thu-t">Cá thu</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f184">Tên món</label><input class="input" id="f184" type="text" value="Cá thu"></div><div class="pair"><div class="field"><label class="label" for="f185">Số lượng</label><input class="input" id="f185" type="text" inputmode="decimal" value="2"></div><div class="field"><label class="label" for="f186">Đơn vị</label><select class="select" id="f186"><option>bó</option><option>củ</option><option>quả</option><option>g</option><option>kg</option><option selected>khúc</option><option>con</option><option>hộp</option><option>hộp 1 lít</option><option>chai</option><option>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f187">Ai mua</label><select class="select" id="f187"><option selected>Chưa giao ai</option><option>Bạn (Minh Anh)</option><option>Lan</option><option>Bố Tuấn</option><option>Hà</option></select></div><div class="field"><label class="label" for="f188">Ghi chú</label><input class="input" id="f188" type="text" placeholder="Ví dụ: chọn bó non, lấy loại không đường"></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="list-detail.html#da-luu">Lưu</a><a class="btn btn--text btn--danger-text btn--block" href="list-detail.html#da-an">Ẩn món này</a></div>
+  </div>
+</div>
+<div class="sheet" id="mh-suon-non" role="dialog" aria-labelledby="mh-suon-non-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="mh-suon-non-t">Sườn non</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f189">Tên món</label><input class="input" id="f189" type="text" value="Sườn non"></div><div class="pair"><div class="field"><label class="label" for="f190">Số lượng</label><input class="input" id="f190" type="text" inputmode="decimal" value="600"></div><div class="field"><label class="label" for="f191">Đơn vị</label><select class="select" id="f191"><option>bó</option><option>củ</option><option>quả</option><option selected>g</option><option>kg</option><option>khúc</option><option>con</option><option>hộp</option><option>hộp 1 lít</option><option>chai</option><option>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f192">Ai mua</label><select class="select" id="f192"><option>Chưa giao ai</option><option>Bạn (Minh Anh)</option><option>Lan</option><option selected>Bố Tuấn</option><option>Hà</option></select></div><div class="field"><label class="label" for="f193">Ghi chú</label><input class="input" id="f193" type="text" placeholder="Ví dụ: chọn bó non, lấy loại không đường"></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="list-detail.html#da-luu">Lưu</a><a class="btn btn--text btn--danger-text btn--block" href="list-detail.html#da-an">Ẩn món này</a></div>
+  </div>
+</div>
+<div class="sheet" id="mh-trung-ga" role="dialog" aria-labelledby="mh-trung-ga-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="mh-trung-ga-t">Trứng gà</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f194">Tên món</label><input class="input" id="f194" type="text" value="Trứng gà"></div><div class="pair"><div class="field"><label class="label" for="f195">Số lượng</label><input class="input" id="f195" type="text" inputmode="decimal" value="10"></div><div class="field"><label class="label" for="f196">Đơn vị</label><select class="select" id="f196"><option>bó</option><option>củ</option><option selected>quả</option><option>g</option><option>kg</option><option>khúc</option><option>con</option><option>hộp</option><option>hộp 1 lít</option><option>chai</option><option>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f197">Ai mua</label><select class="select" id="f197"><option selected>Chưa giao ai</option><option>Bạn (Minh Anh)</option><option>Lan</option><option>Bố Tuấn</option><option>Hà</option></select></div><div class="field"><label class="label" for="f198">Ghi chú</label><input class="input" id="f198" type="text" placeholder="Ví dụ: chọn bó non, lấy loại không đường"></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="list-detail.html#da-luu">Lưu</a><a class="btn btn--text btn--danger-text btn--block" href="list-detail.html#da-an">Ẩn món này</a></div>
+  </div>
+</div>
+<div class="sheet" id="mh-sua-tuoi" role="dialog" aria-labelledby="mh-sua-tuoi-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="mh-sua-tuoi-t">Sữa tươi</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f199">Tên món</label><input class="input" id="f199" type="text" value="Sữa tươi"></div><div class="pair"><div class="field"><label class="label" for="f200">Số lượng</label><input class="input" id="f200" type="text" inputmode="decimal" value="2"></div><div class="field"><label class="label" for="f201">Đơn vị</label><select class="select" id="f201"><option>bó</option><option>củ</option><option>quả</option><option>g</option><option>kg</option><option>khúc</option><option>con</option><option>hộp</option><option selected>hộp 1 lít</option><option>chai</option><option>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f202">Ai mua</label><select class="select" id="f202"><option selected>Chưa giao ai</option><option>Bạn (Minh Anh)</option><option>Lan</option><option>Bố Tuấn</option><option>Hà</option></select></div><div class="field"><label class="label" for="f203">Ghi chú</label><input class="input" id="f203" type="text" placeholder="Ví dụ: chọn bó non, lấy loại không đường"></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="list-detail.html#da-luu">Lưu</a><a class="btn btn--text btn--danger-text btn--block" href="list-detail.html#da-an">Ẩn món này</a></div>
+  </div>
+</div>
+<div class="sheet" id="mh-nuoc-mam" role="dialog" aria-labelledby="mh-nuoc-mam-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="mh-nuoc-mam-t">Nước mắm Nam Ngư</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f204">Tên món</label><input class="input" id="f204" type="text" value="Nước mắm Nam Ngư"></div><div class="pair"><div class="field"><label class="label" for="f205">Số lượng</label><input class="input" id="f205" type="text" inputmode="decimal" value="1"></div><div class="field"><label class="label" for="f206">Đơn vị</label><select class="select" id="f206"><option>bó</option><option>củ</option><option>quả</option><option>g</option><option>kg</option><option>khúc</option><option>con</option><option>hộp</option><option>hộp 1 lít</option><option selected>chai</option><option>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f207">Ai mua</label><select class="select" id="f207"><option selected>Chưa giao ai</option><option>Bạn (Minh Anh)</option><option>Lan</option><option>Bố Tuấn</option><option>Hà</option></select></div><div class="field"><label class="label" for="f208">Ghi chú</label><input class="input" id="f208" type="text" placeholder="Ví dụ: chọn bó non, lấy loại không đường"></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="list-detail.html#da-luu">Lưu</a><a class="btn btn--text btn--danger-text btn--block" href="list-detail.html#da-an">Ẩn món này</a></div>
+  </div>
+</div>
+<div class="sheet" id="mh-bun-tuoi" role="dialog" aria-labelledby="mh-bun-tuoi-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="mh-bun-tuoi-t">Bún tươi</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f209">Tên món</label><input class="input" id="f209" type="text" value="Bún tươi"></div><div class="pair"><div class="field"><label class="label" for="f210">Số lượng</label><input class="input" id="f210" type="text" inputmode="decimal" value="1"></div><div class="field"><label class="label" for="f211">Đơn vị</label><select class="select" id="f211"><option>bó</option><option>củ</option><option>quả</option><option>g</option><option selected>kg</option><option>khúc</option><option>con</option><option>hộp</option><option>hộp 1 lít</option><option>chai</option><option>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f212">Ai mua</label><select class="select" id="f212"><option selected>Chưa giao ai</option><option>Bạn (Minh Anh)</option><option>Lan</option><option>Bố Tuấn</option><option>Hà</option></select></div><div class="field"><label class="label" for="f213">Ghi chú</label><input class="input" id="f213" type="text" placeholder="Ví dụ: chọn bó non, lấy loại không đường"></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="list-detail.html#da-luu">Lưu</a><a class="btn btn--text btn--danger-text btn--block" href="list-detail.html#da-an">Ẩn món này</a></div>
+  </div>
+</div>
+<div class="sheet" id="mh-mien-dong" role="dialog" aria-labelledby="mh-mien-dong-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="mh-mien-dong-t">Miến dong</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><div class="field"><label class="label" for="f214">Tên món</label><input class="input" id="f214" type="text" value="Miến dong"></div><div class="pair"><div class="field"><label class="label" for="f215">Số lượng</label><input class="input" id="f215" type="text" inputmode="decimal" value="1"></div><div class="field"><label class="label" for="f216">Đơn vị</label><select class="select" id="f216"><option>bó</option><option>củ</option><option>quả</option><option>g</option><option>kg</option><option>khúc</option><option>con</option><option>hộp</option><option>hộp 1 lít</option><option>chai</option><option selected>gói</option><option>túi</option><option>bìa</option></select></div></div><div class="field"><label class="label" for="f217">Ai mua</label><select class="select" id="f217"><option selected>Chưa giao ai</option><option>Bạn (Minh Anh)</option><option>Lan</option><option>Bố Tuấn</option><option>Hà</option></select></div><div class="field"><label class="label" for="f218">Ghi chú</label><input class="input" id="f218" type="text" placeholder="Ví dụ: chọn bó non, lấy loại không đường"></div></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="list-detail.html#da-luu">Lưu</a><a class="btn btn--text btn--danger-text btn--block" href="list-detail.html#da-an">Ẩn món này</a></div>
+  </div>
+</div>
+</body>
+</html>

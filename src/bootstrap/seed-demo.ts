@@ -14,7 +14,9 @@ import { loadConfig } from './config.js';
  * Refuses to run against any `*_test` database.
  */
 
-export const DEMO_SHARED_PASSWORD = 'DemoUser#2026!';
+// Mật khẩu dễ nhớ = tên đăng nhập + "123", chỉ dùng cho DB dev (đã chặn DB *_test).
+export const DEMO_ADMIN_PASSWORD = 'admin123';
+export const demoPassword = (username: string): string => `${username}123`;
 
 export const DEMO_IDS = Object.freeze({
   accounts: {
@@ -153,9 +155,6 @@ export function assertNotTestDatabase(databaseUrl: string): string {
 }
 
 async function seedDemoInClient(client: PoolClient): Promise<void> {
-  const passwordHash = await argon2.hash(DEMO_SHARED_PASSWORD, {
-    type: argon2.argon2id
-  });
 
   const today = getVnDateString(0);
   const plus1 = getVnDateString(1);
@@ -183,35 +182,38 @@ async function seedDemoInClient(client: PoolClient): Promise<void> {
     {
       accountId: DEMO_IDS.accounts.minhAnh,
       scopeId: DEMO_IDS.scopes.minhAnhPersonal,
-      username: 'minh_anh',
-      email: 'minhanh@dichotienloi.local',
+      username: 'truongnhom',
+      email: 'truongnhom@dichotienloi.local',
       displayName: 'Nguyễn Minh Anh',
       lastScopeId: DEMO_IDS.scopes.familyGroup
     },
     {
       accountId: DEMO_IDS.accounts.quocBao,
       scopeId: DEMO_IDS.scopes.quocBaoPersonal,
-      username: 'quoc_bao',
-      email: 'quocbao@dichotienloi.local',
+      username: 'thanhvien',
+      email: 'thanhvien@dichotienloi.local',
       displayName: 'Trần Quốc Bảo',
       lastScopeId: DEMO_IDS.scopes.familyGroup
     },
     {
       accountId: DEMO_IDS.accounts.lanPhuong,
       scopeId: DEMO_IDS.scopes.lanPhuongPersonal,
-      username: 'lan_phuong',
-      email: 'lanphuong@dichotienloi.local',
+      username: 'canhan',
+      email: 'canhan@dichotienloi.local',
       displayName: 'Lê Lan Phương',
       lastScopeId: DEMO_IDS.scopes.lanPhuongPersonal
     }
   ];
 
   for (const u of users) {
+    const passwordHash = await argon2.hash(demoPassword(u.username), { type: argon2.argon2id });
+    // Cập nhật cả DB demo cũ (tên/mật khẩu trước đây) sang tài khoản dễ nhớ.
     await client.query(
       `INSERT INTO account (
          account_id, username, email, password_hash, system_role, status, version_no
        ) VALUES ($1, $2, $3, $4, 'USER', 'ACTIVE', 1)
-       ON CONFLICT (account_id) DO NOTHING`,
+       ON CONFLICT (account_id) DO UPDATE
+         SET username = EXCLUDED.username, email = EXCLUDED.email, password_hash = EXCLUDED.password_hash`,
       [u.accountId, u.username, u.email, passwordHash]
     );
 
@@ -624,7 +626,7 @@ async function seedDemoInClient(client: PoolClient): Promise<void> {
       createdAt: getIsoOffsetDays(-5, 2),
       versionNo: 1
     },
-    // Personal scope lots (minh_anh)
+    // Personal scope lots (truongnhom)
     {
       lotId: DEMO_IDS.lots.persMilkExpiring,
       scopeId: DEMO_IDS.scopes.minhAnhPersonal,
@@ -1081,22 +1083,15 @@ export async function runDemoSeed(): Promise<void> {
     await runMigrations(pool);
 
     // Ensure baseline ADMIN + expanded catalog/CURATED recipes exist first
-    if (config.bootstrapAdminPassword !== null) {
-      await seedDatabase(pool, {
-        username: config.bootstrapAdminUsername,
-        email: config.bootstrapAdminEmail,
-        password: config.bootstrapAdminPassword
-      });
-    } else {
-      const adminCheck = await pool.query<{ count: string }>(
-        `SELECT COUNT(*)::text AS count FROM account WHERE system_role = 'ADMIN'`
-      );
-      if (Number(adminCheck.rows[0]?.count ?? '0') === 0) {
-        throw new Error(
-          'Chưa có tài khoản ADMIN và thiếu BOOTSTRAP_ADMIN_PASSWORD trong .env. Hãy cấu hình BOOTSTRAP_ADMIN_PASSWORD trước khi chạy seed:demo.'
-        );
-      }
-    }
+    await seedDatabase(pool, {
+      username: config.bootstrapAdminUsername,
+      email: config.bootstrapAdminEmail,
+      password: DEMO_ADMIN_PASSWORD
+    });
+    // DB demo: ADMIN luôn đăng nhập bằng mật khẩu dễ nhớ, kể cả khi đã tạo trước đó từ .env.
+    await pool.query(`UPDATE account SET password_hash = $1 WHERE system_role = 'ADMIN'`, [
+      await argon2.hash(DEMO_ADMIN_PASSWORD, { type: argon2.argon2id })
+    ]);
 
     const client = await pool.connect();
     try {
@@ -1112,10 +1107,11 @@ export async function runDemoSeed(): Promise<void> {
 
     process.stdout.write(
       `[seed:demo] Đã nạp dữ liệu nền & dữ liệu demo thành công (idempotent) vào DB "${dbName}".\n` +
-        `[seed:demo] Tài khoản USER mẫu (mật khẩu chung: ${DEMO_SHARED_PASSWORD}):\n` +
-        `  - minh_anh (minhanh@dichotienloi.local) — Trưởng nhóm "Gia đình Minh Anh"\n` +
-        `  - quoc_bao (quocbao@dichotienloi.local) — Thành viên nhóm "Gia đình Minh Anh"\n` +
-        `  - lan_phuong (lanphuong@dichotienloi.local) — Cá nhân (có lời mời chờ vào nhóm)\n`
+        `[seed:demo] Tài khoản mẫu (tên đăng nhập / mật khẩu):\n` +
+        `  - ${config.bootstrapAdminUsername} / ${DEMO_ADMIN_PASSWORD} — Quản trị viên\n` +
+        `  - truongnhom / truongnhom123 — Trưởng nhóm "Gia đình Minh Anh"\n` +
+        `  - thanhvien / thanhvien123 — Thành viên nhóm "Gia đình Minh Anh"\n` +
+        `  - canhan / canhan123 — Cá nhân (có lời mời chờ vào nhóm)\n`
     );
   } finally {
     await pool.end();

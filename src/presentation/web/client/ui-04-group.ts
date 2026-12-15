@@ -1,14 +1,16 @@
 /**
- * UI-04 Nhóm gia đình (TKCT-BT-1.0, UC-04, ST-05..ST-07, A09-A18, A28).
- * - Create family group (A09)
- * - My invitations inbox (A13, A14 ACCEPT/REJECT; pending never opens group inventory)
- * - Group details, member list, leader actions (A10, A11, A12, A28, A15, A16)
- * - Leader transfer (A18) committed before leave (A17); last-leader confirm deactivate group
+ * UI-04 Gia đình (UC-04, A09–A18, A28; mockup-v4 family.html).
+ * - Người trong nhóm là dòng danh sách; việc trưởng nhóm (chuyển trưởng nhóm, mời ra khỏi nhóm,
+ *   huỷ lời mời) nằm trong bảng trượt của từng người. Trưởng nhóm có một nút chính "Mời người nhà".
+ * - Rời nhóm: trưởng nhóm còn người khác thì chọn người nhận quyền, chuyển quyền (A18) rồi mới rời (A17);
+ *   người cuối cùng thì xác nhận đóng nhóm.
+ * - Lời mời của tôi (A13/A14): nhận hoặc từ chối ngay ở đây; nhận xong chỉ tới Hồ sơ ăn uống để tự
+ *   chọn chia sẻ dị ứng (BT-R01 — vào nhóm không tự chia sẻ).
+ * - Câu chữ đời thường: không mã người nhận, không ngày ISO, không lời máy chủ.
  */
 
 import {
   ApiHttpError,
-  ApiNetworkError,
   type AlreadyMemberResultDto,
   type ApiClient,
   type GroupViewDto,
@@ -18,32 +20,24 @@ import {
   type ScopeOptionDto,
   type ScopeSelectionDto
 } from './api-client.js';
+import { getInitials, plainErrorText } from './components.js';
+import { clearChildren, createEl } from './dom-safe.js';
+import { vnBusinessDate } from './home-today.js';
 import {
-  createBadge,
-  createCard,
-  createEmptyState,
-  createKpiGrid,
-  createPageHeader,
-  createSkeletonPlaceholder,
-  createStatCard,
-  getInitials,
-  type SemanticTone
-} from './components.js';
-import {
-  clearChildren,
-  createBanner,
-  createEl,
-  focusElement,
-  openConfirmDialog,
-  openModalDialog,
-  type ModalDialogHandle
-} from './dom-safe.js';
-import { createIcon } from './icons.js';
+  createButton,
+  createChipRow,
+  createList,
+  createListRow,
+  createMoreButton,
+  openConfirmSheet,
+  openSheet,
+  type ConfirmOutcome,
+  type SheetHandle
+} from './ui-kit.js';
+import { createErrBox, createField, createTextInput, showErr } from './ui-05-lists.js';
+import { instantDdMm } from './ui-09-stock-change.js';
 
-export type LeaveGroupMode =
-  | 'NORMAL_LEAVE'
-  | 'TRANSFER_REQUIRED'
-  | 'DEACTIVATE_GROUP_CONFIRM';
+export type LeaveGroupMode = 'NORMAL_LEAVE' | 'TRANSFER_REQUIRED' | 'DEACTIVATE_GROUP_CONFIRM';
 
 export interface CreateGroupValidationResult {
   readonly valid: boolean;
@@ -107,23 +101,29 @@ export function invitationStatusLabel(status: InvitationStatusDto): string {
   }
 }
 
-function invitationTone(status: InvitationStatusDto): SemanticTone {
-  switch (status) {
-    case 'PENDING':
-      return 'warn';
-    case 'ACCEPTED':
-      return 'ok';
-    case 'REJECTED':
-    case 'CANCELLED':
-    case 'EXPIRED':
-      return 'muted';
-  }
-}
-
 function isAlreadyMemberResult(
   value: InvitationViewDto | AlreadyMemberResultDto
 ): value is AlreadyMemberResultDto {
   return 'alreadyMember' in value && value.alreadyMember === true;
+}
+
+/** Lỗi ghi của nhóm → câu đời thường (AC-12). */
+function groupErrorText(error: unknown, fallback: string): string {
+  if (error instanceof ApiHttpError && error.fieldErrors.some((f) => f.code === 'INVALID_RECIPIENT')) {
+    return 'Không tìm thấy tài khoản này. Kiểm tra lại tên đăng nhập hoặc email.';
+  }
+  const gone = 'Không làm được việc này nữa: nhóm hoặc người đó đã thay đổi.';
+  const invalid = 'Thông tin chưa hợp lệ. Kiểm tra lại rồi thử lại.';
+  return plainErrorText(error, fallback, {
+    status: {
+      400: invalid,
+      403: gone,
+      404: gone,
+      409: 'Nhóm vừa thay đổi (có người khác vừa sửa). Đã tải lại, bạn xem rồi làm lại.',
+      422: invalid,
+      429: 'Bạn thao tác hơi nhanh. Chờ một chút rồi thử lại.'
+    }
+  });
 }
 
 export interface Ui04MountOptions {
@@ -138,1207 +138,458 @@ export interface Ui04MountOptions {
 export function mountUi04Group(options: Ui04MountOptions): () => void {
   const { container, api, currentAccountId } = options;
   let disposed = false;
-  let activeModal: ModalDialogHandle | null = null;
-  let activeConfirmClose: (() => void) | null = null;
+  let groupScopes: ScopeOptionDto[] = [];
+  let selectedId: string | null = null;
+  let group: GroupViewDto | null = null;
+  let members: readonly MemberViewDto[] = [];
+  let sentInvites: readonly InvitationViewDto[] = [];
+  let myInvites: readonly InvitationViewDto[] = [];
+  let loadError = false;
 
-  let scopeSelection: ScopeSelectionDto | null = null;
-  let selectedGroupScopeId: string | null = null;
-  let myInvitations: readonly InvitationViewDto[] = [];
-  let myInvitationFilter: 'PENDING' | 'ALL' = 'PENDING';
+  const flashSlot = createEl('div', { className: 'flash-slot' });
+  const body = createEl('div', { className: 'family__body' });
+  clearChildren(container);
+  container.appendChild(createEl('div', { className: 'family' }, flashSlot, body));
 
-  let activeGroup: GroupViewDto | null = null;
-  let groupMembers: readonly MemberViewDto[] = [];
-  let groupInvitations: readonly InvitationViewDto[] = [];
-  let groupLoading = false;
-  let groupLoadError: string | null = null;
+  const flash = (message: string, action?: HTMLElement): void => {
+    clearChildren(flashSlot);
+    flashSlot.appendChild(
+      createEl('div', { className: 'flash', attrs: { role: 'status' } }, createEl('p', {}, message), action ?? null)
+    );
+  };
+  const today = (): string => vnBusinessDate(new Date());
+  const activeMembers = (): MemberViewDto[] => members.filter((m) => m.membershipStatus === 'ACTIVE');
 
-  const statusSlot = createEl('div');
-  const bodySlot = createEl('div', { className: 'stack-lg' });
+  // -------------------------------------------------------------------------
+  // Tải dữ liệu
+  // -------------------------------------------------------------------------
 
-  const focusCreateGroup = (): void => {
-    const input = container.querySelector<HTMLElement>('#ui04-create-name');
-    if (input) {
-      input.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      focusElement(input);
+  async function loadGroup(scopeId: string): Promise<void> {
+    const [g, m] = await Promise.all([api.getGroup(scopeId), api.listGroupMembers(scopeId, { page: 1, pageSize: 100 })]);
+    const inv = g.currentUserIsLeader
+      ? (await api.listGroupInvitations(scopeId, { status: 'PENDING', page: 1, pageSize: 100 })).items
+      : [];
+    if (disposed) return;
+    group = g;
+    members = m.items;
+    sentInvites = inv;
+  }
+
+  async function loadAll(preferred?: string | null): Promise<void> {
+    try {
+      const [scopes, invites] = await Promise.all([
+        api.listScopes(),
+        api.listMyInvitations({ status: 'PENDING', page: 1, pageSize: 50 })
+      ]);
+      if (disposed) return;
+      options.onScopeSelectionUpdated(scopes);
+      myInvites = invites.items;
+      groupScopes = scopes.scopes.filter((s) => s.type === 'GROUP');
+      const wanted = [preferred, selectedId, scopes.currentScopeId].find((id) => id && groupScopes.some((g) => g.scopeId === id));
+      selectedId = wanted ?? groupScopes[0]?.scopeId ?? null;
+      group = null;
+      members = [];
+      sentInvites = [];
+      if (selectedId) await loadGroup(selectedId);
+      loadError = false;
+    } catch (error) {
+      if (disposed || (error instanceof ApiHttpError && error.status === 401)) return;
+      loadError = true;
+    }
+    render();
+  }
+
+  /** Sau một lệnh ghi lỗi 409: tải lại nhóm để bản trên màn khớp máy chủ. */
+  const reloadAfter = async (error: unknown): Promise<void> => {
+    if (error instanceof ApiHttpError && (error.status === 409 || error.status === 404)) {
+      await loadAll(selectedId);
     }
   };
 
-  clearChildren(container);
-  container.appendChild(
-    createEl(
-      'section',
-      { className: 'stack-lg' },
-      createPageHeader({
-        title: 'Nhóm gia đình',
-        subtitle: 'Tạo không gian đi chợ chung, quản lý thành viên, phản hồi lời mời hoặc chuyển quyền trưởng nhóm.',
-        actions: [
-          createEl(
-            'button',
-            {
-              className: 'btn btn--primary',
-              attrs: { type: 'button' },
-              on: { click: focusCreateGroup }
-            },
-            createIcon('plus', 'sm'),
-            'Tạo nhóm mới'
-          ),
-          createEl(
-            'button',
-            {
-              className: 'btn btn--sm btn-reload',
-              attrs: { type: 'button' },
-              on: { click: () => void loadAll(selectedGroupScopeId) }
-            },
-            createIcon('refresh', 'sm'),
-            'Tải lại'
-          )
-        ],
-        note: 'Lời mời đang chờ không cho vào kho của nhóm. Chấp nhận lời mời không tự cấp quyền dùng ràng buộc cá nhân.'
-      }),
-      statusSlot,
-      bodySlot
-    )
-  );
+  // -------------------------------------------------------------------------
+  // Bảng trượt
+  // -------------------------------------------------------------------------
 
-  function closeOverlays(): void {
-    activeModal?.close(false);
-    activeModal = null;
-    activeConfirmClose?.();
-    activeConfirmClose = null;
-  }
+  /** Bảng xác nhận một việc (dùng chung `openConfirmSheet`); xong thì báo câu trả về ở đầu màn. */
+  const confirmSheet = (opts: {
+    readonly title: string;
+    readonly lead?: string;
+    readonly body?: readonly HTMLElement[];
+    readonly confirm: string;
+    readonly danger?: boolean;
+    readonly run: () => Promise<ConfirmOutcome>;
+  }): void => {
+    openConfirmSheet({ ...opts, onDone: (message) => message && flash(message) });
+  };
 
-  function showStatus(kind: 'info' | 'success' | 'warn' | 'error', message: string): void {
-    clearChildren(statusSlot);
-    const banner = createBanner(kind, message);
-    statusSlot.appendChild(banner);
-    if (kind === 'error' || kind === 'warn') {
-      focusElement(banner);
-    }
-  }
-
-  function getGroupScopes(): ScopeOptionDto[] {
-    return (scopeSelection?.scopes ?? []).filter((s) => s.type === 'GROUP');
-  }
-
-  async function loadGroupDetails(scopeId: string): Promise<void> {
-    groupLoading = true;
-    groupLoadError = null;
-    renderAll();
-
+  /** Chạy một lệnh ghi: thành công đóng bảng kèm câu báo; lỗi thì giữ bảng, tải lại khi dữ liệu đã đổi. */
+  const write = async (fallback: string, task: () => Promise<string>): Promise<ConfirmOutcome> => {
     try {
-      const [group, membersPage] = await Promise.all([
-        api.getGroup(scopeId),
-        api.listGroupMembers(scopeId, { page: 1, pageSize: 100 })
-      ]);
-      if (disposed) {
-        return;
-      }
-      activeGroup = group;
-      groupMembers = membersPage.items;
-      if (group.currentUserIsLeader) {
-        const invPage = await api.listGroupInvitations(scopeId, {
-          status: 'PENDING',
-          page: 1,
-          pageSize: 100
-        });
-        if (disposed) {
-          return;
-        }
-        groupInvitations = invPage.items;
-      } else {
-        groupInvitations = [];
-      }
-      groupLoading = false;
-      renderAll();
+      return { done: true, message: await task() };
     } catch (error) {
-      if (disposed) {
-        return;
-      }
-      groupLoading = false;
-      activeGroup = null;
-      groupMembers = [];
-      groupInvitations = [];
-      if (error instanceof ApiHttpError && error.status === 401) {
-        return;
-      }
-      groupLoadError =
-        error instanceof Error ? error.message : 'Không tải được thông tin nhóm.';
-      renderAll();
+      if (disposed) return { done: false };
+      await reloadAfter(error);
+      return { done: false, error: groupErrorText(error, fallback) };
     }
-  }
+  };
 
-  async function loadAll(preferredGroupScopeId?: string | null): Promise<void> {
-    clearChildren(bodySlot);
-    bodySlot.appendChild(
-      createSkeletonPlaceholder('Đang tải danh sách nhóm và lời mời…', 4)
-    );
-
-    try {
-      const [loadedScopes, loadedMyInvitations] = await Promise.all([
-        api.listScopes(),
-        api.listMyInvitations({
-          status: myInvitationFilter === 'PENDING' ? 'PENDING' : undefined,
-          page: 1,
-          pageSize: 50
-        })
-      ]);
-      if (disposed) {
-        return;
-      }
-
-      scopeSelection = loadedScopes;
-      options.onScopeSelectionUpdated(loadedScopes);
-      myInvitations = loadedMyInvitations.items;
-
-      const groupScopes = getGroupScopes();
-      const candidate =
-        preferredGroupScopeId ??
-        selectedGroupScopeId ??
-        (loadedScopes.currentScopeId &&
-        groupScopes.some((g) => g.scopeId === loadedScopes.currentScopeId)
-          ? loadedScopes.currentScopeId
-          : null);
-
-      if (candidate && groupScopes.some((g) => g.scopeId === candidate)) {
-        selectedGroupScopeId = candidate;
-      } else {
-        selectedGroupScopeId = groupScopes[0]?.scopeId ?? null;
-      }
-
-      if (selectedGroupScopeId) {
-        await loadGroupDetails(selectedGroupScopeId);
-      } else {
-        activeGroup = null;
-        groupMembers = [];
-        groupInvitations = [];
-        renderAll();
-      }
-    } catch (error) {
-      if (disposed) {
-        return;
-      }
-      if (error instanceof ApiHttpError && error.status === 401) {
-        return;
-      }
-      clearChildren(bodySlot);
-      showStatus(
-        'error',
-        error instanceof Error ? error.message : 'Không tải được dữ liệu nhóm gia đình.'
-      );
-      bodySlot.appendChild(
-        createEl(
-          'div',
-          { className: 'actions' },
-          createEl(
-            'button',
-            {
-              className: 'btn btn--primary',
-              attrs: { type: 'button' },
-              on: { click: () => void loadAll() }
-            },
-            createIcon('refresh', 'sm'),
-            'Thử tải lại'
-          )
-        )
-      );
-    }
-  }
-
-  function openTransferLeaderDialog(group: GroupViewDto, triggerEl: HTMLElement): void {
-    const candidates = groupMembers.filter(
-      (m) => m.membershipStatus === 'ACTIVE' && m.accountId !== currentAccountId
-    );
-    if (candidates.length === 0) {
-      showStatus(
-        'warn',
-        'Không có thành viên đang hoạt động nào khác để chuyển quyền trưởng nhóm.'
-      );
-      return;
-    }
-
-    closeOverlays();
-    const modal = openModalDialog({
-      title: `Chuyển trưởng nhóm · ${group.name}`,
-      triggerEl
-    });
-    activeModal = modal;
-
-    const modalErrorSlot = createEl('div');
-    const successorSelect = createEl('select', {
-      id: 'ui04-transfer-successor',
-      className: 'input'
-    });
-    for (const member of candidates) {
-      successorSelect.appendChild(
-        createEl('option', { attrs: { value: member.accountId } }, member.displayName)
-      );
-    }
-
-    const confirmCheck = createEl('input', {
-      id: 'ui04-transfer-confirm',
-      attrs: { type: 'checkbox' }
-    });
-
-    const cancelBtn = createEl(
-      'button',
-      {
-        className: 'btn',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            modal.close(true);
-            activeModal = null;
-          }
-        }
-      },
-      'Hủy'
-    );
-
-    const submitBtn = createEl(
-      'button',
-      {
-        className: 'btn btn--primary',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            void (async () => {
-              clearChildren(modalErrorSlot);
-              if (!confirmCheck.checked) {
-                modalErrorSlot.appendChild(
-                  createBanner('error', 'Bạn cần xác nhận trước khi chuyển quyền trưởng nhóm.')
-                );
-                focusElement(confirmCheck);
-                return;
-              }
-              modal.setBusy(true);
-              submitBtn.disabled = true;
-              cancelBtn.disabled = true;
-              try {
-                await api.transferGroupLeader(group.groupId, {
-                  expectedVersion: group.version,
-                  successorAccountId: successorSelect.value,
-                  confirmed: true
-                });
-                modal.close(true);
-                activeModal = null;
-                showStatus(
-                  'success',
-                  'Đã chuyển quyền trưởng nhóm thành công. Nếu muốn rời nhóm, bạn có thể thực hiện lệnh Rời nhóm ngay bây giờ.'
-                );
-                await loadGroupDetails(group.groupId);
-              } catch (error) {
-                if (error instanceof ApiHttpError && error.status === 409) {
-                  modal.close(true);
-                  activeModal = null;
-                  showStatus('warn', 'Thông tin nhóm đã thay đổi. Đang tải lại bản mới nhất…');
-                  await loadGroupDetails(group.groupId);
-                } else {
-                  const msg =
-                    error instanceof Error ? error.message : 'Không thể chuyển quyền trưởng nhóm.';
-                  modalErrorSlot.appendChild(
-                    createBanner('error', msg)
-                  );
-                }
-              } finally {
-                modal.setBusy(false);
-                submitBtn.disabled = false;
-                cancelBtn.disabled = false;
-              }
-            })();
-          }
-        }
-      },
-      'Xác nhận chuyển quyền'
-    );
-
-    modal.body.appendChild(
-      createEl(
-        'div',
-        { className: 'stack-md' },
-        modalErrorSlot,
-        createEl(
-          'p',
-          { className: 'muted' },
-          'Sau khi chuyển quyền được xác nhận trên máy chủ, bạn sẽ trở thành thành viên thường và có thể rời nhóm.'
-        ),
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui04-transfer-successor' } }, 'Chọn trưởng nhóm mới'),
-          successorSelect
-        ),
-        createEl(
-          'label',
-          { className: 'checkbox-row', attrs: { for: 'ui04-transfer-confirm' } },
-          confirmCheck,
-          createEl('span', {}, 'Tôi xác nhận chuyển vai trò trưởng nhóm cho thành viên đã chọn.')
-        ),
-        createEl('div', { className: 'actions dialog__actions' }, cancelBtn, submitBtn)
-      )
-    );
-    focusElement(successorSelect);
-  }
-
-  function handleLeaveGroupClick(group: GroupViewDto, triggerEl: HTMLElement): void {
-    const mode = resolveLeaveGroupMode(group, groupMembers, currentAccountId);
-
-    if (mode === 'TRANSFER_REQUIRED') {
-      closeOverlays();
-      const modal = openModalDialog({
-        title: 'Cần chuyển trưởng nhóm trước khi rời',
-        triggerEl
-      });
-      activeModal = modal;
-
-      modal.body.appendChild(
-        createEl(
-          'div',
-          { className: 'stack-md' },
-          createEl(
-            'p',
-            {},
-            'Bạn đang là trưởng nhóm và nhóm vẫn còn thành viên khác đang hoạt động. Bạn phải chọn và xác nhận chuyển quyền trưởng nhóm trước khi rời nhóm.'
-          ),
-          createEl(
-            'div',
-            { className: 'actions dialog__actions' },
-            createEl(
-              'button',
-              {
-                className: 'btn',
-                attrs: { type: 'button' },
-                on: {
-                  click: () => {
-                    modal.close(true);
-                    activeModal = null;
-                  }
-                }
-              },
-              'Đóng'
-            ),
-            createEl(
-              'button',
-              {
-                className: 'btn btn--primary',
-                attrs: { type: 'button' },
-                on: {
-                  click: () => {
-                    modal.close(false);
-                    activeModal = null;
-                    openTransferLeaderDialog(group, triggerEl);
-                  }
-                }
-              },
-              'Mở hộp thoại chuyển trưởng nhóm'
-            )
-          )
-        )
-      );
-      return;
-    }
-
-    const isDeactivate = mode === 'DEACTIVATE_GROUP_CONFIRM';
-    closeOverlays();
-    activeConfirmClose = openConfirmDialog({
-      title: isDeactivate
-        ? `Ngừng hoạt động nhóm "${group.name}" và rời nhóm?`
-        : `Rời khỏi nhóm "${group.name}"?`,
-      message: isDeactivate
-        ? 'Bạn là thành viên cuối cùng của nhóm. Xác nhận rời sẽ ngừng hoạt động nhóm, hủy các lời mời đang chờ, thu hồi quyền dùng ràng buộc và chuyển phạm vi về Cá nhân. Hủy sẽ không gửi yêu cầu.'
-        : 'Các phân công mua sắm chưa hoàn thành và quyền dùng ràng buộc trong nhóm sẽ được gỡ. Dữ liệu đã mua vẫn được giữ lại.',
-      confirmLabel: isDeactivate ? 'Xác nhận ngừng nhóm & rời' : 'Xác nhận rời nhóm',
-      danger: true,
-      triggerEl,
-      onConfirm: async () => {
-        try {
-          await api.leaveGroup(group.groupId, {
-            expectedVersion: group.version,
-            confirmDeactivateGroup: isDeactivate
-          });
-          showStatus(
-            'success',
-            isDeactivate
-              ? `Đã ngừng hoạt động và rời nhóm "${group.name}".`
-              : `Đã rời khỏi nhóm "${group.name}".`
-          );
-          selectedGroupScopeId = null;
-          await loadAll(null);
-        } catch (error) {
-          if (error instanceof ApiHttpError && error.status === 409) {
-            showStatus('warn', 'Trạng thái nhóm đã thay đổi. Đang tải lại…');
-            await loadGroupDetails(group.groupId);
-          } else if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-            showStatus('error', error.message);
-          }
-        }
-      }
-    });
-  }
-
-  function renderCreateGroupCard(): HTMLElement {
-    const nameInput = createEl('input', {
-      id: 'ui04-create-name',
-      className: 'input',
-      attrs: { type: 'text', placeholder: 'Ví dụ: Gia đình A', required: true }
-    });
-    const nameErr = createEl('span', { className: 'field-error' });
-
-    const descInput = createEl('input', {
-      id: 'ui04-create-desc',
-      className: 'input',
-      attrs: { type: 'text', placeholder: 'Mô tả ngắn (không bắt buộc)' }
-    });
-    const descErr = createEl('span', { className: 'field-error' });
-
-    const submitBtn = createEl(
-      'button',
-      { className: 'btn btn--primary', attrs: { type: 'submit' } },
-      createIcon('plus', 'sm'),
-      'Tạo nhóm gia đình'
-    );
-
-    const form = createEl(
-      'form',
-      {
-        className: 'stack-md',
-        attrs: { novalidate: true },
-        on: {
-          submit: (event) => {
-            event.preventDefault();
-            nameErr.textContent = '';
-            descErr.textContent = '';
-            nameInput.removeAttribute('aria-invalid');
-            descInput.removeAttribute('aria-invalid');
-
-            const validation = validateCreateGroupForm({
-              name: nameInput.value,
-              description: descInput.value
-            });
-            if (!validation.valid) {
-              if (validation.fieldErrors.name) {
-                nameErr.textContent = validation.fieldErrors.name;
-                nameInput.setAttribute('aria-invalid', 'true');
-                focusElement(nameInput);
-              }
-              if (validation.fieldErrors.description) {
-                descErr.textContent = validation.fieldErrors.description;
-                descInput.setAttribute('aria-invalid', 'true');
-              }
-              return;
-            }
-
-            void (async () => {
-              submitBtn.disabled = true;
-              submitBtn.textContent = 'Đang tạo…';
-              try {
-                const created = await api.createGroup({
-                  name: nameInput.value.trim(),
-                  description: descInput.value.trim() || null
-                });
-                showStatus('success', `Đã tạo nhóm "${created.name}".`);
-                await loadAll(created.groupId);
-              } catch (error) {
-                if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-                  showStatus('error', error.message);
-                }
-              } finally {
-                submitBtn.disabled = false;
-                clearChildren(submitBtn);
-                submitBtn.appendChild(createIcon('plus', 'sm'));
-                submitBtn.appendChild(document.createTextNode('Tạo nhóm gia đình'));
-              }
-            })();
-          }
-        }
-      },
-      createEl(
-        'div',
-        { className: 'fields' },
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui04-create-name' } }, 'Tên nhóm'),
-          nameInput,
-          nameErr
-        ),
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui04-create-desc' } }, 'Mô tả'),
-          descInput,
-          descErr
-        )
-      ),
-      createEl('div', { className: 'actions' }, submitBtn)
-    );
-
-    return createCard({
-      title: 'Tạo nhóm mới',
-      subtitle: 'Người tạo mặc định là Trưởng nhóm và có phạm vi kho dùng chung riêng cho nhóm.',
-      body: form
-    });
-  }
-
-  function renderMyInvitationsCard(): HTMLElement {
-    const filterSelect = createEl(
-      'select',
-      {
-        id: 'ui04-my-inv-filter',
-        className: 'input',
-        on: {
-          change: () => {
-            myInvitationFilter = filterSelect.value as 'PENDING' | 'ALL';
-            void loadAll(selectedGroupScopeId);
-          }
-        }
-      },
-      createEl('option', { attrs: { value: 'PENDING' } }, 'Chỉ lời mời đang chờ'),
-      createEl('option', { attrs: { value: 'ALL' } }, 'Tất cả lời mời của tôi')
-    );
-    filterSelect.value = myInvitationFilter;
-
-    const pendingCount = myInvitations.filter((i) => i.status === 'PENDING').length;
-
-    const tableOrEmpty =
-      myInvitations.length === 0
-        ? createEmptyState({
-            icon: 'mail',
-            title: 'Chưa có lời mời phù hợp',
-            description: 'Khi trưởng nhóm khác mời bạn bằng email hoặc tên đăng nhập, lời mời sẽ xuất hiện tại đây.'
-          })
-        : createEl(
-            'table',
-            { className: 'data-table' },
-            createEl(
-              'thead',
-              {},
-              createEl(
-                'tr',
-                {},
-                createEl('th', { attrs: { scope: 'col' } }, 'Nhóm'),
-                createEl('th', { attrs: { scope: 'col' } }, 'Trạng thái'),
-                createEl('th', { attrs: { scope: 'col' } }, 'Hạn phản hồi'),
-                createEl('th', { attrs: { scope: 'col' } }, 'Thao tác')
-              )
-            ),
-            createEl(
-              'tbody',
-              {},
-              ...myInvitations.map((inv) => {
-                const isPending = inv.status === 'PENDING';
-                const actionCell = createEl('td', { attrs: { 'data-label': 'Thao tác' } });
-
-                if (isPending) {
-                  const acceptBtn = createEl(
-                    'button',
-                    {
-                      className: 'btn btn--primary btn--sm',
-                      attrs: { type: 'button' },
-                      on: {
-                        click: () => {
-                          void (async () => {
-                            acceptBtn.disabled = true;
-                            try {
-                              await api.respondInvitation(inv.invitationId, {
-                                decision: 'ACCEPT',
-                                expectedVersion: inv.version
-                              });
-                              clearChildren(statusSlot);
-                              const profileLink = createEl(
-                                'button',
-                                {
-                                  className: 'btn btn--sm',
-                                  attrs: { type: 'button' },
-                                  on: { click: () => options.onNavigateProfile() }
-                                },
-                                'Mở Hồ sơ để cấp quyền'
-                              );
-                              const banner = createBanner(
-                                'success',
-                                `Đã tham gia nhóm "${inv.groupName}". Nếu muốn hệ thống dùng ràng buộc ăn uống của bạn cho nhóm này, hãy tự cấp quyền tại Hồ sơ.`,
-                                { action: profileLink }
-                              );
-                              statusSlot.appendChild(banner);
-                              await loadAll(inv.groupId);
-                            } catch (error) {
-                              if (error instanceof ApiHttpError && error.status === 409) {
-                                showStatus(
-                                  'warn',
-                                  'Lời mời đã hết hạn, bị hủy hoặc đã phản hồi trước đó. Đang tải lại khay lời mời…'
-                                );
-                                await loadAll(selectedGroupScopeId);
-                              } else if (
-                                error instanceof ApiHttpError ||
-                                error instanceof ApiNetworkError
-                              ) {
-                                showStatus('error', error.message);
-                              }
-                            } finally {
-                              acceptBtn.disabled = false;
-                            }
-                          })();
-                        }
-                      }
-                    },
-                    'Chấp nhận'
-                  );
-
-                  const rejectBtn = createEl(
-                    'button',
-                    {
-                      className: 'btn btn--sm',
-                      attrs: { type: 'button' },
-                      on: {
-                        click: () => {
-                          void (async () => {
-                            rejectBtn.disabled = true;
-                            try {
-                              await api.respondInvitation(inv.invitationId, {
-                                decision: 'REJECT',
-                                expectedVersion: inv.version
-                              });
-                              showStatus('info', `Đã từ chối lời mời vào nhóm "${inv.groupName}".`);
-                              await loadAll(selectedGroupScopeId);
-                            } catch (error) {
-                              if (error instanceof ApiHttpError && error.status === 409) {
-                                showStatus(
-                                  'warn',
-                                  'Lời mời không còn ở trạng thái chờ. Đang tải lại…'
-                                );
-                                await loadAll(selectedGroupScopeId);
-                              } else if (
-                                error instanceof ApiHttpError ||
-                                error instanceof ApiNetworkError
-                              ) {
-                                showStatus('error', error.message);
-                              }
-                            } finally {
-                              rejectBtn.disabled = false;
-                            }
-                          })();
-                        }
-                      }
-                    },
-                    'Từ chối'
-                  );
-
-                  actionCell.appendChild(
-                    createEl('div', { className: 'actions' }, acceptBtn, rejectBtn)
-                  );
-                } else {
-                  actionCell.textContent = '—';
-                }
-
-                return createEl(
-                  'tr',
-                  {},
-                  createEl('td', { attrs: { 'data-label': 'Nhóm' } }, createEl('strong', {}, inv.groupName)),
-                  createEl(
-                    'td',
-                    { attrs: { 'data-label': 'Trạng thái' } },
-                    createBadge(invitationStatusLabel(inv.status), invitationTone(inv.status))
-                  ),
-                  createEl('td', { attrs: { 'data-label': 'Hạn phản hồi' } }, inv.expiresAt),
-                  actionCell
-                );
-              })
-            )
-          );
-
-    return createCard({
-      title: 'Khay lời mời của tôi',
-      subtitle: 'Chấp nhận hoặc từ chối lời mời tham gia nhóm gia đình.',
-      headerRight:
-        pendingCount > 0 ? createBadge(`${pendingCount} đang chờ`, 'culinary', 'mail') : undefined,
+  const openInviteSheet = (g: GroupViewDto): void => {
+    const input = createTextInput('family-invite', '', { placeholder: 'Ví dụ: huong.tran', autocomplete: 'off' });
+    confirmSheet({
+      title: 'Mời người nhà',
       body: [
-        createEl(
-          'div',
-          { className: 'fields' },
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', { attrs: { for: 'ui04-my-inv-filter' } }, 'Hiển thị'),
-            filterSelect
-          )
-        ),
-        tableOrEmpty
-      ]
-    });
-  }
-
-  function renderActiveGroupCard(): HTMLElement {
-    const groupScopes = getGroupScopes();
-    if (groupScopes.length === 0) {
-      return createCard({
-        title: 'Nhóm đang tham gia',
-        body: createEmptyState({
-          icon: 'users',
-          title: 'Bạn chưa tham gia nhóm gia đình nào',
-          description:
-            'Hãy tạo nhóm mới ở bên dưới hoặc chấp nhận lời mời từ thành viên gia đình.'
-        })
-      });
-    }
-
-    const groupSelect = createEl('select', {
-      id: 'ui04-group-select',
-      className: 'input',
-      on: {
-        change: () => {
-          selectedGroupScopeId = groupSelect.value;
-          void loadGroupDetails(selectedGroupScopeId);
-        }
-      }
-    });
-    for (const g of groupScopes) {
-      const opt = createEl('option', { attrs: { value: g.scopeId } }, g.label);
-      if (g.scopeId === selectedGroupScopeId) {
-        opt.selected = true;
-      }
-      groupSelect.appendChild(opt);
-    }
-
-    const contentHost = createEl('div', { className: 'stack-md' });
-    if (groupLoading) {
-      contentHost.appendChild(
-        createSkeletonPlaceholder('Đang tải thành viên và thông tin nhóm…', 3)
-      );
-    } else if (groupLoadError) {
-      contentHost.appendChild(
-        createBanner('error', groupLoadError)
-      );
-      contentHost.appendChild(
-        createEl(
-          'div',
-          { className: 'actions' },
-          createEl(
-            'button',
-            {
-              className: 'btn btn--primary',
-              attrs: { type: 'button' },
-              on: {
-                click: () => {
-                  if (selectedGroupScopeId) {
-                    void loadGroupDetails(selectedGroupScopeId);
-                  }
-                }
-              }
-            },
-            createIcon('refresh', 'sm'),
-            'Thử tải lại'
-          )
-        )
-      );
-    } else if (activeGroup) {
-      const group = activeGroup;
-      const isLeader = group.currentUserIsLeader;
-
-      // Members table
-      const membersTable = createEl(
-        'table',
-        { className: 'data-table' },
-        createEl(
-          'thead',
-          {},
-          createEl(
-            'tr',
-            {},
-            createEl('th', { attrs: { scope: 'col' } }, 'Thành viên'),
-            createEl('th', { attrs: { scope: 'col' } }, 'Vai trò'),
-            createEl('th', { attrs: { scope: 'col' } }, 'Trạng thái'),
-            createEl('th', { attrs: { scope: 'col' } }, 'Thao tác')
-          )
-        ),
-        createEl(
-          'tbody',
-          {},
-          ...groupMembers.map((member) => {
-            const isSelf = member.accountId === currentAccountId;
-            const actionTd = createEl('td', { attrs: { 'data-label': 'Thao tác' } });
-            if (isLeader && !isSelf && member.membershipStatus === 'ACTIVE') {
-              const removeBtn = createEl(
-                'button',
-                {
-                  className: 'btn btn--danger btn--sm',
-                  attrs: { type: 'button' },
-                  on: {
-                    click: () => {
-                      closeOverlays();
-                      activeConfirmClose = openConfirmDialog({
-                        title: `Loại "${member.displayName}" khỏi nhóm?`,
-                        message:
-                          'Thành viên bị loại sẽ mất quyền truy cập phạm vi nhóm ngay lập tức, các phân công chưa mua và quyền dùng ràng buộc trong nhóm sẽ được gỡ.',
-                        confirmLabel: 'Xác nhận loại',
-                        danger: true,
-                        triggerEl: removeBtn,
-                        onConfirm: async () => {
-                          try {
-                            await api.removeGroupMember(
-                              group.groupId,
-                              member.accountId,
-                              group.version
-                            );
-                            showStatus('success', `Đã loại "${member.displayName}" khỏi nhóm.`);
-                            await loadGroupDetails(group.groupId);
-                          } catch (error) {
-                            if (error instanceof ApiHttpError && error.status === 409) {
-                              showStatus('warn', 'Thông tin nhóm đã thay đổi. Đang tải lại…');
-                              await loadGroupDetails(group.groupId);
-                            } else if (
-                              error instanceof ApiHttpError ||
-                              error instanceof ApiNetworkError
-                            ) {
-                              showStatus('error', error.message);
-                            }
-                          }
-                        }
-                      });
-                    }
-                  }
-                },
-                'Loại khỏi nhóm'
-              );
-              actionTd.appendChild(removeBtn);
-            } else {
-              actionTd.textContent = isSelf ? 'Bạn' : '—';
-            }
-
-            return createEl(
-              'tr',
-              {},
-              createEl(
-                'td',
-                { attrs: { 'data-label': 'Thành viên' } },
-                createEl(
-                  'span',
-                  { className: 'member-cell' },
-                  createEl('span', { className: 'member-avatar' }, getInitials(member.displayName)),
-                  createEl(
-                    'strong',
-                    {},
-                    member.displayName + (isSelf ? ' (Bạn)' : '')
-                  )
-                )
-              ),
-              createEl(
-                'td',
-                { attrs: { 'data-label': 'Vai trò' } },
-                member.isLeader
-                  ? createBadge('Trưởng nhóm', 'family', 'crown')
-                  : createBadge('Thành viên', 'muted')
-              ),
-              createEl(
-                'td',
-                { attrs: { 'data-label': 'Trạng thái' } },
-                member.membershipStatus === 'ACTIVE'
-                  ? createBadge('Đang tham gia', 'ok')
-                  : createBadge(member.membershipStatus, 'muted')
-              ),
-              actionTd
-            );
-          })
-        )
-      );
-
-      contentHost.appendChild(
-        createEl(
-          'div',
-          { className: 'meta-line' },
-          isLeader
-            ? createBadge('Vai trò của bạn: Trưởng nhóm', 'family', 'crown')
-            : createBadge('Vai trò của bạn: Thành viên', 'muted'),
-          group.description ? createEl('span', {}, group.description) : null
-        )
-      );
-      contentHost.appendChild(membersTable);
-
-      // Leader invite form + pending invitations table
-      if (isLeader) {
-        const inviteInput = createEl('input', {
-          id: 'ui04-invite-identifier',
-          className: 'input',
-          attrs: { type: 'text', placeholder: 'Nhập email hoặc tên đăng nhập' }
+        createField('family-invite', 'Tên đăng nhập hoặc email của người được mời', input),
+        createEl('p', { className: 'hint' }, 'Người nhà cần tạo tài khoản trước. Họ nhận hoặc từ chối ở Hôm nay.')
+      ],
+      confirm: 'Gửi lời mời',
+      run: async () => {
+        const invalid = validateInviteIdentifier(input.value);
+        if (invalid) return { done: false, error: invalid };
+        const who = input.value.trim();
+        return write('Chưa gửi được lời mời. Kiểm tra tên đăng nhập rồi thử lại.', async () => {
+          const known = new Set(sentInvites.map((inv) => inv.invitationId));
+          const result = await api.inviteMember(g.groupId, { recipientIdentifier: who, expectedVersion: g.version });
+          await loadAll(g.groupId);
+          if (isAlreadyMemberResult(result)) return `${who} đã ở trong nhóm rồi.`;
+          // Máy chủ trả lại lời mời còn hạn (không tạo mới) khi đã mời người này.
+          return known.has(result.invitationId)
+            ? `Đã mời ${who} rồi. Lời mời còn hạn tới ${instantDdMm(result.expiresAt, today())}.`
+            : `Đã gửi lời mời tới ${who}. Họ sẽ thấy lời mời ở Hôm nay.`;
         });
-        const inviteErr = createEl('span', { className: 'field-error' });
-        const inviteBtn = createEl(
-          'button',
-          { className: 'btn btn--primary', attrs: { type: 'submit' } },
-          createIcon('mail', 'sm'),
-          'Gửi lời mời'
-        );
+      }
+    });
+  };
 
-        const inviteForm = createEl(
-          'form',
-          {
-            className: 'subpanel',
-            attrs: { novalidate: true },
-            on: {
-              submit: (event) => {
-                event.preventDefault();
-                inviteErr.textContent = '';
-                inviteInput.removeAttribute('aria-invalid');
-                const errMsg = validateInviteIdentifier(inviteInput.value);
-                if (errMsg) {
-                  inviteErr.textContent = errMsg;
-                  inviteInput.setAttribute('aria-invalid', 'true');
-                  focusElement(inviteInput);
-                  return;
-                }
+  const openCreateSheet = (): void => {
+    const input = createTextInput('family-create', '', { placeholder: 'Ví dụ: Nhà bà ngoại' });
+    confirmSheet({
+      title: 'Tạo nhóm mới',
+      body: [createField('family-create', 'Tên nhóm', input), createEl('p', { className: 'hint' }, 'Bạn sẽ là trưởng nhóm của nhóm mới.')],
+      confirm: 'Tạo nhóm',
+      run: async () => {
+        const check = validateCreateGroupForm({ name: input.value });
+        if (!check.valid) return { done: false, error: check.fieldErrors.name ?? 'Tên nhóm chưa hợp lệ.' };
+        return write('Chưa tạo được nhóm. Thử lại sau.', async () => {
+          const created = await api.createGroup({ name: input.value.trim(), description: null });
+          await loadAll(created.groupId);
+          return `Đã tạo nhóm ${created.name}. Mời người nhà để dùng chung.`;
+        });
+      }
+    });
+  };
 
-                void (async () => {
-                  inviteBtn.disabled = true;
-                  inviteBtn.textContent = 'Đang gửi…';
-                  try {
-                    const result = await api.inviteMember(group.groupId, {
-                      recipientIdentifier: inviteInput.value.trim(),
-                      expectedVersion: group.version
-                    });
-                    inviteInput.value = '';
-                    if (isAlreadyMemberResult(result)) {
-                      showStatus(
-                        'info',
-                        'Tài khoản này đã là thành viên đang hoạt động của nhóm.'
-                      );
-                    } else {
-                      showStatus(
-                        'success',
-                        `Đã ghi nhận lời mời vào nhóm "${result.groupName}" (hạn ${result.expiresAt}).`
-                      );
-                    }
-                    await loadGroupDetails(group.groupId);
-                  } catch (error) {
-                    if (error instanceof ApiHttpError && error.status === 409) {
-                      showStatus('warn', 'Thông tin nhóm đã thay đổi. Đang tải lại…');
-                      await loadGroupDetails(group.groupId);
-                    } else if (
-                      error instanceof ApiHttpError ||
-                      error instanceof ApiNetworkError
-                    ) {
-                      showStatus('error', error.message);
-                    }
-                  } finally {
-                    inviteBtn.disabled = false;
-                    clearChildren(inviteBtn);
-                    inviteBtn.appendChild(createIcon('mail', 'sm'));
-                    inviteBtn.appendChild(document.createTextNode('Gửi lời mời'));
-                  }
-                })();
-              }
-            }
-          },
-          createEl('strong', {}, 'Mời thành viên mới'),
-          createEl(
-            'div',
-            { className: 'fields' },
+  const openTransferSheet = (g: GroupViewDto, m: MemberViewDto): void => {
+    confirmSheet({
+      title: `Chuyển trưởng nhóm cho ${m.displayName}?`,
+      lead: `${m.displayName} sẽ mời, mời ra khỏi nhóm và huỷ lời mời được. Bạn vẫn ở trong nhóm như thành viên.`,
+      confirm: 'Chuyển quyền',
+      run: () =>
+        write('Chưa chuyển được trưởng nhóm. Thử lại sau.', async () => {
+          await api.transferGroupLeader(g.groupId, { expectedVersion: g.version, successorAccountId: m.accountId, confirmed: true });
+          await loadAll(g.groupId);
+          return `${m.displayName} đã là trưởng nhóm.`;
+        })
+    });
+  };
+
+  const openRemoveSheet = (g: GroupViewDto, m: MemberViewDto): void => {
+    confirmSheet({
+      title: `Mời ${m.displayName} ra khỏi nhóm?`,
+      lead: `${m.displayName} không xem được danh sách, tủ lạnh và thực đơn của nhóm nữa. Món đang giao cho ${m.displayName} sẽ thành chưa giao ai.`,
+      confirm: 'Mời ra khỏi nhóm',
+      danger: true,
+      run: () =>
+        write('Chưa mời ra khỏi nhóm được. Thử lại sau.', async () => {
+          await api.removeGroupMember(g.groupId, m.accountId, g.version);
+          await loadAll(g.groupId);
+          return `Đã mời ${m.displayName} ra khỏi nhóm.`;
+        })
+    });
+  };
+
+  const openCancelInviteSheet = (g: GroupViewDto, inv: InvitationViewDto): void => {
+    confirmSheet({
+      title: 'Huỷ lời mời này?',
+      lead: 'Người được mời sẽ không nhận lời được nữa.',
+      confirm: 'Huỷ lời mời',
+      run: () =>
+        write('Chưa huỷ được lời mời. Thử lại sau.', async () => {
+          await api.cancelInvitation(g.groupId, inv.invitationId, inv.version);
+          await loadAll(g.groupId);
+          return 'Đã huỷ lời mời.';
+        })
+    });
+  };
+
+  const openLeaveSheet = (g: GroupViewDto): void => {
+    const mode = resolveLeaveGroupMode(g, members, currentAccountId);
+    const others = activeMembers().filter((m) => m.accountId !== currentAccountId);
+    let successor = others[0]?.accountId ?? '';
+    const picker =
+      mode === 'TRANSFER_REQUIRED'
+        ? createEl(
+            'fieldset',
+            { className: 'field' },
+            createEl('legend', { className: 'label' }, 'Ai làm trưởng nhóm sau khi bạn rời?'),
             createEl(
               'div',
-              { className: 'field-group' },
-              createEl(
-                'label',
-                { attrs: { for: 'ui04-invite-identifier' } },
-                'Email hoặc tên đăng nhập'
-              ),
-              inviteInput,
-              inviteErr
+              { className: 'choices choices--stack' },
+              ...others.map((m) => {
+                const input = createEl('input', {
+                  attrs: { type: 'radio', name: 'family-successor', value: m.accountId },
+                  on: { change: () => (successor = m.accountId) }
+                });
+                input.checked = m.accountId === successor;
+                return createEl('label', { className: 'choice' }, input, createEl('span', {}, m.displayName));
+              })
             )
-          ),
-          createEl('div', { className: 'actions' }, inviteBtn)
-        );
+          )
+        : null;
+    confirmSheet({
+      title: `Rời ${g.name}?`,
+      lead:
+        mode === 'DEACTIVATE_GROUP_CONFIRM'
+          ? 'Bạn là người cuối cùng trong nhóm. Rời nhóm thì nhóm ngừng hoạt động và các lời mời đang chờ bị huỷ.'
+          : 'Sau khi rời, bạn chỉ xem được danh sách và tủ lạnh của riêng mình. Món đang giao cho bạn sẽ thành chưa giao ai.',
+      body: picker ? [picker] : [],
+      confirm:
+        mode === 'TRANSFER_REQUIRED'
+          ? 'Chuyển quyền và rời nhóm'
+          : mode === 'DEACTIVATE_GROUP_CONFIRM'
+            ? 'Rời và đóng nhóm'
+            : 'Rời nhóm',
+      danger: true,
+      run: () =>
+        write('Chưa rời được nhóm. Thử lại sau.', async () => {
+          let version = g.version;
+          if (mode === 'TRANSFER_REQUIRED') {
+            const transferred = await api.transferGroupLeader(g.groupId, {
+              expectedVersion: version,
+              successorAccountId: successor,
+              confirmed: true
+            });
+            version = transferred.version;
+            try {
+              await api.leaveGroup(g.groupId, { expectedVersion: version, confirmDeactivateGroup: false });
+            } catch {
+              // Quyền đã chuyển: đóng bảng, tải lại (giờ bạn là thành viên) và nói rõ việc nào chưa xong.
+              await loadAll(g.groupId);
+              const name = others.find((m) => m.accountId === successor)?.displayName ?? 'người đã chọn';
+              return `Đã chuyển trưởng nhóm cho ${name} nhưng chưa rời được nhóm. Mở "Rời nhóm" để thử lại.`;
+            }
+          } else {
+            await api.leaveGroup(g.groupId, {
+              expectedVersion: version,
+              confirmDeactivateGroup: mode === 'DEACTIVATE_GROUP_CONFIRM'
+            });
+          }
+          selectedId = null;
+          await loadAll(null);
+          return `Đã rời ${g.name}.`;
+        })
+    });
+  };
 
-        contentHost.appendChild(inviteForm);
-
-        contentHost.appendChild(createEl('h3', {}, 'Lời mời đang chờ của nhóm'));
-        if (groupInvitations.length === 0) {
-          contentHost.appendChild(
-            createEl('p', { className: 'empty-state' }, 'Chưa có lời mời nào đang chờ phản hồi.')
-          );
-        } else {
-          contentHost.appendChild(
-            createEl(
-              'table',
-              { className: 'data-table' },
-              createEl(
-                'thead',
-                {},
-                createEl(
-                  'tr',
-                  {},
-                  createEl('th', { attrs: { scope: 'col' } }, 'Mã người nhận'),
-                  createEl('th', { attrs: { scope: 'col' } }, 'Trạng thái'),
-                  createEl('th', { attrs: { scope: 'col' } }, 'Hạn phản hồi'),
-                  createEl('th', { attrs: { scope: 'col' } }, 'Thao tác')
-                )
-              ),
-              createEl(
-                'tbody',
-                {},
-                ...groupInvitations.map((inv) => {
-                  const cancelBtn = createEl(
-                    'button',
-                    {
-                      className: 'btn btn--sm',
-                      attrs: { type: 'button' },
-                      on: {
-                        click: () => {
-                          closeOverlays();
-                          activeConfirmClose = openConfirmDialog({
-                            title: 'Hủy lời mời đang chờ?',
-                            message: 'Người được mời sẽ không thể chấp nhận lời mời này nữa.',
-                            confirmLabel: 'Xác nhận hủy lời mời',
-                            danger: true,
-                            triggerEl: cancelBtn,
-                            onConfirm: async () => {
-                              try {
-                                await api.cancelInvitation(
-                                  group.groupId,
-                                  inv.invitationId,
-                                  inv.version
-                                );
-                                showStatus('success', 'Đã hủy lời mời.');
-                                await loadGroupDetails(group.groupId);
-                              } catch (error) {
-                                if (error instanceof ApiHttpError && error.status === 409) {
-                                  showStatus(
-                                    'warn',
-                                    'Trạng thái lời mời đã thay đổi. Đang tải lại…'
-                                  );
-                                  await loadGroupDetails(group.groupId);
-                                } else if (
-                                  error instanceof ApiHttpError ||
-                                  error instanceof ApiNetworkError
-                                ) {
-                                  showStatus('error', error.message);
-                                }
-                              }
-                            }
-                          });
-                        }
-                      }
-                    },
-                    'Hủy lời mời'
-                  );
-
-                  return createEl(
-                    'tr',
-                    {},
-                    createEl(
-                      'td',
-                      { className: 'mono', attrs: { 'data-label': 'Mã người nhận' } },
-                      inv.recipientId
-                    ),
-                    createEl(
-                      'td',
-                      { attrs: { 'data-label': 'Trạng thái' } },
-                      createBadge(invitationStatusLabel(inv.status), invitationTone(inv.status))
-                    ),
-                    createEl('td', { attrs: { 'data-label': 'Hạn phản hồi' } }, inv.expiresAt),
-                    createEl('td', { attrs: { 'data-label': 'Thao tác' } }, cancelBtn)
-                  );
-                })
-              )
-            )
-          );
+  const openMemberSheet = (g: GroupViewDto, m: MemberViewDto): void => {
+    const self = m.accountId === currentAccountId;
+    const leaderActions = g.currentUserIsLeader && !self && m.membershipStatus === 'ACTIVE';
+    let handle: SheetHandle | null = null;
+    const act = (label: string, kind: 'secondary' | 'text', fn: () => void): HTMLButtonElement => {
+      const btn = createButton(label, {
+        kind,
+        block: true,
+        onClick: () => {
+          handle?.close();
+          fn();
         }
-      }
+      });
+      if (kind === 'text') btn.classList.add('btn--danger-text');
+      return btn;
+    };
+    const foot: HTMLElement[] = [];
+    if (self) foot.push(act('Rời nhóm', 'secondary', () => openLeaveSheet(g)));
+    if (leaderActions) {
+      foot.push(act(`Chuyển trưởng nhóm cho ${m.displayName}`, 'secondary', () => openTransferSheet(g, m)));
+      foot.push(act(`Mời ${m.displayName} ra khỏi nhóm`, 'text', () => openRemoveSheet(g, m)));
+    }
+    handle = openSheet({
+      title: self ? `${m.displayName} (bạn)` : m.displayName,
+      body: [
+        self && g.currentUserIsLeader && activeMembers().length > 1
+          ? createEl('p', { className: 'lead' }, 'Bạn là trưởng nhóm. Muốn rời nhóm thì chọn người nhận quyền trưởng nhóm trước.')
+          : null,
+        createEl(
+          'dl',
+          { className: 'facts' },
+          createEl('div', {}, createEl('dt', {}, 'Vai trò'), createEl('dd', {}, m.isLeader ? 'Trưởng nhóm' : 'Thành viên')),
+          createEl('div', {}, createEl('dt', {}, 'Vào nhóm'), createEl('dd', {}, instantDdMm(m.joinedAt, today()) || 'Chưa rõ'))
+        )
+      ],
+      foot
+    });
+  };
 
-      // Leader transfer + Leave group action bar
-      const footerActions = createEl('div', { className: 'actions' });
-      if (isLeader) {
-        const hasOtherActive = groupMembers.some(
-          (m) => m.membershipStatus === 'ACTIVE' && m.accountId !== currentAccountId
-        );
-        const transferBtn = createEl(
-          'button',
-          {
-            className: 'btn',
-            attrs: { type: 'button', disabled: !hasOtherActive },
-            on: { click: () => openTransferLeaderDialog(group, transferBtn) }
-          },
-          createIcon('crown', 'sm'),
-          'Chuyển trưởng nhóm'
-        );
-        footerActions.appendChild(transferBtn);
-      }
+  const openMyInviteSheet = (inv: InvitationViewDto): void => {
+    const errBox = createErrBox();
+    let handle: SheetHandle | null = null;
+    const respond = (decision: 'ACCEPT' | 'REJECT', btn: HTMLButtonElement): void => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      showErr(errBox, null);
+      void (async () => {
+        try {
+          await api.respondInvitation(inv.invitationId, { decision, expectedVersion: inv.version });
+          handle?.close();
+          await loadAll(decision === 'ACCEPT' ? inv.groupId : selectedId);
+          if (decision === 'ACCEPT') {
+            flash(
+              `Đã vào nhóm ${inv.groupName}. Muốn gợi ý món cho cả nhóm tránh dị ứng của bạn thì bật chia sẻ ở Hồ sơ ăn uống.`,
+              createButton('Mở Hồ sơ ăn uống', { kind: 'text', small: true, onClick: () => options.onNavigateProfile() })
+            );
+          } else {
+            flash(`Đã từ chối lời mời vào ${inv.groupName}.`);
+          }
+        } catch (error) {
+          if (disposed) return;
+          await reloadAfter(error);
+          showErr(
+            errBox,
+            error instanceof ApiHttpError && error.status === 409
+              ? 'Lời mời đã hết hạn, bị huỷ hoặc đã được trả lời trước đó.'
+              : groupErrorText(error, 'Chưa trả lời được lời mời. Thử lại sau.')
+          );
+        } finally {
+          btn.disabled = false;
+        }
+      })();
+    };
+    const accept: HTMLButtonElement = createButton('Vào nhóm', { kind: 'primary', block: true, onClick: () => respond('ACCEPT', accept) });
+    const reject: HTMLButtonElement = createButton('Từ chối', { kind: 'text', block: true, onClick: () => respond('REJECT', reject) });
+    handle = openSheet({
+      title: `Lời mời vào ${inv.groupName}`,
+      body: [
+        errBox,
+        createEl(
+          'p',
+          { className: 'lead' },
+          'Vào nhóm để dùng chung danh sách đi chợ, tủ lạnh và thực đơn. Dị ứng của bạn chỉ được chia sẻ khi bạn tự bật ở Hồ sơ ăn uống.'
+        ),
+        createEl('p', { className: 'hint' }, `Lời mời hết hạn ngày ${instantDdMm(inv.expiresAt, today())}.`)
+      ],
+      foot: [accept, reject]
+    });
+  };
 
-      const leaveBtn = createEl(
-        'button',
-        {
-          className: 'btn btn--danger',
-          attrs: { type: 'button' },
-          on: { click: () => handleLeaveGroupClick(group, leaveBtn) }
-        },
-        createIcon('log-out', 'sm'),
-        'Rời nhóm'
-      );
-      footerActions.appendChild(leaveBtn);
-      contentHost.appendChild(footerActions);
+  // -------------------------------------------------------------------------
+  // Vẽ màn
+  // -------------------------------------------------------------------------
+
+  const myInvitesSection = (): HTMLElement | null =>
+    myInvites.length === 0
+      ? null
+      : createEl(
+          'section',
+          { className: 'sec' },
+          createEl('h2', {}, 'Lời mời của bạn'),
+          createList(
+            myInvites.map((inv) =>
+              createListRow({
+                title: inv.groupName,
+                meta: `Mời bạn vào nhóm. Hết hạn ${instantDdMm(inv.expiresAt, today())}`,
+                onClick: () => openMyInviteSheet(inv)
+              })
+            )
+          )
+        );
+
+  const render = (): void => {
+    if (disposed) return;
+    clearChildren(body);
+    if (loadError) {
+      body.appendChild(createEl('p', { className: 'errbox', attrs: { role: 'alert' } }, 'Chưa tải được thông tin nhóm. Kiểm tra mạng rồi thử lại.'));
+      body.appendChild(createButton('Thử tải lại', { kind: 'secondary', block: true, onClick: () => void loadAll(selectedId) }));
+      return;
     }
 
-    return createCard({
-      title: 'Nhóm đang tham gia',
-      subtitle: 'Xem danh sách thành viên, gửi lời mời hoặc thực hiện chuyển quyền / rời nhóm.',
-      headerRight: createBadge(`${groupScopes.length} nhóm`, 'family', 'users'),
-      body: [
+    if (groupScopes.length > 1) {
+      body.appendChild(
+        createChipRow(
+          groupScopes.map((s) => ({
+            label: s.label,
+            current: s.scopeId === selectedId,
+            onSelect: () => {
+              if (s.scopeId !== selectedId) void loadAll(s.scopeId);
+            }
+          })),
+          'Chọn nhóm'
+        )
+      );
+    }
+
+    if (!group) {
+      body.appendChild(
         createEl(
           'div',
-          { className: 'fields' },
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', { attrs: { for: 'ui04-group-select' } }, 'Chọn nhóm để quản lý'),
-            groupSelect
-          )
+          { className: 'head' },
+          createEl('h2', { className: 'big' }, 'Bạn chưa ở nhóm nào'),
+          createEl('p', { className: 'note' }, 'Tạo nhóm để cả nhà dùng chung danh sách đi chợ, tủ lạnh và thực đơn, hoặc nhận lời mời của người nhà.')
+        )
+      );
+      const invites = myInvitesSection();
+      if (invites) body.appendChild(invites);
+      body.appendChild(createButton('Tạo nhóm mới', { kind: 'primary', block: true, onClick: openCreateSheet }));
+      return;
+    }
+
+    const g = group;
+    const active = activeMembers();
+    body.appendChild(
+      createEl(
+        'div',
+        { className: 'head' },
+        createEl(
+          'div',
+          { className: 'head__row' },
+          createEl('h2', { className: 'big' }, g.name),
+          createMoreButton('Việc khác của nhóm', g.name, () => [
+            { label: 'Tạo nhóm mới', icon: 'plus', onSelect: openCreateSheet },
+            { label: 'Rời nhóm', danger: true, onSelect: () => openLeaveSheet(g) }
+          ])
         ),
-        contentHost
-      ]
-    });
-  }
-
-  function renderAll(): void {
-    clearChildren(bodySlot);
-    const groupScopes = getGroupScopes();
-    const pendingInvCount = myInvitations.filter((i) => i.status === 'PENDING').length;
-    const activeRole = activeGroup
-      ? activeGroup.currentUserIsLeader
-        ? 'Trưởng nhóm'
-        : 'Thành viên'
-      : '—';
-
-    bodySlot.appendChild(
-      createKpiGrid([
-        createStatCard({
-          label: 'Nhóm đang tham gia',
-          value: String(groupScopes.length),
-          hint: groupScopes.length > 0 ? 'Độc lập hoàn toàn với kho Cá nhân' : 'Chưa tham gia nhóm nào',
-          tone: 'family',
-          icon: 'users'
-        }),
-        createStatCard({
-          label: 'Lời mời đang chờ',
-          value: String(pendingInvCount),
-          hint: pendingInvCount > 0 ? 'Cần phản hồi Chấp nhận hoặc Từ chối' : 'Không có lời mời chờ xử lý',
-          tone: pendingInvCount > 0 ? 'warn' : 'ok',
-          icon: 'mail'
-        }),
-        createStatCard({
-          label: 'Vai trò nhóm đang xem',
-          value: activeRole,
-          hint: activeGroup ? activeGroup.name : 'Chưa chọn nhóm',
-          tone: activeGroup?.currentUserIsLeader ? 'info' : 'muted',
-          icon: 'crown'
-        })
-      ])
+        createEl('p', { className: 'note' }, `${active.length} người. ${g.currentUserIsLeader ? 'Bạn là trưởng nhóm.' : 'Bạn là thành viên.'}`)
+      )
     );
 
-    bodySlot.appendChild(renderActiveGroupCard());
-    bodySlot.appendChild(renderMyInvitationsCard());
-    bodySlot.appendChild(renderCreateGroupCard());
-  }
+    const rows = active.map((m) => {
+      const self = m.accountId === currentAccountId;
+      return createListRow({
+        title: self ? `${m.displayName} (bạn)` : m.displayName,
+        meta: m.isLeader ? 'Trưởng nhóm' : `Vào nhóm ${instantDdMm(m.joinedAt, today())}`,
+        lead: createEl('span', { className: 'avatar', attrs: { 'aria-hidden': 'true' } }, getInitials(m.displayName)),
+        onClick: () => openMemberSheet(g, m)
+      });
+    });
+    for (const inv of sentInvites) {
+      rows.push(
+        createListRow({
+          title: 'Người được mời',
+          meta: `Chưa nhận lời mời. Hết hạn ${instantDdMm(inv.expiresAt, today())}`,
+          onClick: () => openCancelInviteSheet(g, inv)
+        })
+      );
+    }
+    body.appendChild(createList(rows, 'Người trong nhóm'));
+    if (g.currentUserIsLeader) {
+      body.appendChild(createButton('Mời người nhà', { kind: 'primary', block: true, onClick: () => openInviteSheet(g) }));
+    }
+    const invites = myInvitesSection();
+    if (invites) body.appendChild(invites);
+  };
 
-  void loadAll();
+  body.appendChild(createEl('p', { className: 'hint', attrs: { role: 'status' } }, 'Đang tải nhóm…'));
+  void loadAll(options.currentScopeId);
 
   return () => {
     disposed = true;
-    closeOverlays();
   };
 }

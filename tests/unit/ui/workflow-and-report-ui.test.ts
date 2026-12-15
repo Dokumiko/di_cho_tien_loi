@@ -6,28 +6,15 @@ import {
   type CatalogOptionDto,
   type CatalogRecordDetailDto,
   type LotViewDto,
-  type MealPlanViewDto,
   type PageDto,
-  type RecipeSummaryDto,
-  type RecipeViewDto,
-  type ReportViewDto,
-  type RequirementsViewDto,
-  type ShortagePreviewDto,
-  type SuggestionViewDto
+  type ReportViewDto
 } from '../../../src/presentation/web/client/api-client.js';
 import {
   findConversionIdForStandardUnit,
   resolveFoodLabel,
   resolveUnitLabel
 } from '../../../src/presentation/web/client/components.js';
-import {
-  mountUi09StockChange,
-  type Ui09UseNeedPrefill
-} from '../../../src/presentation/web/client/ui-09-stock-change.js';
-import { mountUi11MealPlan } from '../../../src/presentation/web/client/ui-11-meal-plan.js';
-import { mountUi12Shortage } from '../../../src/presentation/web/client/ui-12-shortage.js';
-import { mountUi13Recipes } from '../../../src/presentation/web/client/ui-13-recipes.js';
-import { mountUi14AiSuggest } from '../../../src/presentation/web/client/ui-14-ai-suggest.js';
+import { mountUi09StockChange } from '../../../src/presentation/web/client/ui-09-stock-change.js';
 import { mountUi16Report } from '../../../src/presentation/web/client/ui-16-report.js';
 import {
   mountUi17CatalogAdmin,
@@ -387,567 +374,16 @@ describe('Shared catalog label & conversion resolution helpers', () => {
   });
 });
 
-// ============================================================================
-// F1-01 & F1-02: UI-11 Meal Plan multi-dish picker, prefill append & D6 labels
-// ============================================================================
-
-describe('F1-01 & F1-02: UI-11 inline picker, prefill append, and D6 food/unit columns', () => {
-  it('adds >= 2 dishes via inline "+ Thêm món từ thư viện" picker and submits both to createMealPlan', async () => {
-    activeDom = installFakeDom();
-    const createdPayloads: unknown[] = [];
-
-    const sampleRecipes: readonly RecipeSummaryDto[] = [
-      {
-        recipeId: 'rec-1',
-        recipeVersionId: 'rv-1',
-        title: 'Trứng chiên cà chua',
-        baseServings: '2',
-        status: 'ACTIVE',
-        sourceKind: 'CURATED',
-        coverageRatio: '1',
-        canCookNow: true,
-        ingredients: []
-      },
-      {
-        recipeId: 'rec-2',
-        recipeVersionId: 'rv-2',
-        title: 'Canh rau cải thịt bằm',
-        baseServings: '3',
-        status: 'ACTIVE',
-        sourceKind: 'CURATED',
-        coverageRatio: '0.8',
-        canCookNow: false,
-        ingredients: []
-      }
-    ];
-
-    const stubApi = {
-      listMealPlans: async () => pageOf([]),
-      lookupActiveOptions: async (q: { kind: string }) =>
-        q.kind === 'FOOD' ? pageOf(SAMPLE_FOODS) : pageOf(SAMPLE_CONVERSIONS),
-      searchRecipes: async () => ({
-        items: sampleRecipes,
-        page: 1,
-        pageSize: 20,
-        total: sampleRecipes.length,
-        capturedAt: '2026-11-30T08:00:00Z',
-        inventoryCheckStatus: 'COMPLETED' as const,
-        inventoryVersion: 1,
-        warnings: []
-      }),
-      createMealPlan: async (_scopeId: string, body: unknown): Promise<MealPlanViewDto> => {
-        createdPayloads.push(body);
-        return {
-          planId: 'plan-new',
-          scopeId: 'scope-1',
-          planType: 'DAY',
-          startDate: '2026-11-30',
-          endDate: '2026-11-30',
-          status: 'DRAFT',
-          isHidden: false,
-          version: 1,
-          slots: []
-        };
-      },
-      getMealPlan: async (): Promise<MealPlanViewDto> => ({
-        planId: 'plan-new',
-        scopeId: 'scope-1',
-        planType: 'DAY',
-        startDate: '2026-11-30',
-        endDate: '2026-11-30',
-        status: 'DRAFT',
-        isHidden: false,
-        version: 1,
-        slots: []
-      })
-    } as unknown as ApiClient;
-
-    activeUnmount = mountUi11MealPlan({
-      container: activeDom.root as unknown as HTMLElement,
-      api: stubApi,
-      scopeId: 'scope-1',
-      scopeLabel: 'Gia đình A',
-      onOpenShortage: () => undefined,
-      onOpenRecipes: () => undefined,
-      onOpenSuggestions: () => undefined
-    });
-    await flushMicrotasks();
-
-    const toggleBtn = activeDom.root.querySelector('#ui11-toggle-picker-btn');
-    expect(toggleBtn).not.toBeNull();
-    toggleBtn!.click();
-    await flushMicrotasks();
-
-    const addButtons = activeDom.root.findAll(
-      (el) => el.tagName === 'BUTTON' && el.textContent.trim() === 'Thêm'
-    );
-    expect(addButtons.length).toBe(2);
-    addButtons[0]!.click();
-    addButtons[1]!.click();
-
-    const dishCards = activeDom.root.querySelectorAll('.meal-dish-card');
-    expect(dishCards.length).toBe(2);
-
-    const saveBtn = activeDom.root.findAll(
-      (el) => el.tagName === 'BUTTON' && el.textContent.includes('Lưu bản nháp')
-    )[0];
-    expect(saveBtn).toBeDefined();
-    saveBtn!.click();
-    await flushMicrotasks();
-
-    expect(createdPayloads.length).toBe(1);
-    const sent = createdPayloads[0] as {
-      startDate: string;
-      endDate: string;
-      slots: Array<{ mealDate: string; dishes: unknown[] }>;
-    };
-    const totalDishesSent = sent.slots.reduce((sum, s) => sum + s.dishes.length, 0);
-    expect(totalDishesSent).toBe(2);
-  });
-
-  it('UI-11 syncs dish mealDate when changing startDate so POST/PUT stays within [startDate, endDate]', async () => {
-    activeDom = installFakeDom();
-    const createdPayloads: Array<{
-      startDate: string;
-      endDate: string;
-      slots: Array<{ mealDate: string; dishes: unknown[] }>;
-    }> = [];
-
-    const stubApi = {
-      listMealPlans: async () => pageOf([]),
-      lookupActiveOptions: async (q: { kind: string }) =>
-        q.kind === 'FOOD' ? pageOf(SAMPLE_FOODS) : pageOf(SAMPLE_CONVERSIONS),
-      createMealPlan: async (
-        _scopeId: string,
-        body: { startDate: string; endDate: string; slots: Array<{ mealDate: string; dishes: unknown[] }> }
-      ): Promise<MealPlanViewDto> => {
-        createdPayloads.push(body);
-        return {
-          planId: 'plan-tomorrow',
-          scopeId: 'scope-1',
-          planType: 'DAY',
-          startDate: body.startDate,
-          endDate: body.endDate,
-          status: 'DRAFT',
-          isHidden: false,
-          version: 1,
-          slots: []
-        };
-      },
-      getMealPlan: async (): Promise<MealPlanViewDto> => ({
-        planId: 'plan-tomorrow',
-        scopeId: 'scope-1',
-        planType: 'DAY',
-        startDate: '2026-12-05',
-        endDate: '2026-12-05',
-        status: 'DRAFT',
-        isHidden: false,
-        version: 1,
-        slots: []
-      })
-    } as unknown as ApiClient;
-
-    activeUnmount = mountUi11MealPlan({
-      container: activeDom.root as unknown as HTMLElement,
-      api: stubApi,
-      scopeId: 'scope-1',
-      scopeLabel: 'Gia đình A',
-      prefillDish: {
-        recipeVersionId: 'rv-1',
-        title: 'Trứng chiên cà chua',
-        servings: '2'
-      },
-      onOpenShortage: () => undefined,
-      onOpenRecipes: () => undefined,
-      onOpenSuggestions: () => undefined
-    });
-    await flushMicrotasks();
-
-    const startInput = activeDom.root.querySelector('#ui11-start-date');
-    expect(startInput).not.toBeNull();
-    startInput!.value = '2026-12-05';
-    startInput!.dispatch('change');
-
-    const saveBtn = activeDom.root.findAll(
-      (el) => el.tagName === 'BUTTON' && el.textContent.includes('Lưu bản nháp')
-    )[0];
-    saveBtn!.click();
-    await flushMicrotasks();
-
-    expect(createdPayloads.length).toBe(1);
-    expect(createdPayloads[0]!.startDate).toBe('2026-12-05');
-    expect(createdPayloads[0]!.endDate).toBe('2026-12-05');
-    expect(createdPayloads[0]!.slots[0]!.mealDate).toBe('2026-12-05');
-  });
-
-  it('appends prefillDish when opening an existing plan and renders Food + Unit in D6 requirements table', async () => {
-    activeDom = installFakeDom();
-
-    const existingPlan: MealPlanViewDto = {
-      planId: 'plan-1',
-      scopeId: 'scope-1',
-      planType: 'DAY',
-      startDate: '2026-11-30',
-      endDate: '2026-11-30',
-      status: 'DRAFT',
-      isHidden: false,
-      version: 2,
-      slots: [
-        {
-          mealDate: '2026-11-30',
-          mealType: 'LUNCH',
-          dishes: [
-            {
-              dishId: 'dish-1',
-              title: 'Canh chua cá lóc',
-              recipeVersionId: 'rv-existing',
-              candidateId: null,
-              servings: '2',
-              usableForNew: true
-            }
-          ]
-        }
-      ]
-    };
-
-    const reqs: RequirementsViewDto = {
-      planId: 'plan-1',
-      planVersion: 2,
-      inventoryVersion: 5,
-      asOf: '2026-11-30T08:00:00Z',
-      businessDate: '2026-11-30',
-      lines: [
-        {
-          foodId: FOOD_TOMATO_ID,
-          needDate: '2026-11-30',
-          standardUnitId: UNIT_G_ID,
-          requiredQuantity: '300',
-          allocatedQuantity: '100',
-          missingQuantity: '200',
-          proposedPurchaseQuantity: '200'
-        }
-      ],
-      warnings: []
-    };
-
-    const stubApi = {
-      listMealPlans: async () =>
-        pageOf([
-          {
-            planId: 'plan-1',
-            scopeId: 'scope-1',
-            planType: 'DAY',
-            startDate: '2026-11-30',
-            endDate: '2026-11-30',
-            status: 'DRAFT',
-            version: 2
-          }
-        ]),
-      getMealPlan: async () => existingPlan,
-      getPlanRequirements: async () => reqs,
-      lookupActiveOptions: async (q: { kind: string }) =>
-        q.kind === 'FOOD' ? pageOf(SAMPLE_FOODS) : pageOf(SAMPLE_CONVERSIONS)
-    } as unknown as ApiClient;
-
-    activeUnmount = mountUi11MealPlan({
-      container: activeDom.root as unknown as HTMLElement,
-      api: stubApi,
-      scopeId: 'scope-1',
-      scopeLabel: 'Gia đình A',
-      prefillDish: {
-        recipeVersionId: 'rv-new',
-        title: 'Trứng chiên cà chua',
-        servings: '2'
-      },
-      onOpenShortage: () => undefined,
-      onOpenRecipes: () => undefined,
-      onOpenSuggestions: () => undefined
-    });
-    await flushMicrotasks();
-
-    // Click "Mở" on existing plan -> must APPEND prefillDish (total 2 dishes)
-    const openBtn = activeDom.root.findAll(
-      (el) => el.tagName === 'BUTTON' && el.textContent.trim() === 'Mở'
-    )[0];
-    expect(openBtn).toBeDefined();
-    openBtn!.click();
-    await flushMicrotasks();
-
-    const dishCards = activeDom.root.querySelectorAll('.meal-dish-card');
-    expect(dishCards.length).toBe(2);
-    expect(activeDom.root.textContent).toContain('Canh chua cá lóc');
-    expect(activeDom.root.textContent).toContain('Trứng chiên cà chua');
-
-    // Click "Xem nhu cầu (D6)" -> must display food name & unit label, zero UUIDs
-    const reqBtn = activeDom.root.findAll(
-      (el) => el.tagName === 'BUTTON' && el.textContent.includes('Xem nhu cầu (D6)')
-    )[0];
-    reqBtn!.click();
-    await flushMicrotasks();
-
-    expect(activeDom.root.textContent).toContain('Cà chua chín');
-    expect(activeDom.root.textContent).toContain('Gram (g)');
-    expect(activeDom.root.textContent).not.toMatch(UUID_REGEX);
-  });
-});
+// F1-01, F1-02 (UI-11, UI-12) và F1-03 phần UI-13/UI-14: màn cũ đã thay bằng thiết kế v4 (T06).
+// Các bất biến cũ (thêm ≥ 2 món, ngày món nằm trong kỳ thực đơn, tên món + đơn vị không lộ mã,
+// nhu cầu 'Đã nấu' đủ mọi nguyên liệu và khớp quy đổi theo standardUnitId) nay kiểm ở
+// v4-meal-plan.test.ts, v4-meal-shortage.test.ts, v4-meal-cook.test.ts (tên test mang F1-01/F1-02/F1-03).
 
 // ============================================================================
-// F1-02: UI-12 Shortage tables display Food Name + Unit
+// F1-03: UI-09 nhiều nguyên liệu + khớp conversionId theo standardUnitId
 // ============================================================================
 
-describe('F1-02: UI-12 Shortage tables display Food Name + Unit', () => {
-  it('renders Thực phẩm and Đơn vị columns in both E1 comparison and changes tables', async () => {
-    activeDom = installFakeDom();
-    const preview: ShortagePreviewDto = {
-      planId: 'plan-1',
-      target: { mode: 'NEW', newList: { name: 'Đi chợ', periodType: 'DAY', startDate: '2026-11-30', endDate: '2026-11-30' } },
-      lines: [
-        {
-          foodId: FOOD_TOMATO_ID,
-          needDate: '2026-11-30',
-          standardUnitId: UNIT_G_ID,
-          requiredQuantity: '375',
-          allocatedQuantity: '0',
-          missingQuantity: '375',
-          proposedPurchaseQuantity: '375'
-        }
-      ],
-      changes: [
-        {
-          action: 'CREATE',
-          listId: null,
-          itemId: null,
-          foodId: FOOD_TOMATO_ID,
-          needDate: '2026-11-30',
-          standardUnitId: UNIT_G_ID,
-          before: null,
-          after: '375'
-        }
-      ],
-      warnings: [],
-      snapshot: {
-        planVersion: 1,
-        inventoryVersion: 3,
-        businessDate: '2026-11-30',
-        targetListVersion: null,
-        sourceListVersions: []
-      },
-      previewFingerprint: 'fp-abc'
-    };
-
-    const stubApi = {
-      listShoppingLists: async () => pageOf([]),
-      lookupActiveOptions: async (q: { kind: string }) =>
-        q.kind === 'FOOD' ? pageOf(SAMPLE_FOODS) : pageOf(SAMPLE_CONVERSIONS),
-      previewMissingGeneration: async () => preview
-    } as unknown as ApiClient;
-
-    activeUnmount = mountUi12Shortage({
-      container: activeDom.root as unknown as HTMLElement,
-      api: stubApi,
-      scopeId: 'scope-1',
-      scopeLabel: 'Gia đình A',
-      planId: 'plan-1',
-      onBackToPlan: () => undefined,
-      onOpenList: () => undefined
-    });
-    await flushMicrotasks();
-
-    const text = activeDom.root.textContent;
-    expect(text).toContain('Thực phẩm');
-    expect(text).toContain('Đơn vị');
-    expect(text).toContain('Cà chua chín');
-    expect(text).toContain('Gram (g)');
-    expect(text).not.toMatch(UUID_REGEX);
-  });
-});
-
-// ============================================================================
-// F1-03: UI-13 & UI-14 -> UI-09 multi-ingredient handoff + matching conversionId
-// ============================================================================
-
-describe('F1-03: UI-13/UI-14 -> UI-09 full ingredient list & matching standardUnitId', () => {
-  it('UI-13 passes all ingredients with standardUnitId to onOpenStockUse', async () => {
-    activeDom = installFakeDom();
-    const received: Array<{ needs?: readonly Ui09UseNeedPrefill[] }> = [];
-
-    const detail: RecipeViewDto = {
-      recipeId: 'rec-1',
-      recipeVersionId: 'rv-1',
-      title: 'Trứng chiên cà chua',
-      baseServings: '2',
-      servings: '2',
-      status: 'ACTIVE',
-      sourceKind: 'CURATED',
-      coverageRatio: '1',
-      canCookNow: true,
-      cookDate: '2026-11-30',
-      steps: ['Đánh trứng', 'Xào cà chua'],
-      inventoryCheckStatus: 'COMPLETED',
-      inventoryVersion: 1,
-      capturedAt: '2026-11-30T08:00:00Z',
-      warnings: [],
-      ingredients: [
-        {
-          foodId: FOOD_TOMATO_ID,
-          standardUnitId: UNIT_G_ID,
-          foodName: 'Cà chua chín',
-          unitLabel: 'g',
-          requiredQuantity: '150',
-          availableQuantity: '350',
-          missingQuantity: '0',
-          availability: 'ENOUGH'
-        },
-        {
-          foodId: FOOD_EGG_ID,
-          standardUnitId: UNIT_QUA_ID,
-          foodName: 'Trứng gà',
-          unitLabel: 'quả',
-          requiredQuantity: '3',
-          availableQuantity: '6',
-          missingQuantity: '0',
-          availability: 'ENOUGH'
-        }
-      ]
-    };
-
-    const stubApi = {
-      lookupActiveOptions: async () => pageOf(SAMPLE_FOODS),
-      searchRecipes: async () => ({
-        items: [detail],
-        page: 1,
-        pageSize: 20,
-        total: 1,
-        capturedAt: '2026-11-30T08:00:00Z',
-        inventoryCheckStatus: 'COMPLETED' as const,
-        inventoryVersion: 1,
-        warnings: []
-      }),
-      getRecipe: async () => detail,
-      listRecipeCollection: async () => pageOf([])
-    } as unknown as ApiClient;
-
-    activeUnmount = mountUi13Recipes({
-      container: activeDom.root as unknown as HTMLElement,
-      api: stubApi,
-      scopeId: 'scope-1',
-      scopeLabel: 'Gia đình A',
-      initialRecipeId: 'rec-1',
-      onOpenSuggestions: () => undefined,
-      onOpenCollection: () => undefined,
-      onAddToPlan: () => undefined,
-      onOpenStockUse: (params) => {
-        received.push(params);
-      }
-    });
-    await flushMicrotasks();
-
-    const cookedBtn = activeDom.root.findAll(
-      (el) => el.tagName === 'BUTTON' && el.textContent.includes('Đã nấu')
-    )[0];
-    expect(cookedBtn).toBeDefined();
-    cookedBtn!.click();
-    await flushMicrotasks();
-
-    expect(received.length).toBe(1);
-    expect(received[0]!.needs).toEqual([
-      { foodId: FOOD_TOMATO_ID, quantity: '150', standardUnitId: UNIT_G_ID },
-      { foodId: FOOD_EGG_ID, quantity: '3', standardUnitId: UNIT_QUA_ID }
-    ]);
-  });
-
-  it('UI-14 renders "Đã nấu · Ghi đã dùng…" on candidate cards and passes all ingredients', async () => {
-    activeDom = installFakeDom();
-    const received: Array<{ needs: readonly Ui09UseNeedPrefill[] }> = [];
-
-    const suggestion: SuggestionViewDto = {
-      requestId: 'req-1',
-      resultCode: 'OK',
-      sourceKind: 'AI',
-      usedFallback: false,
-      cookDate: '2026-11-30',
-      inventoryVersion: 2,
-      capturedAt: '2026-11-30T08:00:00Z',
-      warnings: [],
-      candidates: [
-        {
-          candidateId: 'cand-1',
-          title: 'Trứng xào cà chua',
-          baseServings: '2',
-          servings: '2',
-          sourceKind: 'AI',
-          checkedAt: '2026-11-30T08:00:00Z',
-          reason: 'Ưu tiên cà chua sắp hết hạn',
-          steps: ['Xào cà chua', 'Cho trứng vào'],
-          ingredients: [
-            {
-              foodId: FOOD_TOMATO_ID,
-              standardUnitId: UNIT_G_ID,
-              foodName: 'Cà chua chín',
-              unitLabel: 'g',
-              requiredQuantity: '150',
-              availableQuantity: '350',
-              missingQuantity: '0',
-              availability: 'ENOUGH'
-            },
-            {
-              foodId: FOOD_EGG_ID,
-              standardUnitId: UNIT_QUA_ID,
-              foodName: 'Trứng gà',
-              unitLabel: 'quả',
-              requiredQuantity: '2',
-              availableQuantity: '6',
-              missingQuantity: '0',
-              availability: 'ENOUGH'
-            }
-          ]
-        }
-      ]
-    };
-
-    const stubApi = {
-      lookupActiveOptions: async () => pageOf([]),
-      listGroupMembers: async () => pageOf([]),
-      suggestRecipes: async () => suggestion
-    } as unknown as ApiClient;
-
-    activeUnmount = mountUi14AiSuggest({
-      container: activeDom.root as unknown as HTMLElement,
-      api: stubApi,
-      scopeId: 'scope-1',
-      scopeLabel: 'Cá nhân',
-      isGroupScope: false,
-      currentAccountId: 'acc-1',
-      currentDisplayName: 'Minh Anh',
-      onOpenRecipes: () => undefined,
-      onOpenCollection: () => undefined,
-      onOpenProfile: () => undefined,
-      onOpenInventory: () => undefined,
-      onAddCandidateToPlan: () => undefined,
-      onOpenStockUse: (params) => {
-        received.push(params);
-      }
-    });
-    await flushMicrotasks();
-
-    const submitForm = activeDom.root.querySelector('form');
-    expect(submitForm).not.toBeNull();
-    submitForm!.dispatch('submit');
-    await flushMicrotasks();
-
-    const cookedBtn = activeDom.root.findAll(
-      (el) => el.tagName === 'BUTTON' && el.textContent.includes('Đã nấu · Ghi đã dùng')
-    )[0];
-    expect(cookedBtn).toBeDefined();
-    cookedBtn!.click();
-
-    expect(received.length).toBe(1);
-    expect(received[0]!.needs).toEqual([
-      { foodId: FOOD_TOMATO_ID, quantity: '150', standardUnitId: UNIT_G_ID },
-      { foodId: FOOD_EGG_ID, quantity: '2', standardUnitId: UNIT_QUA_ID }
-    ]);
-  });
-
+describe('F1-03: UI-09 full ingredient list & matching standardUnitId', () => {
   it('UI-09 matches conversionId by standardUnitId (not conversions[0]) and sends all needs[] to previewUse', async () => {
     activeDom = installFakeDom();
     const previewPayloads: Array<{ needs: ReadonlyArray<{ foodId: string; quantity: string; conversionId: string }> }> = [];
@@ -1060,26 +496,29 @@ describe('F1-03: UI-13/UI-14 -> UI-09 full ingredient list & matching standardUn
     // 1. Run preview -> shows proposal
     activeDom.root.querySelector('form')!.dispatch('submit');
     await flushMicrotasks();
-    expect(activeDom.root.textContent).toContain('Lô đề xuất dùng (hết hạn sớm trước)');
+    // AC-12 (T06): tiêu đề cũ "Lô đề xuất dùng (hết hạn sớm trước)" đổi thành câu thường.
+    expect(activeDom.root.textContent).toContain('Phần sẽ lấy (gần hết hạn trước)');
 
     // 2. Remove row 2 -> stale proposal MUST be cleared immediately
     const removeBtn = activeDom.root.findAll(
-      (el) => el.tagName === 'BUTTON' && el.textContent.includes('Gỡ')
+      (el) => el.tagName === 'BUTTON' && el.textContent.includes('Bỏ món')
     )[1];
     removeBtn!.click();
-    expect(activeDom.root.textContent).not.toContain('Lô đề xuất dùng (hết hạn sớm trước)');
+    expect(activeDom.root.textContent).not.toContain('Phần sẽ lấy (gần hết hạn trước)');
 
     // 3. Preview again and trigger 409 on confirmUse -> banner MUST survive preview reload
     activeDom.root.querySelector('form')!.dispatch('submit');
     await flushMicrotasks();
     const confirmBtn = activeDom.root.findAll(
-      (el) => el.tagName === 'BUTTON' && el.textContent.includes('Xác nhận sử dụng (I07)')
+      (el) => el.tagName === 'BUTTON' && el.textContent.includes('Trừ khỏi tủ')
     )[0];
     confirmBtn!.click();
     await flushMicrotasks();
 
     expect(previewCalls).toBe(3);
-    expect(activeDom.root.textContent).toContain('Kho đã thay đổi ở phiên khác.');
+    // AC-12 (T06): không hiện lời máy chủ nữa; 409 VERSION_CONFLICT đổi sang câu đời thường của Tủ lạnh.
+    expect(activeDom.root.textContent).toContain('Món này vừa thay đổi ở máy khác. Xem lại rồi làm lại.');
+    expect(activeDom.root.textContent).not.toContain('Kho đã thay đổi ở phiên khác.');
   });
 });
 
@@ -1185,7 +624,9 @@ describe('F1-04: UI-16 Report eliminates raw 36-char UUIDs', () => {
     await flushMicrotasks();
 
     const text = activeDom.root.textContent;
-    expect(text).toContain('Biểu đồ theo kỳ (Đơn vị: Gram (g))');
+    // v4 (T07, UC-13): Thống kê đếm số lần, không vẽ biểu đồ theo lượng/đơn vị (GT-06, AC-12) — bỏ chú thích biểu đồ;
+    // bất biến của F1-04 (tên món thay mã, kể cả món tự gõ còn quá hạn) giữ nguyên.
+    expect(text).toContain('Mua nhiều nhất');
     expect(text).toContain('Cà chua chín');
     expect(text).toContain('Mắm ruốc Huế nhà làm');
     expect(text).not.toMatch(UUID_REGEX);
@@ -1272,9 +713,9 @@ describe('F1-05: UI-17 catalog <select> fields and UI-19 successor display name'
     });
     await flushMicrotasks();
 
-    // Open "Thêm mới" on Food tab -> #ui17-cat-category-id must be a <select> with Rau củ
+    // T08 (v4): nút đầu trang đổi tên theo tab ("Thêm thực phẩm"); #ui17-cat-category-id vẫn là <select>
     const addBtn = activeDom.root.findAll(
-      (el) => el.tagName === 'BUTTON' && el.textContent.includes('Thêm mới')
+      (el) => el.tagName === 'BUTTON' && el.textContent.includes('Thêm thực phẩm')
     )[0];
     addBtn!.click();
     const catSelect = activeDom.root.querySelector('#ui17-cat-category-id');
@@ -1282,7 +723,7 @@ describe('F1-05: UI-17 catalog <select> fields and UI-19 successor display name'
     expect(catSelect!.tagName).toBe('SELECT');
     expect(catSelect!.textContent).toContain('Rau củ (VEG)');
 
-    // Switch to Library tab and click "Thêm công thức thư viện" -> ingredients use <select> not CSV textarea
+    // Switch to Library tab and click "Thêm công thức" (T08: nút đầu trang theo tab) -> ingredients use <select>
     const libTab = activeDom.root.findAll(
       (el) => el.tagName === 'BUTTON' && el.textContent.includes('Thư viện công thức')
     )[0];
@@ -1290,7 +731,7 @@ describe('F1-05: UI-17 catalog <select> fields and UI-19 successor display name'
     await flushMicrotasks();
 
     const addRecBtn = activeDom.root.findAll(
-      (el) => el.tagName === 'BUTTON' && el.textContent.includes('Thêm công thức thư viện')
+      (el) => el.tagName === 'BUTTON' && el.textContent.includes('Thêm công thức')
     )[0];
     addRecBtn!.click();
     const ingFoodSelect = activeDom.root.querySelector('#ui17-rec-ing-food-0');
@@ -1361,6 +802,8 @@ describe('F1-05: UI-17 catalog <select> fields and UI-19 successor display name'
     });
     // loadList(1) resolves BEFORE loadReferenceOptions() finishes
     await flushMicrotasks();
+    // T08 (v4): khung sửa không tự mở khi vào màn; bấm "Thêm thực phẩm" để mở form tạo mới.
+    activeDom.root.findAll((el) => el.tagName === 'BUTTON' && el.textContent.includes('Thêm thực phẩm'))[0]!.click();
     expect(activeDom.root.querySelector('#ui17-cat-category-id')?.textContent).not.toContain('Rau củ (VEG)');
 
     // Now delayed reference options arrive -> open <select> MUST repopulate automatically
@@ -1387,7 +830,7 @@ describe('F1-05: UI-17 catalog <select> fields and UI-19 successor display name'
     expect(activeDom.root.querySelector('#ui17-cat-name')?.value).toBe('Thanh long');
 
     const saveBtn = activeDom.root.findAll(
-      (el) => el.tagName === 'BUTTON' && el.textContent.trim() === 'Tạo mới'
+      (el) => el.tagName === 'BUTTON' && el.textContent.trim() === 'Thêm thực phẩm' && el.className.includes('btn--primary')
     )[0];
     saveBtn!.click();
     await flushMicrotasks();
@@ -1460,8 +903,11 @@ describe('F1-05: UI-17 catalog <select> fields and UI-19 successor display name'
     });
     await flushMicrotasks();
 
+    // T08 (v4): không tự mở tài khoản đầu tiên; bấm dòng để mở chi tiết, nút ghi 'Vô hiệu hoá'.
+    activeDom.root.findAll((el) => el.tagName === 'BUTTON' && el.textContent.includes('Minh Anh'))[0]!.click();
+    await flushMicrotasks();
     const deactBtn = activeDom.root.findAll(
-      (el) => el.tagName === 'BUTTON' && el.textContent.toLowerCase().includes('vô hiệu hóa')
+      (el) => el.tagName === 'BUTTON' && el.textContent.toLowerCase().includes('vô hiệu hoá')
     )[0];
     expect(deactBtn).toBeDefined();
     deactBtn!.click();

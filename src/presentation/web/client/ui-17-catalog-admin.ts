@@ -1,11 +1,12 @@
 /**
- * UI-17 Dữ liệu nền & Thư viện công thức (TKCT-BT-1.0, UC-14, ST-39, ST-40, C01–C14).
- * - 6 tab chuẩn: Thực phẩm, Nhóm thực phẩm, Đơn vị, Quy đổi, Quy tắc dinh dưỡng, Thư viện công thức.
- * - Xem trước tác động (C03 / C10): gắn nhãn rõ "Xem trước — chưa lưu", chỉ tính tác động, không ghi.
- * - Thêm / Sửa / Xuất bản revision (C04/C05, C11/C12), Ngừng sử dụng (C06/C13), Xóa (C07/C14).
- * - Khi C07/C14 gặp 409 REFERENCED: hiển thị thông báo và nút chủ động chọn Ngừng sử dụng (C06/C13),
- *   TUYỆT ĐỐI không tự gửi POST ngầm.
- * - Mọi chuỗi hiển thị qua createEl/textContent (chống XSS, 0 innerHTML, 0 inline style).
+ * UI-17 Dữ liệu nền & Thư viện công thức (TKCT-BT-1.0, UC-14, ST-39, ST-40, C01–C14), giao diện v4
+ * (mockup-v4 admin-catalog*.html, T08).
+ * - Tab loại dữ liệu một dòng: Thực phẩm, Nhóm thực phẩm, Đơn vị, Quy đổi, Quy tắc ăn uống, Thư viện công thức.
+ * - Danh sách dạng dòng phẳng; bấm dòng mở khung chi tiết (≥ 1024px là cột phải) để sửa.
+ * - Xem trước tác động (C03 / C10) gắn nhãn "Xem trước — chưa lưu", chỉ tính tác động, không ghi.
+ * - Ngừng dùng (C06/C13) cần lý do; Xoá (C07/C14) qua hộp xác nhận. Gặp 409 khi xoá thì báo
+ *   "đang được dùng" và để người quản trị tự chọn Ngừng dùng, KHÔNG tự gửi ngầm.
+ * - Không hiện lời của máy chủ (AC-12). Mọi chuỗi qua createEl/textContent.
  */
 
 import {
@@ -31,22 +32,22 @@ import {
   type RecipeLibrarySummaryDto
 } from './api-client.js';
 import {
-  createBadge,
-  createCard,
-  createEmptyState,
-  createPageHeader,
-  createPaginationBar,
-  createSkeletonPlaceholder
-} from './components.js';
-import {
-  clearChildren,
-  createBanner,
-  createEl,
-  focusElement,
-  openModalDialog,
-  type ModalDialogHandle
-} from './dom-safe.js';
-import { createIcon } from './icons.js';
+  adminErrorText,
+  adminField,
+  createAdminPage,
+  createAdminTable,
+  createAdminTabs,
+  createAdminTools,
+  createEmptyRow,
+  createFacts,
+  createStatusCell,
+  openReasonDialog,
+  showAdminFlash,
+  type AdminRow
+} from './admin-kit.js';
+import { createPaginationBar, createSkeletonPlaceholder } from './components.js';
+import { clearChildren, createEl, openConfirmDialog, type ModalDialogHandle } from './dom-safe.js';
+import { createButton } from './ui-kit.js';
 
 export type Ui17Tab = CatalogTypeSlugDto | 'library';
 
@@ -55,9 +56,19 @@ export const UI17_TABS: readonly { readonly id: Ui17Tab; readonly label: string 
   { id: 'category', label: 'Nhóm thực phẩm' },
   { id: 'unit', label: 'Đơn vị' },
   { id: 'conversion', label: 'Quy đổi' },
-  { id: 'dietary-rule', label: 'Quy tắc dinh dưỡng' },
+  { id: 'dietary-rule', label: 'Quy tắc ăn uống' },
   { id: 'library', label: 'Thư viện công thức' }
 ];
+
+/** Tên một mục của từng tab, dùng cho nút "Thêm …". */
+const TAB_NOUN: Readonly<Record<Ui17Tab, string>> = {
+  food: 'thực phẩm',
+  category: 'nhóm thực phẩm',
+  unit: 'đơn vị',
+  conversion: 'quy đổi',
+  'dietary-rule': 'quy tắc',
+  library: 'công thức'
+};
 
 const DECIMAL_RE = /^\d+(?:\.\d{1,12})?$/;
 
@@ -65,21 +76,50 @@ export const DIETARY_RULE_KIND_OPTIONS: readonly {
   readonly value: DietaryRuleKindDto;
   readonly label: string;
 }[] = [
-  { value: 'ALLERGEN', label: 'ALLERGEN (Dị ứng)' },
-  { value: 'DIET', label: 'DIET (Chế độ ăn)' },
-  { value: 'TASTE', label: 'TASTE (Khẩu vị)' }
+  { value: 'ALLERGEN', label: 'Dị ứng' },
+  { value: 'DIET', label: 'Chế độ ăn' },
+  { value: 'TASTE', label: 'Khẩu vị' }
 ];
 
 export const FOOD_RULE_ASSESSMENT_OPTIONS: readonly {
   readonly value: FoodRuleAssessmentDto;
   readonly label: string;
 }[] = [
-  { value: 'CONTAINS', label: 'CONTAINS (Chứa chất gây dị ứng / thành phần)' },
-  { value: 'COMPATIBLE', label: 'COMPATIBLE (Phù hợp quy tắc)' },
-  { value: 'INCOMPATIBLE', label: 'INCOMPATIBLE (Không phù hợp quy tắc)' }
+  { value: 'CONTAINS', label: 'Có chứa' },
+  { value: 'COMPATIBLE', label: 'Phù hợp' },
+  { value: 'INCOMPATIBLE', label: 'Không phù hợp' }
 ];
 
 const VALID_RULE_KINDS = new Set<DietaryRuleKindDto>(['ALLERGEN', 'DIET', 'TASTE']);
+
+/** Loại đơn vị hiển thị; mã đại lượng (MASS, VOLUME, COUNT_*) không hiện ra màn. */
+const DIMENSION_OPTIONS: readonly { readonly value: 'MASS' | 'VOLUME' | 'COUNT'; readonly label: string }[] = [
+  { value: 'MASS', label: 'Khối lượng' },
+  { value: 'VOLUME', label: 'Thể tích' },
+  { value: 'COUNT', label: 'Đếm (cái, quả, bó…)' }
+];
+
+export function dimensionLabel(dimensionCode: string): string {
+  if (dimensionCode === 'MASS') return 'Khối lượng';
+  if (dimensionCode === 'VOLUME') return 'Thể tích';
+  return 'Đếm';
+}
+
+/**
+ * Mã đại lượng gửi máy chủ cho đơn vị đếm: giữ mã cũ nếu đã là COUNT_*, không thì COUNT_ + mã đơn vị
+ * bỏ dấu viết hoa (bó → COUNT_BO).
+ */
+export function countDimensionCode(unitCode: string, previous: string | null): string {
+  if (previous && previous.startsWith('COUNT_')) return previous;
+  const norm = unitCode
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[đĐ]/g, 'D')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return norm ? `COUNT_${norm}` : 'COUNT_PIECE';
+}
 
 export function validateDietaryRuleDraft(input: {
   readonly code: string;
@@ -90,22 +130,21 @@ export function validateDietaryRuleDraft(input: {
 }): Readonly<Record<string, string>> {
   const errors: Record<string, string> = {};
   if (!input.code.trim()) {
-    errors.code = 'Mã quy tắc không được để trống.';
+    errors.code = 'Nhập mã quy tắc.';
   }
   if (!input.name.trim()) {
-    errors.name = 'Tên quy tắc không được để trống.';
+    errors.name = 'Nhập tên quy tắc.';
   }
   if (!VALID_RULE_KINDS.has(input.ruleKind)) {
-    errors.ruleKind = 'Loại quy tắc phải thuộc ALLERGEN, DIET hoặc TASTE.';
+    errors.ruleKind = 'Chọn loại quy tắc: dị ứng, chế độ ăn hoặc khẩu vị.';
   }
   const hasFood = input.allergenFoodId.trim().length > 0;
   const hasCategory = input.allergenCategoryId.trim().length > 0;
   if (input.ruleKind === 'ALLERGEN' && hasFood && hasCategory) {
-    errors.allergenCategoryId =
-      'Chỉ được gắn một mục tiêu dị ứng: allergenFoodId HOẶC allergenCategoryId (không đặt cả hai).';
+    errors.allergenCategoryId = 'Chỉ chọn một: thực phẩm gây dị ứng hoặc nhóm thực phẩm gây dị ứng.';
   }
   if (input.ruleKind !== 'ALLERGEN' && (hasFood || hasCategory)) {
-    errors.allergenFoodId = 'Chỉ quy tắc ALLERGEN mới được gắn thực phẩm hoặc nhóm dị ứng.';
+    errors.allergenFoodId = 'Chỉ quy tắc dị ứng mới gắn thực phẩm hoặc nhóm gây dị ứng.';
   }
   return errors;
 }
@@ -143,10 +182,10 @@ export function validateConversionDraft(input: {
 }): Readonly<Record<string, string>> {
   const errors: Record<string, string> = {};
   if (!input.fromUnitId.trim()) {
-    errors.fromUnitId = 'Vui lòng chọn đơn vị nguồn.';
+    errors.fromUnitId = 'Chọn đơn vị cần quy đổi.';
   }
   if (!input.toUnitId.trim()) {
-    errors.toUnitId = 'Vui lòng chọn đơn vị đích.';
+    errors.toUnitId = 'Chọn đơn vị chuẩn.';
   }
   if (
     input.fromUnitId.trim() &&
@@ -154,7 +193,7 @@ export function validateConversionDraft(input: {
     input.fromUnitId.trim() === input.toUnitId.trim() &&
     Number(input.factor.trim()) !== 1
   ) {
-    errors.factor = 'Quy đổi đồng nhất (cùng đơn vị nguồn và đích) bắt buộc có hệ số bằng 1.';
+    errors.factor = 'Quy đổi một đơn vị sang chính nó thì hệ số phải bằng 1.';
   }
   const factorErr = validatePositiveDecimalInput(input.factor, 'Hệ số quy đổi');
   if (factorErr) {
@@ -168,50 +207,87 @@ export function validateLibraryRecipeDraft(
 ): Readonly<Record<string, string>> {
   const errors: Record<string, string> = {};
   if (draft.title.trim().length === 0) {
-    errors.title = 'Tên công thức không được để trống.';
+    errors.title = 'Nhập tên công thức.';
   }
   const servingsErr = validatePositiveDecimalInput(draft.baseServings, 'Khẩu phần gốc');
   if (servingsErr) {
     errors.baseServings = servingsErr;
   }
   if (draft.ingredients.length === 0) {
-    errors.ingredients = 'Công thức phải có ít nhất 1 nguyên liệu.';
+    errors.ingredients = 'Công thức cần ít nhất 1 nguyên liệu.';
   } else {
     draft.ingredients.forEach((ing, idx) => {
       if (!ing.foodId.trim()) {
-        errors[`ingredients[${idx}].foodId`] = 'Thiếu mã thực phẩm.';
+        errors[`ingredients[${idx}].foodId`] = `Chọn thực phẩm ở nguyên liệu ${idx + 1}.`;
       }
       if (!ing.conversionId.trim()) {
-        errors[`ingredients[${idx}].conversionId`] = 'Thiếu mã quy đổi đơn vị.';
+        errors[`ingredients[${idx}].conversionId`] = `Chọn đơn vị ở nguyên liệu ${idx + 1}.`;
       }
-      const qErr = validatePositiveDecimalInput(ing.quantity, `Định lượng dòng ${idx + 1}`);
+      const qErr = validatePositiveDecimalInput(ing.quantity, `Lượng ở nguyên liệu ${idx + 1}`);
       if (qErr) {
         errors[`ingredients[${idx}].quantity`] = qErr;
       }
     });
   }
   if (draft.steps.length === 0) {
-    errors.steps = 'Công thức phải có ít nhất 1 bước thực hiện.';
+    errors.steps = 'Công thức cần ít nhất 1 bước làm.';
   } else {
     draft.steps.forEach((step, idx) => {
       if (step.instruction.trim().length === 0) {
-        errors[`steps[${idx}].instruction`] = `Bước ${idx + 1} không được để trống.`;
+        errors[`steps[${idx}].instruction`] = `Bước ${idx + 1} chưa có nội dung.`;
       }
     });
   }
   return errors;
 }
 
+/** Câu báo hiện trong khung chi tiết vừa vẽ lại (sau 409 khung cũ đã bị gỡ). */
+interface DetailNotice {
+  readonly kind: 'error' | 'warn';
+  readonly text: string;
+}
+
+function isConflict(error: unknown): boolean {
+  return error instanceof ApiHttpError && error.status === 409;
+}
+
+/** 409 vì mục còn nơi dùng (máy chủ trả mã REFERENCED); 409 khác là xung đột phiên bản. */
+function isReferenced(error: unknown): boolean {
+  return isConflict(error) && (error as ApiHttpError).code === 'REFERENCED';
+}
+
+function conflictNotice(error: unknown, fallback: string): DetailNotice {
+  return { kind: 'warn', text: adminErrorText(error, fallback) ?? fallback };
+}
+
+/**
+ * Lời nhắc trong bản xem trước, dựng ở máy khách theo loại (AC-12: không hiện câu của máy chủ).
+ */
+export function catalogPreviewNotes(
+  slug: CatalogTypeSlugDto,
+  storageGuide: string,
+  safetyReviewed: boolean
+): string[] {
+  const notes: string[] = [];
+  if ((slug === 'food' || slug === 'category') && storageGuide.trim()) {
+    notes.push('Cách bảo quản chỉ để tham khảo, không tự đổi hạn dùng của đồ đã có trong tủ lạnh.');
+  }
+  if (slug === 'food' && !safetyReviewed) {
+    notes.push('Thực phẩm này chưa được đánh dấu đã kiểm tra an toàn dị ứng.');
+  }
+  return notes;
+}
+
 export interface Ui17MountOptions {
   readonly container: HTMLElement;
   readonly api: ApiClient;
-  readonly onOpenModeration?: () => void;
 }
 
 export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
-  const { container, api, onOpenModeration } = options;
+  const { container, api } = options;
   let disposed = false;
   let activeModal: ModalDialogHandle | null = null;
+  let closeConfirm: (() => void) | null = null;
 
   let activeTab: Ui17Tab = 'food';
   let searchQuery = '';
@@ -223,20 +299,30 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
   let catalogItems: readonly CatalogRecordDetailDto[] = [];
   let selectedCatalog: CatalogRecordDetailDto | null = null;
   let catalogPreview: CatalogPreviewResultDto | null = null;
-  let offerDeactivateCatalog: CatalogRecordDetailDto | null = null;
 
   let recipeItems: readonly RecipeLibrarySummaryDto[] = [];
   let selectedRecipe: RecipeLibraryDetailDto | null = null;
   let recipePreview: RecipeLibraryPreviewResultDto | null = null;
-  let offerDeactivateRecipe: RecipeLibraryDetailDto | null = null;
 
-  // Reference options loaded from admin catalog APIs so forms use <select> instead of raw UUID inputs (F1-05)
+  // Danh mục tham chiếu cho các ô chọn (chọn theo tên, không gõ mã) (F1-05)
   let refCategories: readonly CatalogRecordDetailDto[] = [];
   let refUnits: readonly CatalogRecordDetailDto[] = [];
   let refFoods: readonly CatalogRecordDetailDto[] = [];
   let refConversions: readonly CatalogRecordDetailDto[] = [];
   let refDietaryRules: readonly CatalogRecordDetailDto[] = [];
   let referenceSyncListeners: Array<() => void> = [];
+
+  const addBtn = createButton('', { kind: 'secondary', icon: 'plus', onClick: () => openCreate() });
+  const addLabel = createEl('span', {}, '');
+  addBtn.appendChild(addLabel);
+
+  const page = createAdminPage({
+    title: 'Dữ liệu nền',
+    action: addBtn,
+    emptyDetail: 'Chọn một dòng để sửa.'
+  });
+  clearChildren(container);
+  container.appendChild(page.root);
 
   async function loadReferenceOptions(): Promise<void> {
     const [cats, units, foods, convs, rules] = await Promise.all([
@@ -255,10 +341,12 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
     for (const listener of [...referenceSyncListeners]) {
       listener();
     }
+    // Tên nhóm / đơn vị trong bảng lấy từ danh mục tham chiếu.
+    if (activeTab === 'food' || activeTab === 'conversion') renderList();
   }
 
   function formatCatalogOptionLabel(rec: CatalogRecordDetailDto): string {
-    const suffix = rec.status === 'INACTIVE' ? ' [Đã ngừng]' : '';
+    const suffix = rec.status === 'INACTIVE' ? ' · đã ngừng' : '';
     if (rec.code && rec.code !== rec.name) {
       return `${rec.name} (${rec.code})${suffix}`;
     }
@@ -273,33 +361,22 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
   ): void {
     clearChildren(sel);
     sel.appendChild(
-      createEl(
-        'option',
-        { attrs: { value: '', selected: currentValue === '' ? true : undefined } },
-        emptyLabel
-      )
+      createEl('option', { attrs: { value: '', selected: currentValue === '' ? true : undefined } }, emptyLabel)
     );
     let hasMatched = currentValue === '';
     for (const rec of records) {
-      const val = rec.ref.id;
-      const isSelected = val === currentValue;
+      const isSelected = rec.ref.id === currentValue;
       if (isSelected) hasMatched = true;
       sel.appendChild(
         createEl(
           'option',
-          { attrs: { value: val, selected: isSelected ? true : undefined } },
+          { attrs: { value: rec.ref.id, selected: isSelected ? true : undefined } },
           formatCatalogOptionLabel(rec)
         )
       );
     }
     if (!hasMatched && currentValue) {
-      sel.appendChild(
-        createEl(
-          'option',
-          { attrs: { value: currentValue, selected: true } },
-          `Mục hiện tại (#${currentValue.slice(0, 8)})`
-        )
-      );
+      sel.appendChild(createEl('option', { attrs: { value: currentValue, selected: true } }, 'Mục đang chọn'));
     }
     sel.value = currentValue;
   }
@@ -317,13 +394,9 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
       className: 'input',
       attrs: params.ariaLabel ? { 'aria-label': params.ariaLabel } : undefined,
       on: params.onChange
-        ? {
-            change: (e) => {
-              params.onChange!((e.target as HTMLSelectElement).value);
-            }
-          }
+        ? { change: (e) => params.onChange!((e.target as HTMLSelectElement).value) }
         : undefined
-    }) as HTMLSelectElement;
+    });
     populateCatalogRefSelect(sel, params.getRecords(), params.currentValue, params.emptyLabel);
     referenceSyncListeners.push(() => {
       populateCatalogRefSelect(sel, params.getRecords(), sel.value, params.emptyLabel);
@@ -331,470 +404,282 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
     return sel;
   }
 
-  const statusSlot = createEl('div');
-  const tabsSlot = createEl('div');
-  const filterSlot = createEl('div');
-  const listSlot = createEl('div');
-  const detailSlot = createEl('div');
-
-  const headerActions: HTMLElement[] = [];
-  if (onOpenModeration) {
-    headerActions.push(
-      createEl(
-        'button',
-        {
-          className: 'btn control',
-          attrs: { type: 'button' },
-          on: { click: () => onOpenModeration() }
-        },
-        createIcon('shield-check', 'sm'),
-        'Mở Kiểm duyệt'
-      )
-    );
-  }
-
-  clearChildren(container);
-  container.appendChild(
-    createEl(
-      'div',
-      { className: 'stack-lg' },
-      createPageHeader({
-        title: 'Dữ liệu nền & Thư viện công thức',
-        subtitle: 'Chuẩn hóa danh mục dùng chung và quản lý phiên bản công thức thư viện.',
-        note: 'Mục đã được sử dụng chỉ ngừng dùng (INACTIVE); không xóa khỏi lịch sử.',
-        actions: headerActions
-      }),
-      statusSlot,
-      tabsSlot,
-      filterSlot,
-      createEl('div', { className: 'panel-grid' }, listSlot, detailSlot)
-    )
-  );
-
-  function closeModal(): void {
+  function closeOverlays(): void {
     activeModal?.close(false);
     activeModal = null;
+    closeConfirm?.();
+    closeConfirm = null;
   }
 
-  function showStatus(
-    kind: 'info' | 'success' | 'warn' | 'error',
-    message: string,
-    extraNode?: HTMLElement
-  ): void {
-    clearChildren(statusSlot);
-    const banner = createBanner(kind, message);
-    statusSlot.appendChild(banner);
-    if (extraNode) {
-      statusSlot.appendChild(createEl('div', { className: 'actions' }, extraNode));
-    }
-    if (kind === 'error' || kind === 'warn') {
-      focusElement(banner);
-    }
+  function nameOf(records: readonly CatalogRecordDetailDto[], id: string): string {
+    return records.find((r) => r.ref.id === id)?.name ?? '';
   }
 
-  function handleActionError(error: unknown, fallbackMessage: string): void {
-    if (error instanceof ApiHttpError) {
-      if (error.status === 401) {
-        return;
-      }
-      if (error.status === 422 && error.fieldErrors.length > 0) {
-        const details = error.fieldErrors.map((f) => `${f.field}: ${f.message}`).join(' | ');
-        showStatus('error', `${error.message} (${details})`);
-        return;
-      }
-      showStatus('error', error.message);
-      return;
-    }
-    showStatus('error', error instanceof Error ? error.message : fallbackMessage);
+  function conversionTitle(item: CatalogRecordDetailDto): string {
+    if (!('factor' in item)) return item.name;
+    const conv = item as CatalogConversionDetailDto;
+    const from = nameOf(refUnits, conv.fromUnitId);
+    const to = nameOf(refUnits, conv.toUnitId);
+    return from && to ? `1 ${from} = ${conv.factor} ${to}` : item.name;
   }
+
+  function recordTitle(item: CatalogRecordDetailDto): string {
+    return item.ref.type === 'CONVERSION' ? conversionTitle(item) : item.name;
+  }
+
+  function statusCell(status: CatalogStatusDto): HTMLElement {
+    return createStatusCell(status === 'ACTIVE' ? 'ok' : 'later', catalogStatusLabel(status));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tab, công cụ, danh sách
+  // ---------------------------------------------------------------------------
 
   function renderTabs(): void {
-    clearChildren(tabsSlot);
-    const tabBar = createEl('div', {
-      className: 'tabs',
-      attrs: { role: 'tablist', 'aria-label': 'Nhóm dữ liệu nền' }
-    });
-    for (const tab of UI17_TABS) {
-      const isSelected = activeTab === tab.id;
-      tabBar.appendChild(
-        createEl(
-          'button',
+    clearChildren(page.tabs);
+    page.tabs.appendChild(
+      createAdminTabs(UI17_TABS, activeTab, 'Loại dữ liệu', (id) => {
+        if (id === activeTab) return;
+        activeTab = id;
+        currentPage = 1;
+        selectedCatalog = null;
+        selectedRecipe = null;
+        catalogPreview = null;
+        recipePreview = null;
+        clearChildren(page.flash);
+        page.detail.close();
+        renderTabs();
+        renderTools();
+        void loadList(1);
+      })
+    );
+    addLabel.textContent = `Thêm ${TAB_NOUN[activeTab]}`;
+  }
+
+  function renderTools(): void {
+    clearChildren(page.tools);
+    page.tools.appendChild(
+      createAdminTools({
+        search: {
+          id: 'ui17-search-q',
+          placeholder: activeTab === 'library' ? 'Tìm công thức' : `Tìm ${TAB_NOUN[activeTab]}`,
+          value: searchQuery
+        },
+        filters: [
           {
-            className: 'tab-btn',
-            attrs: {
-              type: 'button',
-              role: 'tab',
-              'aria-selected': isSelected ? 'true' : 'false'
-            },
-            on: {
-              click: () => {
-                if (activeTab !== tab.id) {
-                  activeTab = tab.id;
-                  currentPage = 1;
-                  selectedCatalog = null;
-                  selectedRecipe = null;
-                  catalogPreview = null;
-                  recipePreview = null;
-                  offerDeactivateCatalog = null;
-                  offerDeactivateRecipe = null;
-                  clearChildren(statusSlot);
-                  renderTabs();
-                  renderFilters();
-                  void loadList(1);
-                }
-              }
-            }
-          },
-          tab.label
-        )
-      );
-    }
-    tabsSlot.appendChild(tabBar);
-  }
-
-  function renderFilters(): void {
-    clearChildren(filterSlot);
-    const qInput = createEl('input', {
-      id: 'ui17-search-q',
-      className: 'input',
-      attrs: { type: 'search', value: searchQuery, placeholder: 'Tìm theo mã hoặc tên…' }
-    }) as HTMLInputElement;
-    const statusSelect = createEl(
-      'select',
-      { id: 'ui17-filter-status', className: 'input' },
-      createEl('option', { attrs: { value: '' } }, 'Tất cả trạng thái'),
-      createEl('option', { attrs: { value: 'ACTIVE' } }, 'Đang sử dụng'),
-      createEl('option', { attrs: { value: 'INACTIVE' } }, 'Đã ngừng')
-    ) as HTMLSelectElement;
-    statusSelect.value = statusFilter;
-
-    const addBtn = createEl(
-      'button',
-      {
-        className: 'btn control',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            if (activeTab === 'library') {
-              selectedRecipe = null;
-              recipePreview = null;
-              offerDeactivateRecipe = null;
-              renderRecipeTable();
-              renderRecipeEditor(null);
-            } else {
-              selectedCatalog = null;
-              catalogPreview = null;
-              offerDeactivateCatalog = null;
-              renderCatalogTable(activeTab);
-              renderCatalogEditor(activeTab, null);
-            }
+            id: 'ui17-filter-status',
+            label: 'Lọc',
+            value: statusFilter,
+            options: [
+              { value: '', label: 'Mọi trạng thái' },
+              { value: 'ACTIVE', label: 'Đang sử dụng' },
+              { value: 'INACTIVE', label: 'Đã ngừng' }
+            ]
           }
+        ],
+        onApply: ({ q, filters }) => {
+          searchQuery = q;
+          statusFilter = (filters[0] ?? '') as '' | CatalogStatusDto;
+          void loadList(1);
         }
-      },
-      createIcon('plus', 'sm'),
-      activeTab === 'library' ? 'Thêm công thức thư viện' : 'Thêm mới'
-    );
-
-    const form = createEl(
-      'form',
-      {
-        className: 'fridge-toolbar',
-        on: {
-          submit: (e) => {
-            e.preventDefault();
-            searchQuery = qInput.value.trim();
-            statusFilter = statusSelect.value as '' | CatalogStatusDto;
-            void loadList(1);
-          }
-        }
-      },
-      createEl(
-        'div',
-        { className: 'search-wrap' },
-        createEl('span', { className: 'search-wrap__icon' }, createIcon('search', 'sm')),
-        qInput
-      ),
-      createEl(
-        'div',
-        { className: 'actions' },
-        statusSelect,
-        createEl(
-          'button',
-          { className: 'btn btn--primary control primary', attrs: { type: 'submit' } },
-          'Lọc'
-        ),
-        addBtn
-      )
-    );
-
-    filterSlot.appendChild(createCard({ body: form }));
-  }
-
-  async function loadList(page = currentPage): Promise<void> {
-    currentPage = page;
-    clearChildren(listSlot);
-    listSlot.appendChild(createSkeletonPlaceholder('Đang tải dữ liệu nền…', 4));
-
-    try {
-      if (activeTab === 'library') {
-        const res = await api.listAdminRecipes({
-          q: searchQuery || undefined,
-          status: statusFilter || undefined,
-          page: currentPage,
-          pageSize: 20
-        });
-        if (disposed) return;
-        recipeItems = res.items;
-        currentPage = res.page;
-        pageSize = res.pageSize;
-        totalItems = res.total;
-        renderRecipeTable();
-        if (!selectedRecipe) {
-          renderRecipeEditor(null);
-        }
-      } else {
-        const res = await api.listAdminCatalog(activeTab, {
-          q: searchQuery || undefined,
-          status: statusFilter || undefined,
-          page: currentPage,
-          pageSize: 20
-        });
-        if (disposed) return;
-        catalogItems = res.items;
-        currentPage = res.page;
-        pageSize = res.pageSize;
-        totalItems = res.total;
-        renderCatalogTable(activeTab);
-        if (!selectedCatalog) {
-          renderCatalogEditor(activeTab, null);
-        }
-      }
-    } catch (error) {
-      if (disposed) return;
-      clearChildren(listSlot);
-      handleActionError(error, 'Không tải được danh sách dữ liệu nền.');
-    }
-  }
-
-  function buildPagination(): HTMLElement | null {
-    return createPaginationBar({
-      page: currentPage,
-      pageSize,
-      total: totalItems,
-      onPageChange: (nextPage) => {
-        void loadList(nextPage);
-      }
-    });
-  }
-
-  function renderCatalogTable(slug: CatalogTypeSlugDto): void {
-    clearChildren(listSlot);
-    const tabLabel = UI17_TABS.find((t) => t.id === slug)?.label ?? slug;
-
-    if (catalogItems.length === 0) {
-      listSlot.appendChild(
-        createCard({
-          title: `Danh sách ${tabLabel}`,
-          body: createEmptyState({
-            icon: 'database',
-            title: 'Chưa có bản ghi phù hợp',
-            description: 'Thử nới lỏng bộ lọc tìm kiếm hoặc tạo mới bản ghi ở khung bên phải.'
-          })
-        })
-      );
-      return;
-    }
-
-    const tbody = createEl('tbody');
-    for (const item of catalogItems) {
-      const isSelected = selectedCatalog?.ref.id === item.ref.id;
-      const primaryText =
-        'factor' in item
-          ? `${item.code} (x${item.factor} · Rev ${item.revisionNo})`
-          : item.name;
-      const secondaryText = 'factor' in item ? `Mã quy đổi: ${item.code}` : `Mã: ${item.code}`;
-      tbody.appendChild(
-        createEl(
-          'tr',
-          { className: isSelected ? 'admin-row--selected' : '' },
-          createEl(
-            'td',
-            { attrs: { 'data-label': 'Dữ liệu' } },
-            createEl('div', { className: 'list-title-cell' },
-              createEl('strong', {}, primaryText),
-              createEl('span', { className: 'field-hint' }, secondaryText)
-            )
-          ),
-          createEl('td', { attrs: { 'data-label': 'Phiên bản' }, className: 'tabular' }, `v${item.version}`),
-          createEl(
-            'td',
-            { attrs: { 'data-label': 'Trạng thái' } },
-            createBadge(catalogStatusLabel(item.status), item.status === 'ACTIVE' ? 'ok' : 'muted')
-          ),
-          createEl(
-            'td',
-            { attrs: { 'data-label': 'Thao tác' } },
-            createEl(
-              'button',
-              {
-                className: isSelected ? 'btn btn--primary control primary' : 'btn control',
-                attrs: { type: 'button' },
-                on: {
-                  click: () => {
-                    void openCatalogDetail(slug, item.ref.id);
-                  }
-                }
-              },
-              isSelected ? 'Đang xem' : 'Chi tiết'
-            )
-          )
-        )
-      );
-    }
-
-    const table = createEl(
-      'table',
-      { className: 'data-table' },
-      createEl(
-        'thead',
-        {},
-        createEl(
-          'tr',
-          {},
-          createEl('th', { attrs: { scope: 'col' } }, 'Dữ liệu'),
-          createEl('th', { attrs: { scope: 'col' } }, 'Phiên bản'),
-          createEl('th', { attrs: { scope: 'col' } }, 'Trạng thái'),
-          createEl('th', { attrs: { scope: 'col' } }, 'Thao tác')
-        )
-      ),
-      tbody
-    );
-
-    listSlot.appendChild(
-      createCard({
-        title: `Danh sách ${tabLabel}`,
-        headerRight: createBadge(`${totalItems} mục`, 'info'),
-        body: table,
-        footer: buildPagination()
       })
     );
   }
 
-  async function openCatalogDetail(slug: CatalogTypeSlugDto, id: string): Promise<void> {
+  async function loadList(nextPage = currentPage): Promise<void> {
+    currentPage = nextPage;
+    clearChildren(page.list);
+    page.list.appendChild(createSkeletonPlaceholder('Đang tải…', 4));
     try {
-      const detail = await api.getAdminCatalogRecord(slug, id);
-      if (disposed) return;
-      selectedCatalog = detail;
-      catalogPreview = null;
-      offerDeactivateCatalog = null;
-      renderCatalogTable(slug);
-      renderCatalogEditor(slug, detail);
+      const query = {
+        q: searchQuery || undefined,
+        status: statusFilter || undefined,
+        page: currentPage,
+        pageSize: 20
+      };
+      if (activeTab === 'library') {
+        const res = await api.listAdminRecipes(query);
+        if (disposed || activeTab !== 'library') return;
+        recipeItems = res.items;
+        currentPage = res.page;
+        pageSize = res.pageSize;
+        totalItems = res.total;
+      } else {
+        const slug = activeTab;
+        const res = await api.listAdminCatalog(slug, query);
+        if (disposed || activeTab !== slug) return;
+        catalogItems = res.items;
+        currentPage = res.page;
+        pageSize = res.pageSize;
+        totalItems = res.total;
+      }
+      renderList();
     } catch (error) {
       if (disposed) return;
-      handleActionError(error, 'Không tải được chi tiết bản ghi.');
+      clearChildren(page.list);
+      const text = adminErrorText(error, 'Chưa tải được danh sách.');
+      if (text) showAdminFlash(page.flash, 'error', text);
     }
   }
 
-  function openDeactivateDialog(
-    title: string,
-    onConfirm: (reason: string) => Promise<void>,
-    triggerEl?: HTMLElement
-  ): void {
-    closeModal();
-    const reasonInput = createEl('textarea', {
-      id: 'ui17-deactivate-reason',
-      className: 'input',
-      attrs: { rows: '3', placeholder: 'Nhập lý do ngừng sử dụng (bắt buộc)…', required: true }
-    }) as HTMLTextAreaElement;
-    const errorSlot = createEl('div');
-    const body = createEl(
-      'div',
-      { className: 'stack-md' },
-      createEl(
-        'p',
-        { className: 'note' },
-        'Mục sẽ chuyển sang trạng thái Đã ngừng (INACTIVE); dữ liệu lịch sử đã tham chiếu vẫn giữ nguyên.'
-      ),
-      errorSlot,
-      createEl(
-        'div',
-        { className: 'field-group' },
-        createEl('label', { attrs: { for: 'ui17-deactivate-reason' } }, 'Lý do ngừng sử dụng'),
-        reasonInput
-      )
+  function renderList(): void {
+    clearChildren(page.list);
+    const rows: AdminRow[] =
+      activeTab === 'library' ? recipeItems.map(recipeRow) : catalogItems.map(catalogRow);
+    if (rows.length === 0) {
+      page.list.appendChild(
+        createEmptyRow(searchQuery || statusFilter ? 'Không có mục nào khớp.' : 'Chưa có mục nào.')
+      );
+      return;
+    }
+    page.list.appendChild(
+      createAdminTable({
+        caption: `Danh sách ${UI17_TABS.find((t) => t.id === activeTab)?.label.toLowerCase() ?? ''}`,
+        columns: columnsFor(activeTab),
+        rows
+      })
     );
-    const submitBtn = createEl(
-      'button',
-      {
-        className: 'btn btn--primary control primary',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            const reason = reasonInput.value.trim();
-            if (!reason) {
-              clearChildren(errorSlot);
-              errorSlot.appendChild(createBanner('error', 'Vui lòng nhập lý do ngừng sử dụng.'));
-              focusElement(reasonInput);
-              return;
-            }
-            submitBtn.disabled = true;
-            cancelBtn.disabled = true;
-            activeModal?.setBusy(true);
-            void onConfirm(reason).finally(() => {
-              activeModal?.setBusy(false);
-              submitBtn.disabled = false;
-              cancelBtn.disabled = false;
-            });
-          }
-        }
-      },
-      'Xác nhận ngừng sử dụng'
-    ) as HTMLButtonElement;
-    const cancelBtn = createEl(
-      'button',
-      {
-        className: 'btn control',
-        attrs: { type: 'button' },
-        on: { click: () => closeModal() }
-      },
-      'Hủy'
-    ) as HTMLButtonElement;
-    activeModal = openModalDialog({ title, triggerEl });
-    activeModal.body.appendChild(body);
-    activeModal.body.appendChild(
-      createEl('div', { className: 'actions dialog__actions' }, cancelBtn, submitBtn)
-    );
-    focusElement(reasonInput);
+    const pager = createPaginationBar({
+      page: currentPage,
+      pageSize,
+      total: totalItems,
+      onPageChange: (next) => void loadList(next)
+    });
+    if (pager) page.list.appendChild(pager);
   }
+
+  function columnsFor(tab: Ui17Tab): { label: string; minor?: boolean }[] {
+    switch (tab) {
+      case 'food':
+        return [{ label: 'Tên' }, { label: 'Nhóm' }, { label: 'Bảo quản', minor: true }, { label: 'Trạng thái', minor: true }];
+      case 'category':
+        return [{ label: 'Tên' }, { label: 'Bảo quản', minor: true }, { label: 'Trạng thái' }];
+      case 'unit':
+        return [{ label: 'Tên' }, { label: 'Loại' }, { label: 'Trạng thái', minor: true }];
+      case 'conversion':
+        return [{ label: 'Quy đổi' }, { label: 'Trạng thái' }];
+      case 'dietary-rule':
+        return [{ label: 'Tên' }, { label: 'Loại' }, { label: 'Trạng thái', minor: true }];
+      case 'library':
+        return [{ label: 'Tên món' }, { label: 'Trạng thái' }];
+    }
+  }
+
+  function catalogRow(item: CatalogRecordDetailDto): AdminRow {
+    let cells: (string | HTMLElement)[] = [];
+    if (item.ref.type === 'FOOD') {
+      const food = item as CatalogFoodDetailDto;
+      cells = [nameOf(refCategories, food.categoryId), food.storageGuide ?? '', statusCell(item.status)];
+    } else if (item.ref.type === 'CATEGORY') {
+      cells = ['storageGuide' in item ? (item.storageGuide ?? '') : '', statusCell(item.status)];
+    } else if (item.ref.type === 'UNIT') {
+      cells = [dimensionLabel((item as CatalogUnitDetailDto).dimensionCode), statusCell(item.status)];
+    } else if (item.ref.type === 'CONVERSION') {
+      cells = [statusCell(item.status)];
+    } else {
+      const rule = item as CatalogDietaryRuleDetailDto;
+      cells = [
+        DIETARY_RULE_KIND_OPTIONS.find((o) => o.value === rule.ruleKind)?.label ?? '',
+        statusCell(item.status)
+      ];
+    }
+    return {
+      key: item.ref.id,
+      title: recordTitle(item),
+      sub: item.ref.type === 'CONVERSION' ? undefined : `Mã ${item.code}`,
+      cells,
+      selected: selectedCatalog?.ref.id === item.ref.id,
+      onOpen: () => void openCatalogDetail(item.ref.id)
+    };
+  }
+
+  function recipeRow(item: RecipeLibrarySummaryDto): AdminRow {
+    return {
+      key: item.recipeId,
+      title: item.title,
+      sub: item.revisionNo > 1 ? `Đã sửa ${item.revisionNo - 1} lần` : undefined,
+      cells: [statusCell(item.status as CatalogStatusDto)],
+      selected: selectedRecipe?.recipeId === item.recipeId,
+      onOpen: () => void openRecipeDetail(item.recipeId)
+    };
+  }
+
+  function openCreate(): void {
+    clearChildren(page.flash);
+    if (activeTab === 'library') {
+      selectedRecipe = null;
+      recipePreview = null;
+      renderList();
+      renderRecipeEditor(null);
+    } else {
+      selectedCatalog = null;
+      catalogPreview = null;
+      renderList();
+      renderCatalogEditor(activeTab, null);
+    }
+  }
+
+  function onDetailClosed(): void {
+    referenceSyncListeners = [];
+    selectedCatalog = null;
+    selectedRecipe = null;
+    catalogPreview = null;
+    recipePreview = null;
+    if (!disposed) renderList();
+  }
+
+  async function openCatalogDetail(id: string): Promise<void> {
+    if (activeTab === 'library') return;
+    const slug = activeTab;
+    try {
+      const detail = await api.getAdminCatalogRecord(slug, id);
+      if (disposed || activeTab !== slug) return;
+      selectedCatalog = detail;
+      catalogPreview = null;
+      renderList();
+      renderCatalogEditor(slug, detail);
+    } catch (error) {
+      if (disposed) return;
+      const text = adminErrorText(error, 'Chưa mở được mục này.');
+      if (text) showAdminFlash(page.flash, 'error', text);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Khung sửa danh mục
+  // ---------------------------------------------------------------------------
 
   function renderCatalogEditor(
     slug: CatalogTypeSlugDto,
-    record: CatalogRecordDetailDto | null
+    record: CatalogRecordDetailDto | null,
+    notice?: DetailNotice
   ): void {
     referenceSyncListeners = [];
-    clearChildren(detailSlot);
     const isEdit = record !== null;
-    const tabLabel = UI17_TABS.find((t) => t.id === slug)?.label ?? slug;
-    const heading = isEdit ? `Chi tiết ${record.code}` : `Tạo mới · ${tabLabel}`;
+    const noun = TAB_NOUN[slug];
+    const formFlash = createEl('div', { className: 'adm-detail__flash' });
+    const showFormError = (error: unknown, fallback: string): void => {
+      const text = adminErrorText(error, fallback);
+      if (text) showAdminFlash(formFlash, 'error', text);
+    };
 
     const codeInput = createEl('input', {
       id: 'ui17-cat-code',
       className: 'input',
-      attrs: { type: 'text', value: record?.code ?? '', placeholder: 'Mã chuẩn (vd: TOMATO)' }
-    }) as HTMLInputElement;
+      attrs: { type: 'text', value: record?.code ?? '', placeholder: 'Ví dụ: RAU_MUONG' }
+    });
     const nameInput = createEl('input', {
       id: 'ui17-cat-name',
       className: 'input',
-      attrs: { type: 'text', value: record?.name ?? '', placeholder: 'Tên hiển thị' }
-    }) as HTMLInputElement;
+      attrs: { type: 'text', value: record?.name ?? '' }
+    });
 
-    const initialCategoryId =
-      record?.ref.type === 'FOOD' ? (record as CatalogFoodDetailDto).categoryId : '';
+    const initialCategoryId = record?.ref.type === 'FOOD' ? (record as CatalogFoodDetailDto).categoryId : '';
     const categoryIdInput = createCatalogRefSelect({
       id: 'ui17-cat-category-id',
       getRecords: () => refCategories,
       currentValue: initialCategoryId,
-      emptyLabel: '— Chọn nhóm thực phẩm —'
+      emptyLabel: 'Chọn nhóm thực phẩm'
     });
     const storageGuideInput = createEl('input', {
       id: 'ui17-cat-storage-guide',
@@ -802,84 +687,71 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
       attrs: {
         type: 'text',
         value: record && 'storageGuide' in record ? (record.storageGuide ?? '') : '',
-        placeholder: 'Hướng dẫn bảo quản (tùy chọn)'
+        placeholder: 'Ví dụ: Bọc giấy ẩm, để ngăn rau'
       }
-    }) as HTMLInputElement;
-    const safetyReviewedInput = createEl('input', {
-      id: 'ui17-cat-safety',
-      attrs: { type: 'checkbox' }
-    }) as HTMLInputElement;
+    });
+    const safetyReviewedInput = createEl('input', { id: 'ui17-cat-safety', attrs: { type: 'checkbox' } });
     if (record?.ref.type === 'FOOD') {
       safetyReviewedInput.checked = (record as CatalogFoodDetailDto).safetyReviewed;
     }
 
-    const dimensionCodeInput = createEl('input', {
-      id: 'ui17-cat-dimension',
-      className: 'input',
-      attrs: {
-        type: 'text',
-        value: record?.ref.type === 'UNIT' ? (record as CatalogUnitDetailDto).dimensionCode : 'MASS',
-        placeholder: 'MASS | VOLUME | COUNT_*'
-      }
-    }) as HTMLInputElement;
+    const previousDimension = record?.ref.type === 'UNIT' ? (record as CatalogUnitDetailDto).dimensionCode : null;
+    const dimensionSelect = createEl(
+      'select',
+      { id: 'ui17-cat-dimension', className: 'input' },
+      ...DIMENSION_OPTIONS.map((o) => createEl('option', { attrs: { value: o.value } }, o.label))
+    );
+    dimensionSelect.value =
+      previousDimension === 'MASS' || previousDimension === 'VOLUME'
+        ? previousDimension
+        : previousDimension
+          ? 'COUNT'
+          : 'MASS';
 
-    const initialFromUnitId =
-      record?.ref.type === 'CONVERSION' ? (record as CatalogConversionDetailDto).fromUnitId : '';
+    const initialFromUnitId = record?.ref.type === 'CONVERSION' ? (record as CatalogConversionDetailDto).fromUnitId : '';
     const fromUnitInput = createCatalogRefSelect({
       id: 'ui17-conv-from',
       getRecords: () => refUnits,
       currentValue: initialFromUnitId,
-      emptyLabel: '— Chọn đơn vị nguồn —'
+      emptyLabel: 'Chọn đơn vị'
     });
-    const initialToUnitId =
-      record?.ref.type === 'CONVERSION' ? (record as CatalogConversionDetailDto).toUnitId : '';
+    const initialToUnitId = record?.ref.type === 'CONVERSION' ? (record as CatalogConversionDetailDto).toUnitId : '';
     const toUnitInput = createCatalogRefSelect({
       id: 'ui17-conv-to',
       getRecords: () => refUnits,
       currentValue: initialToUnitId,
-      emptyLabel: '— Chọn đơn vị đích —'
+      emptyLabel: 'Chọn đơn vị chuẩn'
     });
     const factorInput = createEl('input', {
       id: 'ui17-conv-factor',
       className: 'input',
       attrs: {
         type: 'text',
-        value: record?.ref.type === 'CONVERSION' ? (record as CatalogConversionDetailDto).factor : '1',
-        placeholder: 'Hệ số dương (vd: 1000)'
+        inputmode: 'decimal',
+        value: record?.ref.type === 'CONVERSION' ? (record as CatalogConversionDetailDto).factor : '1'
       }
-    }) as HTMLInputElement;
+    });
 
     const ruleKindSelect = createEl(
       'select',
       { id: 'ui17-rule-kind', className: 'input' },
-      ...DIETARY_RULE_KIND_OPTIONS.map((opt) =>
-        createEl('option', { attrs: { value: opt.value } }, opt.label)
-      )
-    ) as HTMLSelectElement;
-    if (record?.ref.type === 'DIETARY_RULE') {
-      ruleKindSelect.value = (record as CatalogDietaryRuleDetailDto).ruleKind;
-    } else {
-      ruleKindSelect.value = 'ALLERGEN';
-    }
-    const initialAllergenFoodId =
-      record?.ref.type === 'DIETARY_RULE'
-        ? ((record as CatalogDietaryRuleDetailDto).allergenFoodId ?? '')
-        : '';
+      ...DIETARY_RULE_KIND_OPTIONS.map((opt) => createEl('option', { attrs: { value: opt.value } }, opt.label))
+    );
+    ruleKindSelect.value =
+      record?.ref.type === 'DIETARY_RULE' ? (record as CatalogDietaryRuleDetailDto).ruleKind : 'ALLERGEN';
     const allergenFoodIdInput = createCatalogRefSelect({
       id: 'ui17-rule-allergen-food',
       getRecords: () => refFoods,
-      currentValue: initialAllergenFoodId,
-      emptyLabel: '— Không chọn thực phẩm gây dị ứng —'
+      currentValue:
+        record?.ref.type === 'DIETARY_RULE' ? ((record as CatalogDietaryRuleDetailDto).allergenFoodId ?? '') : '',
+      emptyLabel: 'Không chọn'
     });
-    const initialAllergenCategoryId =
-      record?.ref.type === 'DIETARY_RULE'
-        ? ((record as CatalogDietaryRuleDetailDto).allergenCategoryId ?? '')
-        : '';
     const allergenCategoryIdInput = createCatalogRefSelect({
       id: 'ui17-rule-allergen-category',
       getRecords: () => refCategories,
-      currentValue: initialAllergenCategoryId,
-      emptyLabel: '— Không chọn nhóm thực phẩm gây dị ứng —'
+      currentValue:
+        record?.ref.type === 'DIETARY_RULE' ? ((record as CatalogDietaryRuleDetailDto).allergenCategoryId ?? '') : '',
+      emptyLabel: 'Không chọn'
     });
     const evaluatorKeyInput = createEl('input', {
       id: 'ui17-rule-eval',
@@ -889,10 +761,9 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
         value:
           record?.ref.type === 'DIETARY_RULE'
             ? ((record as CatalogDietaryRuleDetailDto).evaluatorKey ?? '')
-            : 'ALLERGEN_FOOD',
-        placeholder: 'ALLERGEN_FOOD | ALLERGEN_CATEGORY | DIET_FOOD_RULE | TASTE_FOOD_RULE'
+            : 'ALLERGEN_FOOD'
       }
-    }) as HTMLInputElement;
+    });
 
     interface DraftRuleAssessmentRow {
       ruleId: string;
@@ -907,85 +778,70 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
             evidenceNote: item.evidenceNote ?? ''
           }))
         : [];
-    const ruleAssessmentsContainer = createEl('div', { className: 'stack-sm' });
+    const ruleAssessmentsContainer = createEl('div', { className: 'form' });
 
     const renderFoodRuleAssessmentRows = (): void => {
       clearChildren(ruleAssessmentsContainer);
       if (draftRuleAssessments.length === 0) {
+        ruleAssessmentsContainer.appendChild(createEl('p', { className: 'hint' }, 'Chưa đánh giá theo quy tắc nào.'));
+        return;
+      }
+      draftRuleAssessments.forEach((row, idx) => {
+        const ruleIdSelect = createCatalogRefSelect({
+          ariaLabel: `Quy tắc ${idx + 1}`,
+          getRecords: () => refDietaryRules,
+          currentValue: row.ruleId,
+          emptyLabel: 'Chọn quy tắc',
+          onChange: (val) => {
+            row.ruleId = val;
+          }
+        });
+        const assessmentSelect = createEl(
+          'select',
+          {
+            className: 'input',
+            attrs: { 'aria-label': `Đánh giá ${idx + 1}` },
+            on: {
+              change: (e) => {
+                row.assessment = (e.target as HTMLSelectElement).value as FoodRuleAssessmentDto;
+              }
+            }
+          },
+          ...FOOD_RULE_ASSESSMENT_OPTIONS.map((opt) => createEl('option', { attrs: { value: opt.value } }, opt.label))
+        );
+        assessmentSelect.value = row.assessment;
+        const noteInput = createEl('input', {
+          className: 'input',
+          attrs: {
+            type: 'text',
+            value: row.evidenceNote,
+            placeholder: 'Ghi chú (tuỳ chọn)',
+            'aria-label': `Ghi chú đánh giá ${idx + 1}`
+          },
+          on: {
+            input: (e) => {
+              row.evidenceNote = (e.target as HTMLInputElement).value;
+            }
+          }
+        });
         ruleAssessmentsContainer.appendChild(
           createEl(
-            'p',
-            { className: 'field-hint' },
-            'Chưa có đánh giá quy tắc ăn uống (CONTAINS / COMPATIBLE / INCOMPATIBLE).'
+            'div',
+            { className: 'adm-subrow' },
+            ruleIdSelect,
+            assessmentSelect,
+            noteInput,
+            createButton('Bỏ dòng này', {
+              kind: 'text',
+              small: true,
+              onClick: () => {
+                draftRuleAssessments.splice(idx, 1);
+                renderFoodRuleAssessmentRows();
+              }
+            })
           )
         );
-      } else {
-        draftRuleAssessments.forEach((row, idx) => {
-          const ruleIdSelect = createCatalogRefSelect({
-            ariaLabel: `Quy tắc dòng ${idx + 1}`,
-            getRecords: () => refDietaryRules,
-            currentValue: row.ruleId,
-            emptyLabel: '— Chọn quy tắc ăn uống —',
-            onChange: (val) => {
-              row.ruleId = val;
-            }
-          });
-          const assessmentSelect = createEl(
-            'select',
-            {
-              className: 'input',
-              attrs: { 'aria-label': `Đánh giá quy tắc dòng ${idx + 1}` },
-              on: {
-                change: (e) => {
-                  row.assessment = (e.target as HTMLSelectElement).value as FoodRuleAssessmentDto;
-                }
-              }
-            },
-            ...FOOD_RULE_ASSESSMENT_OPTIONS.map((opt) =>
-              createEl('option', { attrs: { value: opt.value } }, opt.label)
-            )
-          ) as HTMLSelectElement;
-          assessmentSelect.value = row.assessment;
-          const noteInput = createEl('input', {
-            className: 'input',
-            attrs: {
-              type: 'text',
-              value: row.evidenceNote,
-              placeholder: 'Ghi chú bằng chứng (tùy chọn)',
-              'aria-label': `Ghi chú bằng chứng dòng ${idx + 1}`
-            },
-            on: {
-              input: (e) => {
-                row.evidenceNote = (e.target as HTMLInputElement).value;
-              }
-            }
-          }) as HTMLInputElement;
-          const removeRowBtn = createEl(
-            'button',
-            {
-              className: 'btn btn--sm control',
-              attrs: { type: 'button' },
-              on: {
-                click: () => {
-                  draftRuleAssessments.splice(idx, 1);
-                  renderFoodRuleAssessmentRows();
-                }
-              }
-            },
-            'Gỡ'
-          );
-          ruleAssessmentsContainer.appendChild(
-            createEl(
-              'div',
-              { className: 'fields' },
-              ruleIdSelect,
-              assessmentSelect,
-              noteInput,
-              removeRowBtn
-            )
-          );
-        });
-      }
+      });
     };
 
     const buildPayload = (): CatalogCreateInputDto => {
@@ -1010,16 +866,15 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
           categoryId: categoryIdInput.value.trim(),
           storageGuide: storageGuideInput.value.trim() || null,
           safetyReviewed: safetyReviewedInput.checked,
-          ...(cleanedAssessments.length > 0 || record?.ref.type === 'FOOD'
-            ? { ruleAssessments: cleanedAssessments }
-            : {})
+          ...(cleanedAssessments.length > 0 || record?.ref.type === 'FOOD' ? { ruleAssessments: cleanedAssessments } : {})
         };
       }
       if (slug === 'unit') {
+        const kind = dimensionSelect.value;
         return {
           code: codeInput.value.trim(),
           name: nameInput.value.trim(),
-          dimensionCode: dimensionCodeInput.value.trim()
+          dimensionCode: kind === 'COUNT' ? countDimensionCode(codeInput.value.trim(), previousDimension) : kind
         };
       }
       if (slug === 'conversion') {
@@ -1035,193 +890,77 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
         name: nameInput.value.trim(),
         ruleKind,
         allergenFoodId: ruleKind === 'ALLERGEN' ? allergenFoodIdInput.value.trim() || null : null,
-        allergenCategoryId:
-          ruleKind === 'ALLERGEN' ? allergenCategoryIdInput.value.trim() || null : null,
+        allergenCategoryId: ruleKind === 'ALLERGEN' ? allergenCategoryIdInput.value.trim() || null : null,
         evaluatorKey: evaluatorKeyInput.value.trim() || null
       };
     };
 
-    const fieldsBox = createEl('div', { className: 'stack-md' });
+    const fields: HTMLElement[] = [];
     if (slug !== 'conversion') {
-      fieldsBox.appendChild(
-        createEl(
-          'div',
-          { className: 'fields' },
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', { attrs: { for: 'ui17-cat-code' } }, 'Mã chuẩn'),
-            codeInput
-          ),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', { attrs: { for: 'ui17-cat-name' } }, 'Tên hiển thị'),
-            nameInput
-          )
-        )
-      );
+      fields.push(adminField('ui17-cat-name', 'Tên', nameInput));
+      fields.push(adminField('ui17-cat-code', 'Mã', codeInput, 'Mã dùng để tìm và đối chiếu, viết liền không dấu.'));
     }
     if (slug === 'category') {
-      fieldsBox.appendChild(
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui17-cat-storage-guide' } }, 'Hướng dẫn bảo quản'),
-          storageGuideInput
-        )
-      );
+      fields.push(adminField('ui17-cat-storage-guide', 'Cách bảo quản', storageGuideInput));
     } else if (slug === 'food') {
-      fieldsBox.appendChild(
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui17-cat-category-id' } }, 'Nhóm thực phẩm'),
-          categoryIdInput
-        )
-      );
-      fieldsBox.appendChild(
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui17-cat-storage-guide' } }, 'Hướng dẫn bảo quản'),
-          storageGuideInput
-        )
-      );
-      fieldsBox.appendChild(
+      fields.push(adminField('ui17-cat-category-id', 'Nhóm thực phẩm', categoryIdInput));
+      fields.push(adminField('ui17-cat-storage-guide', 'Cách bảo quản', storageGuideInput));
+      fields.push(
         createEl(
           'label',
-          { className: 'checkbox-row', attrs: { for: 'ui17-cat-safety' } },
+          { className: 'check', attrs: { for: 'ui17-cat-safety' } },
           safetyReviewedInput,
-          createEl('span', {}, 'Đã rà soát an toàn dị ứng / quy tắc')
+          createEl('span', {}, 'Đã kiểm tra an toàn dị ứng')
         )
       );
       renderFoodRuleAssessmentRows();
-      fieldsBox.appendChild(
+      fields.push(
         createEl(
-          'div',
-          { className: 'subpanel stack-sm' },
-          createEl(
-            'div',
-            { className: 'card__head' },
-            createEl('strong', {}, 'Đánh giá ma trận quy tắc (FOOD_RULE)'),
-            createEl(
-              'button',
-              {
-                className: 'btn btn--sm control',
-                attrs: { type: 'button' },
-                on: {
-                  click: () => {
-                    draftRuleAssessments.push({
-                      ruleId: '',
-                      assessment: 'COMPATIBLE',
-                      evidenceNote: ''
-                    });
-                    renderFoodRuleAssessmentRows();
-                  }
-                }
-              },
-              '+ Thêm đánh giá'
-            )
-          ),
-          ruleAssessmentsContainer
+          'fieldset',
+          { className: 'adm-group' },
+          createEl('legend', { className: 'label' }, 'Đánh giá theo quy tắc ăn uống'),
+          ruleAssessmentsContainer,
+          createButton('Thêm đánh giá', {
+            kind: 'text',
+            small: true,
+            icon: 'plus',
+            onClick: () => {
+              draftRuleAssessments.push({ ruleId: '', assessment: 'COMPATIBLE', evidenceNote: '' });
+              renderFoodRuleAssessmentRows();
+            }
+          })
         )
       );
     } else if (slug === 'unit') {
-      fieldsBox.appendChild(
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui17-cat-dimension' } }, 'Đại lượng (dimensionCode)'),
-          dimensionCodeInput
-        )
-      );
+      fields.push(adminField('ui17-cat-dimension', 'Loại đơn vị', dimensionSelect));
     } else if (slug === 'conversion') {
-      fieldsBox.appendChild(
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui17-conv-from' } }, 'Đơn vị nguồn (fromUnitId)'),
-          fromUnitInput
-        )
-      );
-      fieldsBox.appendChild(
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui17-conv-to' } }, 'Đơn vị đích (toUnitId)'),
-          toUnitInput
-        )
-      );
-      fieldsBox.appendChild(
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui17-conv-factor' } }, 'Hệ số quy đổi (factor)'),
-          factorInput
-        )
-      );
+      fields.push(adminField('ui17-conv-from', 'Đơn vị cần quy đổi', fromUnitInput));
+      fields.push(adminField('ui17-conv-to', 'Đơn vị chuẩn', toUnitInput, 'Khối lượng đổi về g, thể tích đổi về ml.'));
+      fields.push(adminField('ui17-conv-factor', 'Hệ số', factorInput, '1 đơn vị cần quy đổi bằng bao nhiêu đơn vị chuẩn.'));
     } else if (slug === 'dietary-rule') {
-      const allergenFieldsGroup = createEl(
+      const allergenGroup = createEl(
         'div',
-        {
-          className:
-            ruleKindSelect.value === 'ALLERGEN' ? 'fields' : 'fields is-hidden'
-        },
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl(
-            'label',
-            { attrs: { for: 'ui17-rule-allergen-food' } },
-            'Thực phẩm dị ứng (allergenFoodId)'
-          ),
-          allergenFoodIdInput
-        ),
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl(
-            'label',
-            { attrs: { for: 'ui17-rule-allergen-category' } },
-            'Nhóm thực phẩm dị ứng (allergenCategoryId)'
-          ),
-          allergenCategoryIdInput
+        { className: ruleKindSelect.value === 'ALLERGEN' ? 'form' : 'form is-hidden' },
+        adminField('ui17-rule-allergen-food', 'Thực phẩm gây dị ứng', allergenFoodIdInput),
+        adminField(
+          'ui17-rule-allergen-category',
+          'Nhóm thực phẩm gây dị ứng',
+          allergenCategoryIdInput,
+          'Chỉ chọn một trong hai ô.'
         )
       );
-
       ruleKindSelect.addEventListener('change', () => {
-        if (ruleKindSelect.value === 'ALLERGEN') {
-          allergenFieldsGroup.classList.remove('is-hidden');
-        } else {
-          allergenFieldsGroup.classList.add('is-hidden');
-        }
+        if (ruleKindSelect.value === 'ALLERGEN') allergenGroup.classList.remove('is-hidden');
+        else allergenGroup.classList.add('is-hidden');
       });
-
-      fieldsBox.appendChild(
+      fields.push(adminField('ui17-rule-kind', 'Loại quy tắc', ruleKindSelect));
+      fields.push(allergenGroup);
+      fields.push(
         createEl(
-          'div',
-          { className: 'fields' },
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', { attrs: { for: 'ui17-rule-kind' } }, 'Loại quy tắc'),
-            ruleKindSelect
-          ),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', { attrs: { for: 'ui17-rule-eval' } }, 'Evaluator key'),
-            evaluatorKeyInput
-          )
-        )
-      );
-      fieldsBox.appendChild(allergenFieldsGroup);
-      fieldsBox.appendChild(
-        createEl(
-          'p',
-          { className: 'field-hint' },
-          'Với quy tắc ALLERGEN, chỉ chọn tối đa một trong hai trường allergenFoodId hoặc allergenCategoryId.'
+          'details',
+          { className: 'adm-more' },
+          createEl('summary', {}, 'Tuỳ chọn nâng cao'),
+          adminField('ui17-rule-eval', 'Khoá đánh giá', evaluatorKeyInput, 'Để trống nếu không cần.')
         )
       );
     }
@@ -1229,39 +968,25 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
     const previewSlot = createEl('div');
     const renderCatalogPreviewSlot = (): void => {
       clearChildren(previewSlot);
-      if (!catalogPreview) {
-        return;
-      }
+      if (!catalogPreview) return;
       previewSlot.appendChild(
         createEl(
           'div',
-          { className: 'preview-box' },
+          { className: 'notice adm-preview' },
+          createEl('p', { className: 'adm-preview__title' }, 'Xem trước — chưa lưu'),
           createEl(
-            'div',
-            { className: 'preview-box__head' },
-            createBadge('Xem trước — chưa lưu', 'info', 'info'),
-            createBadge(
-              catalogPreview.canDelete ? 'Chưa bị tham chiếu · Có thể xóa' : 'Đang tham chiếu · Chỉ ngừng sử dụng',
-              catalogPreview.canDelete ? 'ok' : 'warn'
-            )
+            'p',
+            {},
+            catalogPreview.referenceCount > 0
+              ? `Đang được dùng ở ${catalogPreview.referenceCount} chỗ. ${catalogPreview.canDelete ? '' : 'Chỉ ngừng dùng được, không xoá được.'}`
+              : 'Chưa có nơi nào dùng mục này.'
           ),
-          createEl(
-            'div',
-            { className: 'detail-kv' },
-            createEl(
-              'div',
-              { className: 'detail-kv__item' },
-              createEl('span', { className: 'detail-kv__label' }, 'Số tham chiếu hiện tại'),
-              createEl('span', { className: 'detail-kv__val tabular' }, String(catalogPreview.referenceCount))
-            ),
-            createEl(
-              'div',
-              { className: 'detail-kv__item' },
-              createEl('span', { className: 'detail-kv__label' }, 'Tạo revision mới'),
-              createEl('span', { className: 'detail-kv__val' }, catalogPreview.newRevision ? 'Có' : 'Không')
-            )
-          ),
-          ...catalogPreview.warnings.map((w) => createEl('p', { className: 'field-hint' }, `• ${w}`))
+          catalogPreview.newRevision
+            ? createEl('p', {}, 'Lưu sẽ tạo bản sửa mới; dữ liệu cũ vẫn giữ bản trước.')
+            : null,
+          ...catalogPreviewNotes(slug, storageGuideInput.value, safetyReviewedInput.checked).map((w) =>
+            createEl('p', {}, w)
+          )
         )
       );
     };
@@ -1269,7 +994,7 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
 
     const validateCurrentCatalogForm = (): string | null => {
       if (slug === 'food' && !categoryIdInput.value.trim()) {
-        return 'Vui lòng chọn nhóm thực phẩm.';
+        return 'Chọn nhóm thực phẩm.';
       }
       if (slug === 'conversion') {
         const errs = validateConversionDraft({
@@ -1284,355 +1009,251 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
           code: codeInput.value,
           name: nameInput.value,
           ruleKind: ruleKindSelect.value as DietaryRuleKindDto,
-          allergenFoodId:
-            ruleKindSelect.value === 'ALLERGEN' ? allergenFoodIdInput.value : '',
-          allergenCategoryId:
-            ruleKindSelect.value === 'ALLERGEN' ? allergenCategoryIdInput.value : ''
+          allergenFoodId: ruleKindSelect.value === 'ALLERGEN' ? allergenFoodIdInput.value : '',
+          allergenCategoryId: ruleKindSelect.value === 'ALLERGEN' ? allergenCategoryIdInput.value : ''
         });
         return Object.values(errs)[0] ?? null;
       }
       return null;
     };
 
-    const previewBtn = createEl(
-      'button',
-      {
-        className: 'btn control',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            void (async () => {
-              const formErr = validateCurrentCatalogForm();
-              if (formErr) {
-                showStatus('error', formErr);
-                return;
-              }
-              try {
-                const payload = buildPayload();
-                const preview = await api.previewAdminCatalogChange(
-                  slug,
-                  buildFlatCatalogPreviewInput(payload, record)
-                );
-                if (disposed) return;
-                catalogPreview = preview;
-                renderCatalogPreviewSlot();
-              } catch (error) {
-                if (disposed) return;
-                handleActionError(error, 'Không xem trước được tác động.');
-              }
-            })();
+    const previewBtn = createButton('Xem trước tác động', {
+      kind: 'secondary',
+      block: true,
+      icon: 'eye',
+      onClick: () => {
+        void (async () => {
+          const formErr = validateCurrentCatalogForm();
+          if (formErr) {
+            showAdminFlash(formFlash, 'error', formErr);
+            return;
           }
-        }
-      },
-      createIcon('eye', 'sm'),
-      'Xem trước tác động'
-    );
-
-    const saveBtn = createEl(
-      'button',
-      {
-        className: 'btn btn--primary control primary',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            void (async () => {
-              const formErr = validateCurrentCatalogForm();
-              if (formErr) {
-                showStatus('error', formErr);
-                return;
-              }
-              try {
-                const payload = buildPayload();
-                if (record) {
-                  const updatePayload: CatalogUpdateInputDto = {
-                    ...payload,
-                    expectedVersion: record.version
-                  };
-                  const updated = await api.updateAdminCatalogRecord(
-                    slug,
-                    record.ref.id,
-                    updatePayload
-                  );
-                  if (disposed) return;
-                  selectedCatalog = updated;
-                  catalogPreview = null;
-                  showStatus('success', `Đã cập nhật ${updated.code} (v${updated.version}).`);
-                  await Promise.all([loadList(currentPage), loadReferenceOptions()]);
-                  renderCatalogEditor(slug, updated);
-                } else {
-                  const created = await api.createAdminCatalogRecord(slug, payload);
-                  if (disposed) return;
-                  selectedCatalog = created;
-                  catalogPreview = null;
-                  showStatus('success', `Đã tạo ${created.code} (v${created.version}).`);
-                  await Promise.all([loadList(1), loadReferenceOptions()]);
-                  renderCatalogEditor(slug, created);
-                }
-              } catch (error) {
-                if (disposed) return;
-                handleActionError(error, 'Lưu bản ghi thất bại.');
-              }
-            })();
-          }
-        }
-      },
-      isEdit ? 'Lưu cập nhật' : 'Tạo mới'
-    );
-
-    const actionsBar = createEl('div', { className: 'actions' }, previewBtn, saveBtn);
-
-    const triggerCatalogDeactivate = (targetRecord: CatalogRecordDetailDto, trigger?: HTMLElement): void => {
-      openDeactivateDialog(
-        `Ngừng sử dụng ${targetRecord.code}`,
-        async (reason) => {
           try {
-            const updated = await api.deactivateAdminCatalogRecord(slug, targetRecord.ref.id, {
-              expectedVersion: targetRecord.version,
-              reason
-            });
+            const preview = await api.previewAdminCatalogChange(slug, buildFlatCatalogPreviewInput(buildPayload(), record));
             if (disposed) return;
-            closeModal();
-            selectedCatalog = updated;
-            offerDeactivateCatalog = null;
-            showStatus('success', `Đã ngừng sử dụng ${updated.code}.`);
-            await Promise.all([loadList(currentPage), loadReferenceOptions()]);
-            renderCatalogEditor(slug, updated);
+            clearChildren(formFlash);
+            catalogPreview = preview;
+            renderCatalogPreviewSlot();
           } catch (error) {
             if (disposed) return;
-            closeModal();
-            handleActionError(error, 'Không thể ngừng sử dụng.');
+            showFormError(error, 'Chưa xem trước được.');
           }
-        },
-        trigger
-      );
-    };
+        })();
+      }
+    });
+
+    const saveBtn = createButton(isEdit ? 'Lưu thay đổi' : `Thêm ${noun}`, {
+      kind: 'primary',
+      block: true,
+      onClick: () => {
+        void (async () => {
+          const formErr = validateCurrentCatalogForm();
+          if (formErr) {
+            showAdminFlash(formFlash, 'error', formErr);
+            return;
+          }
+          saveBtn.disabled = true;
+          try {
+            const payload = buildPayload();
+            if (record) {
+              const updatePayload: CatalogUpdateInputDto = { ...payload, expectedVersion: record.version };
+              const updated = await api.updateAdminCatalogRecord(slug, record.ref.id, updatePayload);
+              if (disposed) return;
+              selectedCatalog = updated;
+              catalogPreview = null;
+              showAdminFlash(page.flash, 'success', 'Đã lưu thay đổi.');
+              await Promise.all([loadList(currentPage), loadReferenceOptions()]);
+              if (!disposed && activeTab === slug) renderCatalogEditor(slug, updated);
+            } else {
+              const created = await api.createAdminCatalogRecord(slug, payload);
+              if (disposed) return;
+              selectedCatalog = created;
+              catalogPreview = null;
+              showAdminFlash(page.flash, 'success', `Đã thêm ${recordTitle(created)}.`);
+              await Promise.all([loadList(1), loadReferenceOptions()]);
+              if (!disposed && activeTab === slug) renderCatalogEditor(slug, created);
+            }
+          } catch (error) {
+            if (disposed) return;
+            if (isConflict(error) && record) {
+              await reloadCatalog(slug, record.ref.id, conflictNotice(error, 'Chưa lưu được.'));
+              return;
+            }
+            showFormError(error, 'Chưa lưu được.');
+          } finally {
+            saveBtn.disabled = false;
+          }
+        })();
+      }
+    });
+
+    const foot: HTMLElement[] = [saveBtn, previewBtn];
 
     if (record && record.status === 'ACTIVE') {
-      const deactivateBtn = createEl(
-        'button',
-        {
-          className: 'btn control',
-          attrs: { type: 'button' },
-          on: { click: () => triggerCatalogDeactivate(record, deactivateBtn) }
-        },
-        createIcon('lock', 'sm'),
-        'Ngừng sử dụng'
-      );
-      actionsBar.appendChild(deactivateBtn);
+      const deactivateBtn: HTMLButtonElement = createButton('Ngừng dùng', {
+        kind: 'text',
+        block: true,
+        onClick: () => {
+          closeOverlays();
+          activeModal = openReasonDialog({
+            id: 'ui17-deactivate-reason',
+            title: `Ngừng dùng ${recordTitle(record)}?`,
+            message: 'Dữ liệu cũ vẫn giữ, chỉ không chọn mới được nữa.',
+            label: 'Lý do ngừng dùng',
+            confirmLabel: 'Ngừng dùng',
+            triggerEl: deactivateBtn,
+            onConfirm: async (reason, showError) => {
+              try {
+                const updated = await api.deactivateAdminCatalogRecord(slug, record.ref.id, {
+                  expectedVersion: record.version,
+                  reason
+                });
+                if (disposed) return true;
+                selectedCatalog = updated;
+                showAdminFlash(
+                  page.flash,
+                  'success',
+                  `Đã ngừng dùng ${recordTitle(updated)}. Dữ liệu cũ vẫn giữ, chỉ không chọn mới được.`
+                );
+                await Promise.all([loadList(currentPage), loadReferenceOptions()]);
+                if (!disposed && activeTab === slug) renderCatalogEditor(slug, updated);
+                return true;
+              } catch (error) {
+                if (isConflict(error)) {
+                  // Đóng hộp, tải lại chi tiết rồi báo trong khung mới (giống hộp Khoá ở ui-19).
+                  void reloadCatalog(slug, record.ref.id, conflictNotice(error, 'Chưa ngừng dùng được.'));
+                  return true;
+                }
+                const text = adminErrorText(error, 'Chưa ngừng dùng được.');
+                if (text) showError(text);
+                return false;
+              }
+            }
+          });
+        }
+      });
+      deactivateBtn.classList.add('btn--danger-text');
+      foot.push(deactivateBtn);
     }
 
     if (record) {
-      actionsBar.appendChild(
-        createEl(
-          'button',
-          {
-            className: 'btn btn--danger control danger',
-            attrs: { type: 'button' },
-            on: {
-              click: () => {
-                void (async () => {
-                  try {
-                    await api.deleteAdminCatalogRecord(slug, record.ref.id, record.version);
-                    if (disposed) return;
-                    selectedCatalog = null;
-                    catalogPreview = null;
-                    offerDeactivateCatalog = null;
-                    showStatus('success', `Đã xóa bản ghi ${record.code}.`);
-                    await Promise.all([loadList(currentPage), loadReferenceOptions()]);
-                    renderCatalogEditor(slug, null);
-                  } catch (error) {
-                    if (disposed) return;
-                    if (error instanceof ApiHttpError && error.status === 409) {
-                      offerDeactivateCatalog = record;
-                      const offerBtn =
-                        record.status === 'ACTIVE'
-                          ? createEl(
-                              'button',
-                              {
-                                className: 'btn btn--primary control primary',
-                                attrs: { type: 'button' },
-                                on: {
-                                  click: () => triggerCatalogDeactivate(record, offerBtn)
-                                }
-                              },
-                              'Chủ động chọn Ngừng sử dụng'
-                            )
-                          : undefined;
-                      showStatus('warn', error.message, offerBtn);
-                      renderCatalogEditor(slug, record);
-                      return;
-                    }
-                    handleActionError(error, 'Xóa bản ghi thất bại.');
-                  }
-                })();
+      const deleteBtn: HTMLButtonElement = createButton('Xoá', {
+        kind: 'text',
+        block: true,
+        onClick: () => {
+          closeOverlays();
+          closeConfirm = openConfirmDialog({
+            title: `Xoá ${recordTitle(record)}?`,
+            message: 'Chỉ xoá được mục chưa có nơi nào dùng. Xoá rồi không lấy lại được.',
+            confirmLabel: 'Xoá',
+            cancelLabel: 'Huỷ',
+            danger: true,
+            triggerEl: deleteBtn,
+            onConfirm: async () => {
+              try {
+                await api.deleteAdminCatalogRecord(slug, record.ref.id, record.version);
+                if (disposed) return;
+                showAdminFlash(page.flash, 'success', `Đã xoá ${recordTitle(record)}.`);
+                page.detail.close();
+                await Promise.all([loadList(currentPage), loadReferenceOptions()]);
+              } catch (error) {
+                if (disposed) return;
+                if (isReferenced(error)) {
+                  showAdminFlash(
+                    formFlash,
+                    'warn',
+                    'Mục này đang được dùng nên không xoá được. Bạn có thể bấm Ngừng dùng: dữ liệu cũ vẫn giữ.'
+                  );
+                  return;
+                }
+                if (isConflict(error)) {
+                  await reloadCatalog(slug, record.ref.id, conflictNotice(error, 'Chưa xoá được.'));
+                  return;
+                }
+                showFormError(error, 'Chưa xoá được.');
               }
             }
-          },
-          createIcon('trash', 'sm'),
-          'Xóa'
-        )
-      );
+          });
+        }
+      });
+      deleteBtn.classList.add('btn--danger-text');
+      foot.push(deleteBtn);
     }
 
-    const offerNote =
-      offerDeactivateCatalog && offerDeactivateCatalog.ref.id === record?.ref.id
-        ? createEl(
-            'div',
-            { className: 'diff-box' },
-            createEl('strong', {}, 'Không thể xóa vì bản ghi đang được tham chiếu (409)'),
-            createEl(
-              'p',
-              {},
-              'Hệ thống không tự động chuyển sang ngừng sử dụng. Hãy chủ động bấm "Ngừng sử dụng" nếu muốn khóa dùng mới mà vẫn bảo toàn dữ liệu lịch sử.'
-            )
-          )
-        : null;
-
-    const headerBadges = isEdit
-      ? createEl(
-          'div',
-          { className: 'meta-line' },
-          createBadge(catalogStatusLabel(record.status), record.status === 'ACTIVE' ? 'ok' : 'muted'),
-          createBadge(`v${record.version}`, 'info')
-        )
-      : createBadge('Tạo mới', 'info');
-
-    detailSlot.appendChild(
-      createCard({
-        title: heading,
-        subtitle: isEdit ? `Mã định danh: ${record.ref.id}` : `Nhập thông tin chuẩn cho ${tabLabel.toLowerCase()}.`,
-        headerRight: headerBadges,
-        body: [fieldsBox, previewSlot, offerNote],
-        footer: actionsBar
-      })
-    );
+    page.detail.open({
+      title: isEdit ? recordTitle(record) : `Thêm ${noun}`,
+      body: [
+        formFlash,
+        isEdit
+          ? createFacts([
+              ['Trạng thái', catalogStatusLabel(record.status)],
+              ['Đang dùng ở', record.referenceCount > 0 ? `${record.referenceCount} chỗ` : 'Chưa có nơi nào']
+            ])
+          : null,
+        createEl('div', { className: 'form' }, ...fields),
+        previewSlot,
+        isEdit ? createEl('p', { className: 'hint' }, 'Không xoá được mục đã có nơi dùng. Ngừng dùng thì dữ liệu cũ vẫn giữ.') : null
+      ],
+      foot,
+      onClose: onDetailClosed
+    });
+    if (notice) showAdminFlash(formFlash, notice.kind, notice.text);
   }
 
-  function renderRecipeTable(): void {
-    clearChildren(listSlot);
-    if (recipeItems.length === 0) {
-      listSlot.appendChild(
-        createCard({
-          title: 'Thư viện công thức',
-          body: createEmptyState({
-            icon: 'book-open',
-            title: 'Chưa có công thức thư viện phù hợp',
-            description: 'Thử điều chỉnh bộ lọc hoặc xuất bản công thức thư viện mới ở khung bên phải.'
-          })
-        })
-      );
-      return;
+  /** Tải lại mục sau 409 rồi vẽ lại khung, câu báo hiện trong khung MỚI. Mục không còn: báo ở đầu trang. */
+  async function reloadCatalog(slug: CatalogTypeSlugDto, id: string, notice: DetailNotice): Promise<void> {
+    try {
+      const fresh = await api.getAdminCatalogRecord(slug, id);
+      if (disposed || activeTab !== slug) return;
+      selectedCatalog = fresh;
+      catalogPreview = null;
+      renderCatalogEditor(slug, fresh, notice);
+    } catch (error) {
+      if (disposed) return;
+      page.detail.close();
+      showAdminFlash(page.flash, 'error', adminErrorText(error, notice.text) ?? notice.text);
     }
-
-    const tbody = createEl('tbody');
-    for (const item of recipeItems) {
-      const isSelected = selectedRecipe?.recipeId === item.recipeId;
-      tbody.appendChild(
-        createEl(
-          'tr',
-          { className: isSelected ? 'admin-row--selected' : '' },
-          createEl(
-            'td',
-            { attrs: { 'data-label': 'Công thức' } },
-            createEl(
-              'div',
-              { className: 'list-title-cell' },
-              createEl('strong', {}, item.title),
-              createEl(
-                'span',
-                { className: 'field-hint mono' },
-                `Rev ID: ${item.currentRevisionId.slice(0, 8)}`
-              )
-            )
-          ),
-          createEl(
-            'td',
-            { attrs: { 'data-label': 'Phiên bản' }, className: 'tabular' },
-            `Rev ${item.revisionNo} (v${item.version})`
-          ),
-          createEl(
-            'td',
-            { attrs: { 'data-label': 'Trạng thái' } },
-            createBadge(catalogStatusLabel(item.status), item.status === 'ACTIVE' ? 'ok' : 'muted')
-          ),
-          createEl(
-            'td',
-            { attrs: { 'data-label': 'Thao tác' } },
-            createEl(
-              'button',
-              {
-                className: isSelected ? 'btn btn--primary control primary' : 'btn control',
-                attrs: { type: 'button' },
-                on: {
-                  click: () => {
-                    void openRecipeDetail(item.recipeId);
-                  }
-                }
-              },
-              isSelected ? 'Đang xem' : 'Chi tiết'
-            )
-          )
-        )
-      );
-    }
-
-    const table = createEl(
-      'table',
-      { className: 'data-table' },
-      createEl(
-        'thead',
-        {},
-        createEl(
-          'tr',
-          {},
-          createEl('th', { attrs: { scope: 'col' } }, 'Công thức'),
-          createEl('th', { attrs: { scope: 'col' } }, 'Phiên bản'),
-          createEl('th', { attrs: { scope: 'col' } }, 'Trạng thái'),
-          createEl('th', { attrs: { scope: 'col' } }, 'Thao tác')
-        )
-      ),
-      tbody
-    );
-
-    listSlot.appendChild(
-      createCard({
-        title: 'Thư viện công thức',
-        headerRight: createBadge(`${totalItems} công thức`, 'info'),
-        body: table,
-        footer: buildPagination()
-      })
-    );
+    void loadList(currentPage);
   }
+
+  // ---------------------------------------------------------------------------
+  // Khung sửa công thức thư viện
+  // ---------------------------------------------------------------------------
 
   async function openRecipeDetail(recipeId: string): Promise<void> {
     try {
       const detail = await api.getAdminRecipe(recipeId);
-      if (disposed) return;
+      if (disposed || activeTab !== 'library') return;
       selectedRecipe = detail;
       recipePreview = null;
-      offerDeactivateRecipe = null;
-      renderRecipeTable();
+      renderList();
       renderRecipeEditor(detail);
     } catch (error) {
       if (disposed) return;
-      handleActionError(error, 'Không tải được chi tiết công thức thư viện.');
+      const text = adminErrorText(error, 'Chưa mở được công thức này.');
+      if (text) showAdminFlash(page.flash, 'error', text);
     }
   }
 
-  function renderRecipeEditor(recipe: RecipeLibraryDetailDto | null): void {
+  function renderRecipeEditor(recipe: RecipeLibraryDetailDto | null, notice?: DetailNotice): void {
     referenceSyncListeners = [];
-    clearChildren(detailSlot);
     const isEdit = recipe !== null;
+    const formFlash = createEl('div', { className: 'adm-detail__flash' });
+    const showFormError = (error: unknown, fallback: string): void => {
+      const text = adminErrorText(error, fallback);
+      if (text) showAdminFlash(formFlash, 'error', text);
+    };
+
     const titleInput = createEl('input', {
       id: 'ui17-rec-title',
       className: 'input',
-      attrs: { type: 'text', value: recipe?.title ?? '', placeholder: 'Tên công thức thư viện (CURATED)' }
-    }) as HTMLInputElement;
+      attrs: { type: 'text', value: recipe?.title ?? '' }
+    });
     const servingsInput = createEl('input', {
       id: 'ui17-rec-servings',
       className: 'input',
-      attrs: { type: 'text', value: recipe?.baseServings ?? '2', placeholder: '2' }
-    }) as HTMLInputElement;
+      attrs: { type: 'text', inputmode: 'decimal', value: recipe?.baseServings ?? '2' }
+    });
 
     interface DraftRecipeIngredientRow {
       foodId: string;
@@ -1641,29 +1262,23 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
     }
     const draftIngredients: DraftRecipeIngredientRow[] =
       recipe && recipe.ingredients.length > 0
-        ? recipe.ingredients.map((i) => ({
-            foodId: i.foodId,
-            quantity: i.quantity,
-            conversionId: i.conversionId
-          }))
+        ? recipe.ingredients.map((i) => ({ foodId: i.foodId, quantity: i.quantity, conversionId: i.conversionId }))
         : [{ foodId: refFoods[0]?.ref.id ?? '', quantity: '', conversionId: refConversions[0]?.ref.id ?? '' }];
 
-    const ingredientsContainer = createEl('div', { id: 'ui17-rec-ingredients-list', className: 'stack-sm' });
+    const ingredientsContainer = createEl('div', { id: 'ui17-rec-ingredients-list', className: 'form' });
     const renderIngredientRows = (): void => {
       clearChildren(ingredientsContainer);
       if (draftIngredients.length === 0) {
-        ingredientsContainer.appendChild(
-          createEl('p', { className: 'field-hint' }, 'Chưa có nguyên liệu nào. Nhấn "+ Thêm nguyên liệu".')
-        );
+        ingredientsContainer.appendChild(createEl('p', { className: 'hint' }, 'Chưa có nguyên liệu nào.'));
         return;
       }
       draftIngredients.forEach((row, idx) => {
         const foodSelect = createCatalogRefSelect({
           id: `ui17-rec-ing-food-${idx}`,
-          ariaLabel: `Thực phẩm nguyên liệu ${idx + 1}`,
+          ariaLabel: `Thực phẩm ${idx + 1}`,
           getRecords: () => refFoods,
           currentValue: row.foodId,
-          emptyLabel: '— Chọn thực phẩm —',
+          emptyLabel: 'Chọn thực phẩm',
           onChange: (val) => {
             row.foodId = val;
           }
@@ -1675,41 +1290,40 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
             type: 'text',
             inputmode: 'decimal',
             value: row.quantity,
-            placeholder: 'Định lượng (vd: 200)',
-            'aria-label': `Định lượng nguyên liệu ${idx + 1}`
+            placeholder: 'Lượng',
+            'aria-label': `Lượng nguyên liệu ${idx + 1}`
           },
           on: {
             input: (e) => {
               row.quantity = (e.target as HTMLInputElement).value;
             }
           }
-        }) as HTMLInputElement;
+        });
         const convSelect = createCatalogRefSelect({
           id: `ui17-rec-ing-conv-${idx}`,
           ariaLabel: `Đơn vị nguyên liệu ${idx + 1}`,
           getRecords: () => refConversions,
           currentValue: row.conversionId,
-          emptyLabel: '— Chọn đơn vị quy đổi —',
+          emptyLabel: 'Chọn đơn vị',
           onChange: (val) => {
             row.conversionId = val;
           }
         });
-        const removeBtn = createEl(
-          'button',
-          {
-            className: 'btn btn--sm control',
-            attrs: { type: 'button', 'aria-label': `Gỡ nguyên liệu ${idx + 1}` },
-            on: {
-              click: () => {
+        ingredientsContainer.appendChild(
+          createEl(
+            'div',
+            { className: 'adm-subrow' },
+            foodSelect,
+            createEl('div', { className: 'pair' }, qtyInput, convSelect),
+            createButton('Bỏ nguyên liệu này', {
+              kind: 'text',
+              small: true,
+              onClick: () => {
                 draftIngredients.splice(idx, 1);
                 renderIngredientRows();
               }
-            }
-          },
-          'Gỡ'
-        );
-        ingredientsContainer.appendChild(
-          createEl('div', { className: 'fields' }, foodSelect, qtyInput, convSelect, removeBtn)
+            })
+          )
         );
       });
     };
@@ -1718,18 +1332,14 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
     const stepsText = createEl('textarea', {
       id: 'ui17-rec-steps',
       className: 'input',
-      attrs: { rows: '4', placeholder: 'Mỗi dòng một bước thực hiện' }
-    }) as HTMLTextAreaElement;
+      attrs: { rows: '5', placeholder: 'Mỗi dòng một bước' }
+    });
     stepsText.value = recipe ? recipe.steps.map((s) => s.instruction).join('\n') : '';
 
     const buildDraft = (): RecipeDraftCommandDto => {
       const ingredients = draftIngredients
         .filter((row) => row.foodId.trim() || row.quantity.trim() || row.conversionId.trim())
-        .map((row) => ({
-          foodId: row.foodId.trim(),
-          quantity: row.quantity.trim(),
-          conversionId: row.conversionId.trim()
-        }));
+        .map((row) => ({ foodId: row.foodId.trim(), quantity: row.quantity.trim(), conversionId: row.conversionId.trim() }));
       const steps = stepsText.value
         .split('\n')
         .map((line) => line.trim())
@@ -1746,312 +1356,254 @@ export function mountUi17CatalogAdmin(options: Ui17MountOptions): () => void {
       };
     };
 
-    const recipePreviewSlot = createEl('div');
+    const previewSlot = createEl('div');
     const renderRecipePreviewSlot = (): void => {
-      clearChildren(recipePreviewSlot);
-      if (!recipePreview) {
-        return;
-      }
-      recipePreviewSlot.appendChild(
+      clearChildren(previewSlot);
+      if (!recipePreview) return;
+      previewSlot.appendChild(
         createEl(
           'div',
-          { className: 'preview-box' },
-          createEl(
-            'div',
-            { className: 'preview-box__head' },
-            createBadge('Xem trước — chưa lưu', 'info', 'info'),
-            createBadge(
-              `${recipePreview.normalizedIngredients.length} nguyên liệu đã chuẩn hóa`,
-              'ok'
-            )
-          ),
-          createEl(
-            'p',
-            { className: 'field-hint' },
-            'Bản xem trước chỉ kiểm tra hợp lệ và chuẩn hóa đơn vị; chưa lưu hoặc xuất bản revision mới.'
-          ),
-          ...recipePreview.warnings.map((w) => createEl('p', { className: 'field-hint' }, `• ${w}`))
+          { className: 'notice adm-preview' },
+          createEl('p', { className: 'adm-preview__title' }, 'Xem trước — chưa lưu'),
+          createEl('p', {}, `${recipePreview.normalizedIngredients.length} nguyên liệu đã đổi về đơn vị chuẩn.`),
         )
       );
     };
     renderRecipePreviewSlot();
 
-    const previewBtn = createEl(
-      'button',
-      {
-        className: 'btn control',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            void (async () => {
-              const draft = buildDraft();
-              const errs = validateLibraryRecipeDraft(draft);
-              const firstErr = Object.values(errs)[0];
-              if (firstErr) {
-                showStatus('error', firstErr);
-                return;
-              }
-              try {
-                const res = await api.previewAdminRecipe({
-                  ...draft,
-                  targetId: recipe?.recipeId ?? null,
-                  expectedVersion: recipe?.version ?? null
-                });
-                if (disposed) return;
-                recipePreview = res;
-                renderRecipePreviewSlot();
-              } catch (error) {
-                if (disposed) return;
-                handleActionError(error, 'Xem trước công thức thất bại.');
-              }
-            })();
-          }
-        }
-      },
-      createIcon('eye', 'sm'),
-      'Xem trước công thức'
-    );
-
-    const publishBtn = createEl(
-      'button',
-      {
-        className: 'btn btn--primary control primary',
-        attrs: { type: 'button' },
-        on: {
-          click: () => {
-            void (async () => {
-              const draft = buildDraft();
-              const errs = validateLibraryRecipeDraft(draft);
-              const firstErr = Object.values(errs)[0];
-              if (firstErr) {
-                showStatus('error', firstErr);
-                return;
-              }
-              try {
-                if (recipe) {
-                  const updated = await api.publishAdminRecipeRevision(recipe.recipeId, {
-                    ...draft,
-                    expectedVersion: recipe.version
-                  });
-                  if (disposed) return;
-                  selectedRecipe = updated;
-                  recipePreview = null;
-                  showStatus('success', `Đã xuất bản revision mới (${updated.revisionNo}) cho "${updated.title}".`);
-                  await loadList(currentPage);
-                  renderRecipeEditor(updated);
-                } else {
-                  const created = await api.publishAdminRecipe(draft);
-                  if (disposed) return;
-                  selectedRecipe = created;
-                  recipePreview = null;
-                  showStatus('success', `Đã xuất bản công thức thư viện "${created.title}".`);
-                  await loadList(1);
-                  renderRecipeEditor(created);
-                }
-              } catch (error) {
-                if (disposed) return;
-                handleActionError(error, 'Xuất bản công thức thất bại.');
-              }
-            })();
-          }
-        }
-      },
-      isEdit ? 'Xuất bản revision mới' : 'Xuất bản công thức'
-    );
-
-    const actionsBar = createEl('div', { className: 'actions' }, previewBtn, publishBtn);
-
-    const triggerRecipeDeactivate = (targetRecipe: RecipeLibraryDetailDto, trigger?: HTMLElement): void => {
-      openDeactivateDialog(
-        `Ngừng công thức "${targetRecipe.title}"`,
-        async (reason) => {
-          try {
-            await api.deactivateAdminRecipe(targetRecipe.recipeId, {
-              expectedVersion: targetRecipe.version,
-              reason
-            });
-            if (disposed) return;
-            closeModal();
-            const reloaded = await api.getAdminRecipe(targetRecipe.recipeId);
-            selectedRecipe = reloaded;
-            offerDeactivateRecipe = null;
-            showStatus('success', `Đã ngừng sử dụng công thức "${reloaded.title}".`);
-            await loadList(currentPage);
-            renderRecipeEditor(reloaded);
-          } catch (error) {
-            if (disposed) return;
-            closeModal();
-            handleActionError(error, 'Ngừng công thức thất bại.');
-          }
-        },
-        trigger
-      );
+    const validateDraft = (draft: RecipeDraftCommandDto): boolean => {
+      const firstErr = Object.values(validateLibraryRecipeDraft(draft))[0];
+      if (firstErr) {
+        showAdminFlash(formFlash, 'error', firstErr);
+        return false;
+      }
+      return true;
     };
 
+    const previewBtn = createButton('Xem trước công thức', {
+      kind: 'secondary',
+      block: true,
+      icon: 'eye',
+      onClick: () => {
+        void (async () => {
+          const draft = buildDraft();
+          if (!validateDraft(draft)) return;
+          try {
+            const res = await api.previewAdminRecipe({
+              ...draft,
+              targetId: recipe?.recipeId ?? null,
+              expectedVersion: recipe?.version ?? null
+            });
+            if (disposed) return;
+            clearChildren(formFlash);
+            recipePreview = res;
+            renderRecipePreviewSlot();
+          } catch (error) {
+            if (disposed) return;
+            showFormError(error, 'Chưa xem trước được.');
+          }
+        })();
+      }
+    });
+
+    const publishBtn = createButton(isEdit ? 'Lưu bản sửa' : 'Thêm công thức', {
+      kind: 'primary',
+      block: true,
+      onClick: () => {
+        void (async () => {
+          const draft = buildDraft();
+          if (!validateDraft(draft)) return;
+          publishBtn.disabled = true;
+          try {
+            if (recipe) {
+              const updated = await api.publishAdminRecipeRevision(recipe.recipeId, {
+                ...draft,
+                expectedVersion: recipe.version
+              });
+              if (disposed) return;
+              selectedRecipe = updated;
+              recipePreview = null;
+              showAdminFlash(page.flash, 'success', `Đã lưu bản sửa của "${updated.title}".`);
+              await loadList(currentPage);
+              if (!disposed && activeTab === 'library') renderRecipeEditor(updated);
+            } else {
+              const created = await api.publishAdminRecipe(draft);
+              if (disposed) return;
+              selectedRecipe = created;
+              recipePreview = null;
+              showAdminFlash(page.flash, 'success', `Đã thêm công thức "${created.title}".`);
+              await loadList(1);
+              if (!disposed && activeTab === 'library') renderRecipeEditor(created);
+            }
+          } catch (error) {
+            if (disposed) return;
+            if (isConflict(error) && recipe) {
+              await reloadRecipe(recipe.recipeId, conflictNotice(error, 'Chưa lưu được công thức.'));
+              return;
+            }
+            showFormError(error, 'Chưa lưu được công thức.');
+          } finally {
+            publishBtn.disabled = false;
+          }
+        })();
+      }
+    });
+
+    const foot: HTMLElement[] = [publishBtn, previewBtn];
+
     if (recipe && recipe.status === 'ACTIVE') {
-      const deactivateBtn = createEl(
-        'button',
-        {
-          className: 'btn control',
-          attrs: { type: 'button' },
-          on: { click: () => triggerRecipeDeactivate(recipe, deactivateBtn) }
-        },
-        createIcon('lock', 'sm'),
-        'Ngừng sử dụng'
-      );
-      actionsBar.appendChild(deactivateBtn);
+      const deactivateBtn: HTMLButtonElement = createButton('Ngừng dùng', {
+        kind: 'text',
+        block: true,
+        onClick: () => {
+          closeOverlays();
+          activeModal = openReasonDialog({
+            id: 'ui17-deactivate-reason',
+            title: `Ngừng dùng công thức "${recipe.title}"?`,
+            message: 'Thực đơn cũ vẫn giữ món này, chỉ không chọn mới được nữa.',
+            label: 'Lý do ngừng dùng',
+            confirmLabel: 'Ngừng dùng',
+            triggerEl: deactivateBtn,
+            onConfirm: async (reason, showError) => {
+              try {
+                await api.deactivateAdminRecipe(recipe.recipeId, { expectedVersion: recipe.version, reason });
+                if (disposed) return true;
+                const reloaded = await api.getAdminRecipe(recipe.recipeId);
+                if (disposed) return true;
+                selectedRecipe = reloaded;
+                showAdminFlash(page.flash, 'success', `Đã ngừng dùng công thức "${reloaded.title}".`);
+                await loadList(currentPage);
+                if (!disposed && activeTab === 'library') renderRecipeEditor(reloaded);
+                return true;
+              } catch (error) {
+                if (isConflict(error)) {
+                  void reloadRecipe(recipe.recipeId, conflictNotice(error, 'Chưa ngừng dùng được.'));
+                  return true;
+                }
+                const text = adminErrorText(error, 'Chưa ngừng dùng được.');
+                if (text) showError(text);
+                return false;
+              }
+            }
+          });
+        }
+      });
+      deactivateBtn.classList.add('btn--danger-text');
+      foot.push(deactivateBtn);
     }
 
     if (recipe) {
-      actionsBar.appendChild(
-        createEl(
-          'button',
-          {
-            className: 'btn btn--danger control danger',
-            attrs: { type: 'button' },
-            on: {
-              click: () => {
-                void (async () => {
-                  try {
-                    await api.deleteAdminRecipe(recipe.recipeId, recipe.version);
-                    if (disposed) return;
-                    selectedRecipe = null;
-                    recipePreview = null;
-                    offerDeactivateRecipe = null;
-                    showStatus('success', `Đã xóa công thức "${recipe.title}".`);
-                    await loadList(currentPage);
-                    renderRecipeEditor(null);
-                  } catch (error) {
-                    if (disposed) return;
-                    if (error instanceof ApiHttpError && error.status === 409) {
-                      offerDeactivateRecipe = recipe;
-                      const offerBtn =
-                        recipe.status === 'ACTIVE'
-                          ? createEl(
-                              'button',
-                              {
-                                className: 'btn btn--primary control primary',
-                                attrs: { type: 'button' },
-                                on: {
-                                  click: () => triggerRecipeDeactivate(recipe, offerBtn)
-                                }
-                              },
-                              'Chủ động chọn Ngừng sử dụng'
-                            )
-                          : undefined;
-                      showStatus('warn', error.message, offerBtn);
-                      renderRecipeEditor(recipe);
-                      return;
-                    }
-                    handleActionError(error, 'Xóa công thức thất bại.');
-                  }
-                })();
+      const deleteBtn: HTMLButtonElement = createButton('Xoá', {
+        kind: 'text',
+        block: true,
+        onClick: () => {
+          closeOverlays();
+          closeConfirm = openConfirmDialog({
+            title: `Xoá công thức "${recipe.title}"?`,
+            message: 'Chỉ xoá được công thức chưa có ai dùng. Xoá rồi không lấy lại được.',
+            confirmLabel: 'Xoá',
+            cancelLabel: 'Huỷ',
+            danger: true,
+            triggerEl: deleteBtn,
+            onConfirm: async () => {
+              try {
+                await api.deleteAdminRecipe(recipe.recipeId, recipe.version);
+                if (disposed) return;
+                showAdminFlash(page.flash, 'success', `Đã xoá công thức "${recipe.title}".`);
+                page.detail.close();
+                await loadList(currentPage);
+              } catch (error) {
+                if (disposed) return;
+                if (isReferenced(error)) {
+                  showAdminFlash(
+                    formFlash,
+                    'warn',
+                    'Công thức này đang được dùng nên không xoá được. Bạn có thể bấm Ngừng dùng: thực đơn cũ vẫn giữ.'
+                  );
+                  return;
+                }
+                if (isConflict(error)) {
+                  await reloadRecipe(recipe.recipeId, conflictNotice(error, 'Chưa xoá được công thức.'));
+                  return;
+                }
+                showFormError(error, 'Chưa xoá được công thức.');
               }
             }
-          },
-          createIcon('trash', 'sm'),
-          'Xóa'
-        )
-      );
+          });
+        }
+      });
+      deleteBtn.classList.add('btn--danger-text');
+      foot.push(deleteBtn);
     }
 
-    const offerNote =
-      offerDeactivateRecipe && offerDeactivateRecipe.recipeId === recipe?.recipeId
-        ? createEl(
-            'div',
-            { className: 'diff-box' },
-            createEl('strong', {}, 'Công thức đang được tham chiếu nên không thể xóa (409)'),
-            createEl(
-              'p',
-              {},
-              'Hãy chủ động chọn "Ngừng sử dụng" để khóa dùng mới trong khi vẫn bảo toàn các kế hoạch lịch sử.'
-            )
-          )
-        : null;
-
-    const fieldsStack = createEl(
-      'div',
-      { className: 'stack-md' },
-      createEl(
-        'div',
-        { className: 'fields' },
+    page.detail.open({
+      title: isEdit ? recipe.title : 'Thêm công thức',
+      body: [
+        formFlash,
+        isEdit ? createFacts([['Trạng thái', catalogStatusLabel(recipe.status as CatalogStatusDto)]]) : null,
         createEl(
           'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui17-rec-title' } }, 'Tên công thức'),
-          titleInput
-        ),
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui17-rec-servings' } }, 'Khẩu phần gốc'),
-          servingsInput
-        )
-      ),
-      createEl(
-        'div',
-        { className: 'subpanel stack-sm' },
-        createEl(
-          'div',
-          { className: 'card__head' },
-          createEl('strong', {}, 'Danh sách nguyên liệu'),
+          { className: 'form' },
+          adminField('ui17-rec-title', 'Tên món', titleInput),
+          adminField('ui17-rec-servings', 'Khẩu phần gốc', servingsInput),
           createEl(
-            'button',
-            {
-              id: 'ui17-rec-add-ing-btn',
-              className: 'btn btn--sm control',
-              attrs: { type: 'button' },
-              on: {
-                click: () => {
-                  draftIngredients.push({
-                    foodId: refFoods[0]?.ref.id ?? '',
-                    quantity: '',
-                    conversionId: refConversions[0]?.ref.id ?? ''
-                  });
-                  renderIngredientRows();
+            'fieldset',
+            { className: 'adm-group' },
+            createEl('legend', { className: 'label' }, 'Nguyên liệu'),
+            ingredientsContainer,
+            createEl(
+              'button',
+              {
+                id: 'ui17-rec-add-ing-btn',
+                className: 'btn btn--text btn--sm',
+                attrs: { type: 'button' },
+                on: {
+                  click: () => {
+                    draftIngredients.push({
+                      foodId: refFoods[0]?.ref.id ?? '',
+                      quantity: '',
+                      conversionId: refConversions[0]?.ref.id ?? ''
+                    });
+                    renderIngredientRows();
+                  }
                 }
-              }
-            },
-            '+ Thêm nguyên liệu'
-          )
+              },
+              'Thêm nguyên liệu'
+            )
+          ),
+          adminField('ui17-rec-steps', 'Các bước làm (mỗi dòng một bước)', stepsText)
         ),
-        ingredientsContainer
-      ),
-      createEl(
-        'div',
-        { className: 'field-group' },
-        createEl('label', { attrs: { for: 'ui17-rec-steps' } }, 'Các bước thực hiện (mỗi dòng 1 bước)'),
-        stepsText
-      )
-    );
+        previewSlot
+      ],
+      foot,
+      onClose: onDetailClosed
+    });
+    if (notice) showAdminFlash(formFlash, notice.kind, notice.text);
+  }
 
-    const headerBadges = isEdit
-      ? createEl(
-          'div',
-          { className: 'meta-line' },
-          createBadge(catalogStatusLabel(recipe.status), recipe.status === 'ACTIVE' ? 'ok' : 'muted'),
-          createBadge(`Rev ${recipe.revisionNo} · v${recipe.version}`, 'info')
-        )
-      : createBadge('Tạo mới', 'info');
-
-    detailSlot.appendChild(
-      createCard({
-        title: isEdit ? recipe.title : 'Thêm công thức thư viện',
-        subtitle: isEdit ? `Mã công thức: ${recipe.recipeId}` : 'Xuất bản công thức chuẩn hóa vào thư viện dùng chung.',
-        headerRight: headerBadges,
-        body: [fieldsStack, recipePreviewSlot, offerNote],
-        footer: actionsBar
-      })
-    );
+  async function reloadRecipe(recipeId: string, notice: DetailNotice): Promise<void> {
+    try {
+      const fresh = await api.getAdminRecipe(recipeId);
+      if (disposed || activeTab !== 'library') return;
+      selectedRecipe = fresh;
+      recipePreview = null;
+      renderRecipeEditor(fresh, notice);
+    } catch (error) {
+      if (disposed) return;
+      page.detail.close();
+      showAdminFlash(page.flash, 'error', adminErrorText(error, notice.text) ?? notice.text);
+    }
+    void loadList(currentPage);
   }
 
   renderTabs();
-  renderFilters();
+  renderTools();
   void loadReferenceOptions();
   void loadList(1);
 
   return () => {
     disposed = true;
-    closeModal();
+    closeOverlays();
+    page.dispose();
   };
 }

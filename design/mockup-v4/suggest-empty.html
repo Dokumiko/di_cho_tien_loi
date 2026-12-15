@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e5a60">
+<title>Không có món phù hợp | Đi chợ tiện lợi</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="app no-tabs">
+<header class="topbar">
+  <a class="iconbtn" href="recipes.html" aria-label="Quay lại Món ăn" title="Quay lại Món ăn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+  <h1 class="topbar__title">Gợi ý món</h1>
+  
+</header>
+<main class="main">
+<p class="now__meta">Cho Minh Anh, Lan và Bố Tuấn. <a href="#nguoi-an">Đổi người ăn</a></p>
+<fieldset class="field"><legend class="label">Nấu bằng</legend><div class="choices"><label class="choice"><input type="radio" name="g127" checked><span>Chỉ đồ trong tủ</span></label><label class="choice"><input type="radio" name="g127"><span>Mua thêm cũng được</span></label></div></fieldset>
+<section class="sec empty"><h2>Không có món phù hợp</h2>
+<p class="lead">Đồ trong tủ chỉ nấu được món có tôm hoặc đậu phộng, mà Lan dị ứng tôm và bạn không ăn đậu phộng. App không bỏ qua dị ứng để có món.</p>
+<div class="btns"><a class="btn btn--secondary btn--block" href="suggest.html">Cho phép mua thêm đồ</a><a class="btn btn--text btn--block" href="#nguoi-an">Đổi người ăn</a></div></section>
+</main>
+<nav class="tabbar" aria-label="Mục chính">
+  <a class="brand tabbar__brand" href="home.html"><span class="brand__mark"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span><span>Đi chợ tiện lợi</span></a>
+  <a class="tab" href="home.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><span>Hôm nay</span></a>
+  <a class="tab" href="lists.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 11-1 9"/><path d="m19 11-4-7"/><path d="M2 11h20"/><path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4"/><path d="M4.5 15.5h15"/><path d="m5 11 4-7"/><path d="m9 11 1 9"/></svg><span>Đi chợ</span></a>
+  <a class="tab" href="inventory.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6Z"/><path d="M5 10h14"/><path d="M15 7v6"/></svg><span>Tủ lạnh</span></a>
+  <a class="tab" href="meal-plan.html" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg><span>Bữa ăn</span></a>
+  <a class="tab tab--account" href="account.html"><span class="avatar" aria-hidden="true">MA</span><span>Tài khoản</span></a>
+</nav>
+<div class="sheet" id="nguoi-an" role="dialog" aria-labelledby="nguoi-an-t">
+  <a class="sheet__scrim" href="#" aria-label="Đóng" tabindex="-1"></a>
+  <div class="sheet__panel">
+    <span class="sheet__handle" aria-hidden="true"></span>
+    <div class="sheet__head"><h2 id="nguoi-an-t">Ai sẽ ăn?</h2><a class="iconbtn" href="#" aria-label="Đóng" title="Đóng"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></div>
+    <div class="sheet__body"><p class="note">Gợi ý tránh dị ứng của những người được chọn. Người chưa chia sẻ dị ứng với nhóm thì app không biết để tránh.</p>
+<label class="check"><input type="checkbox" checked><span>Minh Anh (bạn): không ăn đậu phộng</span></label>
+<label class="check"><input type="checkbox" checked><span>Lan: dị ứng tôm</span></label>
+<label class="check"><input type="checkbox" checked><span>Bố Tuấn</span></label>
+<label class="check"><input type="checkbox"><span>Hà: chưa chia sẻ dị ứng</span></label></div>
+    <div class="sheet__foot"><a class="btn btn--primary btn--block" href="#">Gợi ý lại</a></div>
+  </div>
+</div>
+</body>
+</html>

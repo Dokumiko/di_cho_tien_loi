@@ -1,10 +1,11 @@
 /**
- * UI-06 · Chi tiết danh sách mua sắm (UC-05: S02, S04–S10, S00 [BT-R03], I10; mở UI-07 cho S11).
- * - Polling S02 mỗi UI_LIST_POLL_INTERVAL_MS = 2000 ms khi tab hiển thị, chỉ 1 request bay.
- * - Dừng khi ẩn tab (visibilitychange) hoặc nhận 401/403/404.
- * - Không ghi đè form đang sửa; hiện banner cảnh báo xung đột khi có version mới.
- * - Nhóm mặt hàng Chưa mua theo danh mục, phần Đã mua liên kết mở lô kho / xem chứng từ I10.
- * - Hộp chia sẻ / chuyển phạm vi gọi S00 xem trước phần tách nguồn trước khi xác nhận S09.
+ * UI-06 · Một danh sách đi chợ (UC-05 S02, S04–S10, S00 [BT-R03]; mockup-v4 list-detail/list-mine/list-draft).
+ * - Mỗi món Chưa mua là một dòng: ô tích, tên, số lượng, dòng phụ "Giao cho …"; gom theo danh mục.
+ * - Dấu tích lưu trên máy (localStorage theo listId, Q-C3 = A); bỏ khi món đã cất hoặc server báo Đã mua.
+ * - Chạm tên → bảng chi tiết mặt hàng (≥ 1024px là khung phải): sửa, giao cho, ẩn.
+ * - Menu ⋯: Sửa tên và ngày, Chia sẻ sang nhóm khác (xem trước BT-R03), Ẩn danh sách.
+ * - Tự làm mới mỗi 2 giây (dừng khi ở màn Cất vào tủ); xung đột phiên bản (BR-12) thì báo nhẹ và tải lại.
+ * - "Cất vào tủ (n món)" mở màn Cất vào tủ (UI-07).
  */
 
 import {
@@ -12,9 +13,9 @@ import {
   ApiHttpError,
   ApiNetworkError,
   type CatalogOptionDto,
-  type ListStatusDto,
   type MemberViewDto,
   type PeriodTypeDto,
+  type PurchaseCommandDto,
   type ScopeChangePreviewDto,
   type ScopeOptionDto,
   type ShoppingItemViewDto,
@@ -24,35 +25,39 @@ import {
   DEFAULT_UI_LIST_POLL_INTERVAL_MS,
   getClientRuntimeConfig
 } from './client-config.js';
-import {
-  createBadge,
-  createCard,
-  createEmptyState,
-  createMeterBar,
-  createPageHeader,
-  createSkeletonPlaceholder,
-  type SemanticTone,
-  pickCategoryIcon,
-  formatQtyWithUnit,
-  formatDateTime,
-  createMobileMoreToggle
-} from './components.js';
-import {
-  clearChildren,
-  createBanner,
-  createEl,
-  openConfirmDialog,
-  openModalDialog
-} from './dom-safe.js';
+import { UNSURE_RELOAD_TEXT, formatQtyWithUnit } from './components.js';
+import { clearChildren, createEl } from './dom-safe.js';
 import { createIcon } from './icons.js';
+import { vnBusinessDate } from './home-today.js';
 import {
-  formatPeriodRange,
+  createButton,
+  createChipRow,
+  createList,
+  createListRow,
+  closeOpenSheets,
+  createMoreButton,
+  openConfirmSheet,
+  openSheet
+} from './ui-kit.js';
+import {
+  PERIOD_CHOICES,
+  buildQuickItem,
+  createChoices,
+  createErrBox,
+  createField,
+  createSelect,
+  createTextInput,
+  errorText,
+  formatListWhen,
+  formatQtyFor,
   listStatusLabel,
-  periodTypeLabel,
+  periodEndDate,
+  showErr,
+  unitOptions,
   validatePositiveDecimalInput,
   validateShoppingPeriod
 } from './ui-05-lists.js';
-import { openUi07PurchaseDialog } from './ui-07-purchase-dialog.js';
+import { PurchaseSubmissionController, mountStowScreen, type StowPendingHooks } from './ui-07-purchase-dialog.js';
 
 export const UI_LIST_POLL_INTERVAL_MS = DEFAULT_UI_LIST_POLL_INTERVAL_MS;
 
@@ -156,15 +161,77 @@ export class ShoppingListPoller {
   }
 }
 
-function listStatusTone(status: ListStatusDto): SemanticTone {
-  switch (status) {
-    case 'DRAFT':
-      return 'info';
-    case 'SHOPPING':
-      return 'warn';
-    case 'COMPLETED':
-      return 'ok';
+
+// ---------------------------------------------------------------------------
+// Dấu tích ở chợ: lưu trên máy theo danh sách (AC-03b)
+// ---------------------------------------------------------------------------
+
+export type TickStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/** Khoá dấu tích theo tài khoản + danh sách (hai người dùng chung máy không thấy dấu của nhau). */
+export function tickStorageKey(accountId: string | null, listId: string): string {
+  return `dctl:ticks:${accountId ?? '-'}:${listId}`;
+}
+
+/** Khoá lưu yêu cầu cất bị mất phản hồi (BR-03), theo tài khoản + danh sách. */
+export function pendingStowKey(accountId: string | null, listId: string): string {
+  return `dctl:stow-pending:${accountId ?? '-'}:${listId}`;
+}
+
+function readJson(storage: TickStorage | null, key: string): unknown {
+  try {
+    return JSON.parse(storage?.getItem(key) ?? 'null');
+  } catch {
+    return null;
   }
+}
+
+function writeJson(storage: TickStorage | null, key: string, value: unknown[]): void {
+  try {
+    if (value.length === 0) storage?.removeItem(key);
+    else storage?.setItem(key, JSON.stringify(value));
+  } catch {
+    // Hết chỗ hoặc bị chặn: chỉ còn trong phiên này.
+  }
+}
+
+export function readTicks(storage: TickStorage | null, key: string): Set<string> {
+  const parsed = readJson(storage, key);
+  return new Set(Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []);
+}
+
+export interface PendingStow {
+  readonly itemId: string;
+  readonly key: string;
+  readonly payload: PurchaseCommandDto;
+}
+
+export function readPendingStows(storage: TickStorage | null, key: string): PendingStow[] {
+  const parsed = readJson(storage, key);
+  return Array.isArray(parsed)
+    ? parsed.filter(
+        (p): p is PendingStow =>
+          typeof p === 'object' && p !== null && typeof p.itemId === 'string' && typeof p.key === 'string' && typeof p.payload === 'object'
+      )
+    : [];
+}
+
+/** Chỉ giữ dấu tích của món còn Chưa mua trên server (món đã cất ở máy khác thì bỏ). */
+export function reconcileTicks(ticks: ReadonlySet<string>, list: ShoppingListViewDto): Set<string> {
+  const open = new Set(list.items.filter((i) => i.purchaseState === 'UNPURCHASED').map((i) => i.itemId));
+  return new Set([...ticks].filter((id) => open.has(id)));
+}
+
+function browserStorage(): TickStorage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function isVersionConflict(error: unknown): boolean {
+  return error instanceof ApiHttpError && error.status === 409;
 }
 
 export interface Ui06ListDetailOptions {
@@ -175,10 +242,17 @@ export interface Ui06ListDetailOptions {
   readonly isGroupScope: boolean;
   readonly availableScopes: readonly ScopeOptionDto[];
   readonly listId: string;
+  /** Người đang đăng nhập: dòng phụ "Giao cho bạn" và chip "Phần của tôi". */
+  readonly currentAccountId?: string | null;
+  /** Nơi lưu dấu tích; bỏ trống thì dùng localStorage. */
+  readonly storage?: TickStorage | null;
+  readonly today?: string;
   readonly pollIntervalMs?: number;
   readonly onBackToLists: () => void;
   readonly onOpenLot: (lotId: string) => void;
   readonly onScopeChanged: (newScopeId: string) => void;
+  /** Cất xong mọi món: chuyển sang Tủ lạnh kèm câu báo. Không có thì ở lại danh sách và báo tại chỗ. */
+  readonly onStowed?: (message: string) => void;
 }
 
 export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void {
@@ -186,7 +260,6 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
     container,
     api,
     scopeId,
-    scopeLabel,
     isGroupScope,
     availableScopes,
     listId,
@@ -195,208 +268,707 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
     onOpenLot,
     onScopeChanged
   } = options;
+  const me = options.currentAccountId ?? null;
+  const storage = options.storage === undefined ? browserStorage() : options.storage;
+  const today = options.today ?? vnBusinessDate(new Date());
 
   let disposed = false;
-  let loading = true;
-  let loadError: string | null = null;
-  let staleWarning = false;
-  let conflictList: ShoppingListViewDto | null = null;
   let list: ShoppingListViewDto | null = null;
-  let banner: { readonly kind: 'info' | 'success' | 'warn' | 'error'; readonly message: string } | null =
-    null;
-
-  let foods: readonly CatalogOptionDto[] = [];
+  let loadError: string | null = null;
+  let stale = false;
+  let filter: 'all' | 'mine' = 'all';
+  const ticksKey = tickStorageKey(me, listId);
+  const pendingKey = pendingStowKey(me, listId);
+  let ticks = readTicks(storage, ticksKey);
+  let gone = false;
+  let flash: string | null = null;
+  let mode: 'list' | 'stow' = 'list';
+  let disposeStow: (() => void) | null = null;
+  let addDraft = '';
+  let adding = false;
   let categories: readonly CatalogOptionDto[] = [];
   let conversions: readonly CatalogOptionDto[] = [];
+  let foods: readonly CatalogOptionDto[] = [];
   let members: readonly MemberViewDto[] = [];
-  const lastPurchaseChangeByLot = new Map<string, string>();
+  /**
+   * Khoá chống lặp của từng món (BR-03). Món mất phản hồi được lưu trên máy và nạp lại khi mở màn,
+   * để tải lại trang rồi cất lại vẫn gửi đúng khoá cũ (mua thiếu thì món gốc vẫn Chưa mua trên server).
+   */
+  const pending = new Map(readPendingStows(storage, pendingKey).map((p) => [p.itemId, p]));
+  const controllers = new Map<string, PurchaseSubmissionController>(
+    [...pending.values()].map((p) => [p.itemId, PurchaseSubmissionController.restore(api, p.key, p.payload)])
+  );
+  const persistPending = (): void => writeJson(storage, pendingKey, [...pending.values()]);
+  const pendingHooks: StowPendingHooks = {
+    beforeSubmit: (itemId, key, payload) => {
+      pending.set(itemId, { itemId, key, payload });
+      persistPending();
+    },
+    settled: (itemId) => {
+      if (pending.delete(itemId)) persistPending();
+    }
+  };
+  // Vùng cập nhật tại chỗ khi tích (không vẽ lại cả màn để giữ focus trên ô vừa tích).
+  let doneSumEl: HTMLElement | null = null;
+  let barSlot: HTMLElement | null = null;
 
-  // Dirty form tracking so polling never overwrites active forms
-  let editingListMeta = false;
-  let metaName = '';
-  let metaPeriodType: PeriodTypeDto = 'DAY';
-  let metaStartDate = '';
-  let metaEndDate = '';
+  const categoryLabel = (id: string): string => categories.find((c) => c.id === id)?.label ?? 'Khác';
+  const qtyText = (item: ShoppingItemViewDto): string => formatQtyFor(item.quantity, item.conversionId, conversions);
+  const assigneeText = (assignedTo: string | null): string | null => {
+    if (!assignedTo) return null;
+    if (assignedTo === me) return 'Giao cho bạn';
+    const name = members.find((m) => m.accountId === assignedTo)?.displayName;
+    return name ? `Giao cho ${name}` : 'Giao cho một người trong nhóm';
+  };
+  const openItems = (): ShoppingItemViewDto[] => list?.items.filter((i) => i.purchaseState === 'UNPURCHASED') ?? [];
+  const isMine = (i: ShoppingItemViewDto): boolean => i.assignedTo === null || i.assignedTo === me;
+  const viewItems = (): ShoppingItemViewDto[] => (filter === 'mine' ? openItems().filter(isMine) : openItems());
 
-  let addingItem = false;
-  let addFoodId = '';
-  let addEnteredName = '';
-  let addCategoryOverrideId = '';
-  let addQuantity = '';
-  let addConversionId = '';
+  const saveTicks = (): void => writeJson(storage, ticksKey, [...ticks]);
 
-  let editingItemId: string | null = null;
-  let editFoodId = '';
-  let editEnteredName = '';
-  let editCategoryOverrideId = '';
-  let editQuantity = '';
-  let editConversionId = '';
+  const applyList = (latest: ShoppingListViewDto): void => {
+    list = latest;
+    const next = reconcileTicks(ticks, latest);
+    if (next.size !== ticks.size) {
+      ticks = next;
+      saveTicks();
+    }
+    // Món chờ xác nhận mà server đã thấy Đã mua (mua đủ) thì không cần gửi lại nữa.
+    const open = new Set(latest.items.filter((i) => i.purchaseState === 'UNPURCHASED').map((i) => i.itemId));
+    let dropped = false;
+    for (const id of [...controllers.keys()]) {
+      if (!open.has(id)) controllers.delete(id);
+    }
+    for (const id of [...pending.keys()]) {
+      if (!open.has(id)) dropped = pending.delete(id) || dropped;
+    }
+    if (dropped) persistPending();
+  };
 
-  let activeDialogClose: (() => void) | null = null;
+  /** Danh sách đã bị ẩn hoặc không còn quyền xem: dọn dữ liệu trên máy, báo và cho quay lại. */
+  const markGone = (): void => {
+    gone = true;
+    poller.stop();
+    ticks = new Set();
+    controllers.clear();
+    pending.clear();
+    saveTicks();
+    persistPending();
+    render();
+  };
 
-  // Dòng/khối đang mở "⋯" trên điện thoại; giữ qua các lần vẽ lại khi đồng bộ.
-  const openMobileMenus = new Set<string>();
-  const mobileToggle = (key: string, label: string, ariaLabel: string): HTMLButtonElement =>
-    createMobileMoreToggle(label, ariaLabel, openMobileMenus.has(key), (open) => {
-      if (open) {
-        openMobileMenus.add(key);
-      } else {
-        openMobileMenus.delete(key);
+  const isGoneError = (error: unknown): boolean =>
+    error instanceof ApiHttpError && (error.status === 404 || error.status === 403);
+
+  const reload = async (): Promise<void> => {
+    try {
+      applyList(await api.getShoppingList(scopeId, listId));
+      loadError = null;
+      stale = false;
+    } catch (error) {
+      if (isGoneError(error)) return markGone();
+      if (!list) loadError = errorText(error, 'Không tải được danh sách.');
+      else stale = true;
+    }
+    render();
+  };
+
+  /** Ghi một thay đổi; xung đột phiên bản thì báo nhẹ, tải lại và coi như xong (đóng bảng). */
+  const write = async (
+    conflictName: string | null,
+    action: () => Promise<unknown>,
+    okMessage: string
+  ): Promise<string | null> => {
+    try {
+      await action();
+      flash = okMessage;
+    } catch (error) {
+      if (!isVersionConflict(error)) return errorText(error, 'Chưa lưu được. Thử lại sau.');
+      flash = conflictName
+        ? `${conflictName} vừa được người khác sửa. Dòng này đã cập nhật theo bản mới.`
+        : 'Danh sách vừa được người khác sửa. Đã tải bản mới.';
+    }
+    await reload();
+    return null;
+  };
+
+  /** Bảng xác nhận: `run` trả câu lỗi thì giữ bảng, trả null thì đóng. */
+  const confirmSheet = (title: string, lead: string, confirmLabel: string, run: () => Promise<string | null>): void => {
+    openConfirmSheet({
+      title,
+      lead,
+      confirm: confirmLabel,
+      run: async () => {
+        const error = await run();
+        return error ? { done: false, error } : { done: true };
       }
     });
-  const collapsibleClass = (key: string): string =>
-    openMobileMenus.has(key) ? 'mobile-collapsible is-open' : 'mobile-collapsible';
+  };
 
-  const handleHideList = (triggerEl: HTMLElement): void => {
-    if (!list) {
-      return;
-    }
-    const current = list;
-    openConfirmDialog({
-      title: `Ẩn danh sách “${current.name}”?`,
-      message: 'Danh sách sẽ được ẩn khỏi danh mục làm việc; lịch sử mua và lô kho đã nhập vẫn được giữ.',
-      confirmLabel: 'Xác nhận ẩn',
-      danger: true,
-      triggerEl,
-      onConfirm: async () => {
-        try {
-          await api.hideShoppingList(scopeId, current.listId, {
-            expectedListVersion: current.version,
-            confirmed: true
-          });
-          onBackToLists();
-        } catch (error) {
-          if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-            banner = { kind: 'error', message: error.message };
-            render();
-            if (error instanceof ApiHttpError && error.status === 409) {
-              void loadListOnce();
+  const openItemSheet = (item: ShoppingItemViewDto): void => {
+    const name = createTextInput('item-name', item.enteredName, { maxlength: '120' });
+    const qty = createTextInput('item-qty', formatQtyWithUnit(item.quantity), { inputmode: 'decimal' });
+    const conv = createSelect('item-conv', unitOptions(conversions), item.conversionId);
+    const assignee = isGroupScope
+      ? createSelect(
+          'item-assignee',
+          [
+            { value: '', label: 'Chưa giao ai' },
+            ...members.map((m) => ({
+              value: m.accountId,
+              label: m.accountId === me ? `Bạn (${m.displayName})` : m.displayName
+            }))
+          ],
+          item.assignedTo ?? ''
+        )
+      : null;
+    const err = createErrBox();
+    let busy = false;
+
+    const save = async (): Promise<void> => {
+      if (busy || !list) return;
+      const nextName = name.value.trim();
+      const nextQty = qty.value.trim();
+      const nextConv = conv.value || item.conversionId;
+      const nextAssignee = assignee ? assignee.value || null : item.assignedTo;
+      if (!nextName) return showErr(err, 'Nhập tên món.');
+      const qtyErr = validatePositiveDecimalInput(nextQty);
+      if (qtyErr) return showErr(err, qtyErr);
+      const itemChanged =
+        nextName !== item.enteredName || Number(nextQty) !== Number(item.quantity) || nextConv !== item.conversionId;
+      const assignChanged = nextAssignee !== item.assignedTo;
+      if (!itemChanged && !assignChanged) return handle.close();
+      busy = true;
+      const message = await write(
+        item.enteredName,
+        async () => {
+          let current = list!;
+          let target = item;
+          if (itemChanged) {
+            await api.updateShoppingItem(scopeId, listId, item.itemId, {
+              expectedListVersion: current.version,
+              expectedItemVersion: target.version,
+              foodId: item.foodId,
+              enteredName: nextName,
+              categoryOverrideId: null,
+              quantity: nextQty,
+              conversionId: nextConv
+            });
+            if (assignChanged) {
+              current = await api.getShoppingList(scopeId, listId);
+              target = current.items.find((i) => i.itemId === item.itemId) ?? target;
             }
           }
+          if (assignChanged) {
+            await api.assignShoppingItem(scopeId, listId, item.itemId, {
+              expectedListVersion: current.version,
+              expectedItemVersion: target.version,
+              assigneeId: nextAssignee
+            });
+          }
+        },
+        'Đã lưu.'
+      );
+      busy = false;
+      if (message) showErr(err, message);
+      else handle.close();
+    };
+
+    const hide = (): void => {
+      handle.close();
+      confirmSheet('Ẩn món này?', `${item.enteredName} sẽ không hiện trong danh sách nữa.`, 'Ẩn món', () =>
+        write(
+          item.enteredName,
+          () =>
+            api.hideShoppingItem(scopeId, listId, item.itemId, {
+              expectedListVersion: list!.version,
+              expectedItemVersion: item.version,
+              confirmed: true
+            }),
+          'Đã ẩn món khỏi danh sách.'
+        )
+      );
+    };
+
+    const hideBtn = createButton('Ẩn món này', { kind: 'text', block: true, onClick: hide });
+    hideBtn.classList.add('btn--danger-text');
+    const handle = openSheet({
+      title: item.enteredName,
+      variant: 'pane',
+      body: [
+        createField('item-name', 'Tên món', name),
+        createEl('div', { className: 'pair' }, createField('item-qty', 'Số lượng', qty), createField('item-conv', 'Đơn vị', conv)),
+        assignee ? createField('item-assignee', 'Ai mua', assignee) : null,
+        err
+      ],
+      foot: [createButton('Lưu', { kind: 'primary', block: true, onClick: () => void save() }), hideBtn]
+    });
+  };
+
+  const openEditListSheet = (): void => {
+    if (!list) return;
+    let periodType: PeriodTypeDto = list.periodType;
+    const name = createTextInput('edit-name', list.name, { maxlength: '120' });
+    const date = createEl('input', { id: 'edit-date', className: 'input', attrs: { type: 'date' } });
+    date.value = list.startDate;
+    const err = createErrBox();
+    const save = async (): Promise<void> => {
+      const startDate = date.value.trim();
+      const endDate = periodEndDate(periodType, startDate);
+      if (!name.value.trim()) return showErr(err, 'Nhập tên danh sách.');
+      if (validateShoppingPeriod(periodType, startDate, endDate)) return showErr(err, 'Chọn ngày đi chợ.');
+      const message = await write(
+        null,
+        () =>
+          api.updateShoppingList(scopeId, listId, {
+            expectedListVersion: list!.version,
+            name: name.value.trim(),
+            periodType,
+            startDate,
+            endDate
+          }),
+        'Đã lưu.'
+      );
+      if (message) showErr(err, message);
+      else handle.close();
+    };
+    const handle = openSheet({
+      title: 'Sửa danh sách',
+      body: [
+        createField('edit-name', 'Tên danh sách', name),
+        createChoices('edit-period', 'Đi chợ cho', PERIOD_CHOICES, periodType, (v) => {
+          periodType = v as PeriodTypeDto;
+        }),
+        createField('edit-date', 'Ngày đi chợ', date),
+        err
+      ],
+      foot: [
+        createButton('Lưu', { kind: 'primary', block: true, onClick: () => void save() }),
+        createButton('Huỷ', { kind: 'text', block: true, onClick: () => handle.close() })
+      ]
+    });
+  };
+
+  const otherScopes = (): ScopeOptionDto[] => availableScopes.filter((s) => s.scopeId !== scopeId);
+
+  const openShareSheet = (): void => {
+    const targets = otherScopes();
+    if (!list || targets.length === 0) return;
+    let target = targets[0]!.scopeId;
+    let preview: ScopeChangePreviewDto | null = null;
+    let busy = false;
+    const previewSlot = createEl('div', { className: 'shop__preview' });
+    const detach = createEl('input', { id: 'share-detach', attrs: { type: 'checkbox' } });
+    const err = createErrBox();
+
+    const loadPreview = async (): Promise<void> => {
+      preview = null;
+      showErr(err, null);
+      previewSlot.replaceChildren(createEl('p', { className: 'shop__muted' }, 'Đang kiểm tra…'));
+      try {
+        const result = await api.previewShoppingListScopeChange(scopeId, listId, { targetScopeId: target });
+        if (disposed) return;
+        preview = result;
+        detach.checked = false;
+        previewSlot.replaceChildren(
+          ...(result.detachItems.length === 0
+            ? [createEl('p', { className: 'shop__muted' }, 'Không có món nào bị ảnh hưởng.')]
+            : [
+                createEl('p', {}, 'Các món này sẽ không còn gắn với thực đơn cũ:'),
+                createEl('ul', { className: 'shop__detach' }, ...result.detachItems.map((d) => createEl('li', {}, d.enteredName))),
+                createEl('label', { className: 'check' }, detach, createEl('span', {}, 'Tôi đồng ý tách các món này khỏi thực đơn.'))
+              ])
+        );
+      } catch (error) {
+        previewSlot.replaceChildren();
+        showErr(err, errorText(error, 'Chưa kiểm tra được. Thử lại sau.'));
+      }
+    };
+
+    const share = async (): Promise<void> => {
+      if (busy) return;
+      if (!preview) return showErr(err, 'Đang kiểm tra món bị ảnh hưởng, đợi một chút.');
+      const needsDetach = preview.detachItems.length > 0;
+      if (needsDetach && !detach.checked) return showErr(err, 'Tích ô xác nhận tách món khỏi thực đơn trước khi chia sẻ.');
+      busy = true;
+      try {
+        const moved = await api.changeShoppingListScope(scopeId, listId, {
+          expectedListVersion: preview.version,
+          targetScopeId: target,
+          confirmDetachPlanSources: needsDetach
+        });
+        poller.stop();
+        handle.close();
+        onScopeChanged(moved.scopeId);
+      } catch (error) {
+        showErr(err, errorText(error, 'Chưa chia sẻ được. Thử lại sau.'));
+        if (isVersionConflict(error)) void loadPreview();
+      } finally {
+        busy = false;
+      }
+    };
+
+    const handle = openSheet({
+      title: 'Chia sẻ sang nhóm khác',
+      body: [
+        createEl(
+          'fieldset',
+          { className: 'field' },
+          createEl('legend', { className: 'label' }, 'Ai xem được'),
+          createEl(
+            'div',
+            { className: 'choices choices--stack' },
+            ...targets.map((s) => {
+              const input = createEl('input', {
+                attrs: { type: 'radio', name: 'share-scope', value: s.scopeId },
+                on: {
+                  change: () => {
+                    target = s.scopeId;
+                    void loadPreview();
+                  }
+                }
+              });
+              input.checked = s.scopeId === target;
+              return createEl('label', { className: 'choice' }, input, createEl('span', {}, s.label));
+            })
+          )
+        ),
+        createEl('p', { className: 'shop__muted' }, 'Người trong nhóm mới sẽ thấy và tích được danh sách này.'),
+        previewSlot,
+        err
+      ],
+      foot: [
+        createButton('Chia sẻ', { kind: 'primary', block: true, onClick: () => void share() }),
+        createButton('Huỷ', { kind: 'text', block: true, onClick: () => handle.close() })
+      ]
+    });
+    void loadPreview();
+  };
+
+  const openHideListSheet = (): void => {
+    confirmSheet(
+      'Ẩn danh sách này?',
+      'Danh sách sẽ không hiện ở Đi chợ nữa. Món đã cất vào tủ vẫn giữ nguyên.',
+      'Ẩn danh sách',
+      async () => {
+        try {
+          await api.hideShoppingList(scopeId, listId, { expectedListVersion: list!.version, confirmed: true });
+          poller.stop();
+          onBackToLists();
+          return null;
+        } catch (error) {
+          if (isVersionConflict(error)) void reload();
+          return errorText(error, 'Chưa ẩn được danh sách. Thử lại sau.');
         }
+      }
+    );
+  };
+
+  const addQuick = async (): Promise<void> => {
+    const input = buildQuickItem(addDraft, foods, conversions);
+    if (!input || !list || adding) return;
+    if (!input.conversionId) {
+      flash = 'Chưa tải xong đơn vị đo. Thử lại sau giây lát.';
+      return render();
+    }
+    const add = (): Promise<unknown> => api.addShoppingItem(scopeId, listId, { ...input, expectedListVersion: list!.version });
+    // Khoá ô thêm tới khi tải lại xong, để không gửi lại trước khi thấy danh sách mới.
+    adding = true;
+    try {
+      try {
+        await add();
+      } catch (error) {
+        if (!isVersionConflict(error)) throw error;
+        // Người nhà vừa sửa danh sách: thêm món không đụng dòng nào, tải bản mới rồi thêm lại.
+        applyList(await api.getShoppingList(scopeId, listId));
+        await add();
+      }
+      addDraft = '';
+      flash = `Đã thêm ${input.enteredName}.`;
+    } catch (error) {
+      if (error instanceof ApiNetworkError) {
+        // Thêm món không có khoá chống lặp: bỏ chữ đã gõ, tải lại để người dùng thấy món đã vào chưa.
+        addDraft = '';
+        flash = UNSURE_RELOAD_TEXT;
+      } else {
+        flash = errorText(error, 'Chưa thêm được món. Thử lại sau.');
+      }
+    }
+    try {
+      await reload();
+    } finally {
+      adding = false;
+    }
+  };
+
+  const groupedItems = (items: readonly ShoppingItemViewDto[]): [string, ShoppingItemViewDto[]][] => {
+    const groups = new Map<string, ShoppingItemViewDto[]>();
+    for (const item of items) {
+      const key = categoryLabel(item.categoryId);
+      groups.set(key, [...(groups.get(key) ?? []), item]);
+    }
+    return [...groups.entries()];
+  };
+
+  const leaveStow = (message?: string): void => {
+    disposeStow?.();
+    disposeStow = null;
+    mode = 'list';
+    if (message) flash = message;
+    render();
+  };
+
+  const openStow = (): void => {
+    if (!list) return;
+    const ordered = groupedItems(openItems())
+      .flatMap(([, items]) => items.map((i) => i.itemId))
+      .filter((id) => ticks.has(id));
+    mode = 'stow';
+    closeOpenSheets();
+    clearChildren(container);
+    disposeStow = mountStowScreen({
+      container,
+      api,
+      scopeId,
+      list,
+      itemIds: ordered,
+      categoryLabel,
+      conversions,
+      today,
+      controllers,
+      pending: pendingHooks,
+      onBatchDone: (result) => {
+        // Mua thiếu: món gốc vẫn Chưa mua trên server nhưng đã cất phần mua được, nên bỏ dấu tích.
+        for (const id of result.stowed) ticks.delete(id);
+        saveTicks();
+        applyList(result.list);
+      },
+      onCancel: () => leaveStow(),
+      onAllStowed: (message) => {
+        leaveStow(message);
+        options.onStowed?.(message);
       }
     });
   };
 
-  const isAnyFormOpen = (): boolean =>
-    editingListMeta || addingItem || editingItemId !== null;
-
-  const categoryLabel = (categoryId: string): string =>
-    categories.find((c) => c.id === categoryId)?.label ?? 'Khác';
-
-  const conversionLabel = (convId: string): string =>
-    conversions.find((c) => c.id === convId)?.label ?? '';
-
-  const memberName = (accountId: string | null): string => {
-    if (!accountId) {
-      return 'Chưa phân công';
-    }
-    return members.find((m) => m.accountId === accountId)?.displayName ?? accountId.slice(0, 8);
+  const toggleTick = (itemId: string, on: boolean): void => {
+    if (on) ticks.add(itemId);
+    else ticks.delete(itemId);
+    saveTicks();
+    renderSummary();
   };
 
-  const loadAuxData = async (): Promise<void> => {
-    try {
-      const [foodPage, catPage, convPage] = await Promise.all([
-        api.lookupActiveOptions({ kind: 'FOOD', pageSize: 100 }),
-        api.lookupActiveOptions({ kind: 'CATEGORY', pageSize: 100 }),
-        api.lookupActiveOptions({ kind: 'CONVERSION', pageSize: 100 })
-      ]);
-      if (disposed) {
-        return;
-      }
-      foods = foodPage.items;
-      categories = catPage.items;
-      conversions = convPage.items;
-      if (!addConversionId && conversions[0]) {
-        addConversionId = conversions[0].id;
-      }
-      if (isGroupScope) {
-        try {
-          const memberPage = await api.listGroupMembers(scopeId, { pageSize: 100 });
-          if (!disposed) {
-            members = memberPage.items.filter((m) => m.membershipStatus === 'ACTIVE');
-          }
-        } catch {
-          // Ignore member lookup failure; server enforces S10
-        }
-      }
-      render();
-    } catch {
-      // Non-fatal
-    }
+  const itemRow = (item: ShoppingItemViewDto): HTMLLIElement => {
+    const qty = qtyText(item);
+    const meta = assigneeText(item.assignedTo);
+    const tick = createEl('input', {
+      className: 'tick',
+      attrs: { type: 'checkbox', 'aria-label': `Đã lấy ${item.enteredName}, ${qty}` },
+      on: { change: () => toggleTick(item.itemId, tick.checked) }
+    });
+    tick.checked = ticks.has(item.itemId);
+    return createEl(
+      'li',
+      { className: 'item' },
+      tick,
+      createEl(
+        'button',
+        { className: 'item__body', attrs: { type: 'button' }, on: { click: () => openItemSheet(item) } },
+        createEl(
+          'span',
+          { className: 'item__main' },
+          createEl('span', { className: 'item__name' }, item.enteredName),
+          meta ? createEl('span', { className: 'item__meta' }, meta) : null
+        ),
+        createEl('span', { className: 'item__qty' }, qty),
+        createIcon('chevron-right', { size: 'md', className: 'chev' })
+      )
+    );
   };
 
-  const loadListOnce = async (): Promise<void> => {
-    loading = true;
-    loadError = null;
+  /** Cập nhật "Đã lấy x/y" và thanh "Cất vào tủ (n món)" tại chỗ. */
+  const renderSummary = (): void => {
+    const shown = viewItems();
+    if (doneSumEl) {
+      doneSumEl.textContent = `Đã lấy ${shown.filter((i) => ticks.has(i.itemId)).length}/${shown.length} món.`;
+    }
+    barSlot?.replaceChildren(
+      ...(ticks.size === 0
+        ? []
+        : [
+            createEl(
+              'div',
+              { className: 'actionbar' },
+              createButton(`Cất vào tủ (${ticks.size} món)`, { kind: 'primary', block: true, onClick: openStow }),
+              createEl('p', { className: 'actionbar__note' }, 'Dấu tích lưu trên máy này cho tới khi cất vào tủ.')
+            )
+          ])
+    );
+  };
+
+  const setFilter = (next: 'all' | 'mine'): void => {
+    filter = next;
     render();
-    try {
-      const loaded = await api.getShoppingList(scopeId, listId);
-      if (disposed) {
-        return;
-      }
-      list = loaded;
-      staleWarning = false;
-      conflictList = null;
-    } catch (error) {
-      if (disposed) {
-        return;
-      }
-      if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-        loadError = error.message;
-      } else {
-        loadError = 'Không tải được chi tiết danh sách.';
-      }
-    } finally {
-      if (!disposed) {
-        loading = false;
-        render();
-      }
-    }
   };
+
+  const renderAddRow = (): HTMLElement => {
+    const input = createTextInput('ui06-add', addDraft, { placeholder: 'Gõ tên món, ví dụ: hành tím', autocomplete: 'off' });
+    input.addEventListener('input', () => {
+      addDraft = input.value;
+    });
+    return createEl(
+      'form',
+      {
+        className: 'addrow',
+        attrs: { novalidate: true },
+        on: {
+          submit: (event) => {
+            event.preventDefault();
+            addDraft = input.value;
+            void addQuick();
+          }
+        }
+      },
+      createField('ui06-add', 'Thêm món', input),
+      createButton('Thêm', { kind: 'secondary', type: 'submit' })
+    );
+  };
+
+  function render(): void {
+    if (disposed || mode !== 'list') return;
+    clearChildren(container);
+    doneSumEl = null;
+    barSlot = null;
+    const root = createEl('div', { className: 'shop' });
+    container.appendChild(root);
+
+    if (gone) {
+      root.appendChild(createEl('p', { className: 'errbox', attrs: { role: 'alert' } }, 'Danh sách không còn. Có thể đã bị ẩn hoặc chuyển sang nhóm khác.'));
+      root.appendChild(createButton('Quay lại Đi chợ', { kind: 'secondary', onClick: onBackToLists }));
+      return;
+    }
+
+    if (!list) {
+      root.appendChild(
+        loadError
+          ? createEl('p', { className: 'errbox', attrs: { role: 'alert' } }, loadError)
+          : createEl('p', { className: 'shop__muted', attrs: { role: 'status' } }, 'Đang tải danh sách…')
+      );
+      if (loadError) root.appendChild(createButton('Thử lại', { kind: 'secondary', onClick: () => void reload() }));
+      return;
+    }
+
+    const open = openItems();
+    const purchased = list.items.filter((i) => i.purchaseState === 'PURCHASED');
+    const menu = createMoreButton('Thao tác danh sách', 'Danh sách', () => [
+      { label: 'Sửa tên và ngày', onSelect: openEditListSheet },
+      ...(otherScopes().length > 0 ? [{ label: 'Chia sẻ sang nhóm khác', onSelect: openShareSheet }] : []),
+      { label: 'Ẩn danh sách', danger: true, onSelect: openHideListSheet }
+    ]);
+    root.appendChild(
+      createEl(
+        'div',
+        { className: 'head' },
+        createEl('div', { className: 'head__top' }, createEl('h1', { attrs: { tabindex: '-1' } }, list.name), menu),
+        createEl(
+          'p',
+          { className: 'head__date' },
+          `${formatListWhen(list.periodType, list.startDate, list.endDate)}. ${listStatusLabel(list.status)}, ${open.length} món cần mua.`
+        )
+      )
+    );
+    root.appendChild(
+      createEl(
+        'div',
+        { className: 'flash-slot', attrs: { role: 'status' } },
+        flash ? createEl('div', { className: 'flash' }, createEl('p', {}, flash)) : null
+      )
+    );
+    if (stale) {
+      root.appendChild(createEl('p', { className: 'shop__muted' }, 'Mất kết nối tạm thời, danh sách có thể chưa mới nhất.'));
+    }
+    if (isGroupScope && open.length > 0) {
+      root.appendChild(
+        createChipRow(
+          [
+            { label: `Tất cả (${open.length})`, current: filter === 'all', onSelect: () => setFilter('all') },
+            { label: `Phần của tôi (${open.filter(isMine).length})`, current: filter === 'mine', onSelect: () => setFilter('mine') }
+          ],
+          'Lọc món'
+        )
+      );
+    }
+
+    for (const [cat, items] of groupedItems(viewItems())) {
+      root.appendChild(
+        createEl('section', { className: 'cat' }, createEl('h2', {}, cat), createEl('ul', { className: 'list' }, ...items.map(itemRow)))
+      );
+    }
+    if (open.length === 0) {
+      root.appendChild(createEl('p', { className: 'shop__muted' }, 'Không còn món nào cần mua.'));
+    } else {
+      doneSumEl = createEl('p', { className: 'done-sum' });
+      root.appendChild(doneSumEl);
+    }
+    if (filter === 'mine') {
+      root.appendChild(createEl('p', { className: 'shop__muted' }, 'Phần của tôi gồm món giao cho bạn và món chưa giao ai.'));
+    }
+    root.appendChild(renderAddRow());
+
+    if (purchased.length > 0) {
+      root.appendChild(
+        createEl(
+          'details',
+          { className: 'more' },
+          createEl('summary', {}, `Đã cất vào tủ (${purchased.length})`),
+          createList(
+            purchased.map((i) =>
+              createListRow({
+                title: i.enteredName,
+                value: qtyText(i),
+                onClick: i.lotId ? () => onOpenLot(i.lotId!) : undefined
+              })
+            ),
+            'Món đã cất vào tủ'
+          )
+        )
+      );
+    }
+
+    barSlot = createEl('div', { className: 'actionbar-slot' });
+    root.appendChild(barSlot);
+    renderSummary();
+  }
 
   const poller = new ShoppingListPoller({
     intervalMs: pollIntervalMs,
     fetchList: () => api.getShoppingList(scopeId, listId),
     isHidden: () => typeof document !== 'undefined' && document.hidden,
-    isFormDirty: isAnyFormOpen,
+    // Bảng sửa nằm ngoài vùng danh sách nên làm mới không đè chữ đang gõ; lưu trùng thì BR-12 xử lý ở `write`.
+    // Chỉ tạm dừng khi đang ở màn Cất vào tủ.
+    isFormDirty: () => mode === 'stow',
     getCurrentVersion: () => list?.version ?? null,
     onData: (latest) => {
-      if (disposed) {
-        return;
-      }
-      staleWarning = false;
-      if (!list || list.version !== latest.version || list.capturedAt !== latest.capturedAt) {
-        list = latest;
-        render();
-      }
+      if (disposed) return;
+      const changed = !list || list.version !== latest.version || stale;
+      stale = false;
+      applyList(latest);
+      if (changed) render();
     },
-    onConflictDuringEdit: (incoming) => {
-      if (disposed) {
-        return;
-      }
-      conflictList = incoming;
-      staleWarning = false;
+    onConflictDuringEdit: () => undefined,
+    onStale: () => {
+      if (disposed || stale) return;
+      stale = true;
       render();
     },
-    onStale: () => {
-      if (disposed) {
-        return;
-      }
-      if (!staleWarning) {
-        staleWarning = true;
-        render();
-      }
-    },
-    onStoppedByAuth: () => {
-      // Global auth hooks handle 401/403/404 (UF-05); poller already stopped
+    onStoppedByAuth: (status) => {
+      // 401 do shell xử lý (đăng nhập lại); 403/404 là danh sách không còn.
+      if (status !== 401 && !disposed) markGone();
     }
   });
 
   const onVisibilityChange = (): void => {
-    if (typeof document === 'undefined' || disposed) {
-      return;
-    }
+    if (typeof document === 'undefined' || disposed) return;
     if (document.hidden) {
       poller.pause();
     } else if (!poller.isStopped) {
@@ -404,1210 +976,40 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
       void poller.tick();
     }
   };
-
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', onVisibilityChange);
   }
 
-  const openScopeChangeDialog = (triggerEl: HTMLElement): void => {
-    if (!list) {
-      return;
-    }
-    const otherScopes = availableScopes.filter((s) => s.scopeId !== scopeId);
-    if (otherScopes.length === 0) {
-      banner = { kind: 'info', message: 'Bạn chưa có phạm vi đích khác để chuyển danh sách.' };
-      render();
-      return;
-    }
-
-    const modal = openModalDialog({
-      title: 'Chia sẻ / chuyển phạm vi danh sách',
-      triggerEl
-    });
-    activeDialogClose = () => modal.close(false);
-
-    let targetScopeId = otherScopes[0]!.scopeId;
-    let preview: ScopeChangePreviewDto | null = null;
-    let confirmDetach = false;
-    let busy = false;
-    let modalError: string | null = null;
-
-    const loadPreview = async (): Promise<void> => {
-      if (!list) {
-        return;
-      }
-      busy = true;
-      modalError = null;
-      preview = null;
-      confirmDetach = false;
-      renderModal();
-      try {
-        preview = await api.previewShoppingListScopeChange(scopeId, list.listId, {
-          targetScopeId
-        });
-      } catch (error) {
-        if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-          modalError = error.message;
-        }
-      } finally {
-        busy = false;
-        renderModal();
-      }
-    };
-
-    const handleConfirmMove = async (): Promise<void> => {
-      if (!list || !preview || busy) {
-        return;
-      }
-      busy = true;
-      modal.setBusy(true);
-      modalError = null;
-      renderModal();
-      try {
-        const moved = await api.changeShoppingListScope(scopeId, list.listId, {
-          expectedListVersion: preview.version,
-          targetScopeId,
-          confirmDetachPlanSources: preview.detachItems.length > 0 ? confirmDetach : false
-        });
-        poller.stop();
-        modal.close(false);
-        onScopeChanged(moved.scopeId);
-      } catch (error) {
-        if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-          modalError = error.message;
-        }
-      } finally {
-        busy = false;
-        modal.setBusy(false);
-        renderModal();
-      }
-    };
-
-    const renderModal = (): void => {
-      clearChildren(modal.body);
-      const select = createEl(
-        'select',
-        {
-          id: 'ui06-target-scope',
-          className: 'input',
-          attrs: { disabled: busy },
-          on: {
-            change: (e) => {
-              targetScopeId = (e.target as HTMLSelectElement).value;
-              void loadPreview();
-            }
-          }
-        },
-        ...otherScopes.map((s) =>
-          createEl('option', { attrs: { value: s.scopeId, selected: s.scopeId === targetScopeId } }, s.label)
-        )
-      );
-
-      modal.body.appendChild(
-        createEl(
-          'div',
-          { className: 'field-group' },
-          createEl('label', { attrs: { for: 'ui06-target-scope' } }, 'Phạm vi đích'),
-          select
-        )
-      );
-
-      if (modalError) {
-        modal.body.appendChild(createBanner('error', modalError));
-      }
-
-      if (busy && !preview) {
-        modal.body.appendChild(
-          createSkeletonPlaceholder('Đang kiểm tra tác động chuyển phạm vi (S00)…', 2)
-        );
-      } else if (preview) {
-        if (preview.detachItems.length > 0) {
-          const ul = createEl('ul', { className: 'detach-list' });
-          for (const d of preview.detachItems) {
-            ul.appendChild(
-              createEl(
-                'li',
-                {},
-                createEl('strong', {}, d.enteredName),
-                ` · ${formatQtyWithUnit(d.quantity)}`
-              )
-            );
-          }
-          modal.body.appendChild(
-            createEl(
-              'div',
-              { className: 'diff-box' },
-              createEl(
-                'div',
-                { className: 'card__head' },
-                createEl('strong', {}, `Các dòng sẽ tách liên kết kế hoạch (${preview.detachItems.length})`),
-                createBadge(`Phiên bản v${preview.version}`, 'warn')
-              ),
-              createEl('p', {}, 'Dữ liệu mặt hàng vẫn giữ nguyên trên danh sách nhưng không còn gắn với kế hoạch cũ:'),
-              ul
-            )
-          );
-          const cb = createEl('input', {
-            id: 'ui06-confirm-detach',
-            attrs: { type: 'checkbox', checked: confirmDetach, disabled: busy },
-            on: {
-              change: (e) => {
-                confirmDetach = (e.target as HTMLInputElement).checked;
-                renderModal();
-              }
-            }
-          });
-          modal.body.appendChild(
-            createEl(
-              'label',
-              { className: 'checkbox-row', attrs: { for: 'ui06-confirm-detach' } },
-              cb,
-              createEl('span', {}, 'Tôi xác nhận tách liên kết kế hoạch của các dòng trên.')
-            )
-          );
-        } else {
-          modal.body.appendChild(
-            createEl('p', { className: 'note' }, 'Không có dòng nào cần tách nguồn kế hoạch. Có thể chuyển phạm vi ngay.')
-          );
-        }
-      }
-
-      const canSubmit =
-        Boolean(preview) &&
-        !busy &&
-        (preview!.detachItems.length === 0 || confirmDetach);
-
-      modal.body.appendChild(
-        createEl(
-          'div',
-          { className: 'actions dialog__actions' },
-          createEl(
-            'button',
-            {
-              className: 'btn',
-              attrs: { type: 'button', disabled: busy },
-              on: { click: () => modal.close(true) }
-            },
-            'Hủy'
-          ),
-          createEl(
-            'button',
-            {
-              className: 'btn btn--primary',
-              attrs: { type: 'button', disabled: !canSubmit },
-              on: { click: () => void handleConfirmMove() }
-            },
-            busy ? 'Đang chuyển…' : 'Xác nhận chuyển phạm vi'
-          )
-        )
-      );
-    };
-
-    renderModal();
-    void loadPreview();
-  };
-
-  const handleSaveListMeta = async (event: Event): Promise<void> => {
-    event.preventDefault();
-    if (!list) {
-      return;
-    }
-    const periodErr = validateShoppingPeriod(metaPeriodType, metaStartDate, metaEndDate);
-    if (!metaName.trim() || periodErr) {
-      banner = { kind: 'error', message: periodErr ?? 'Tên danh sách không được để trống.' };
-      render();
-      return;
-    }
+  const loadAux = async (): Promise<void> => {
     try {
-      await api.updateShoppingList(scopeId, list.listId, {
-        expectedListVersion: list.version,
-        name: metaName.trim(),
-        periodType: metaPeriodType,
-        startDate: metaStartDate,
-        endDate: metaEndDate
-      });
-      editingListMeta = false;
-      banner = { kind: 'success', message: 'Đã cập nhật thông tin danh sách.' };
-      await loadListOnce();
-    } catch (error) {
-      if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-        banner = { kind: 'error', message: error.message };
-        if (error instanceof ApiHttpError && error.status === 409) {
-          conflictList = await api.getShoppingList(scopeId, list.listId).catch(() => null);
-        }
-        render();
+      const [foodPage, catPage, convPage] = await Promise.all([
+        api.lookupActiveOptions({ kind: 'FOOD', pageSize: 100 }),
+        api.lookupActiveOptions({ kind: 'CATEGORY', pageSize: 100 }),
+        api.lookupActiveOptions({ kind: 'CONVERSION', pageSize: 100 })
+      ]);
+      foods = foodPage.items;
+      categories = catPage.items;
+      conversions = convPage.items;
+      if (isGroupScope) {
+        const page = await api.listGroupMembers(scopeId, { pageSize: 100 }).catch(() => null);
+        members = page?.items.filter((m) => m.membershipStatus === 'ACTIVE') ?? [];
       }
+    } catch {
+      // Không có danh mục thì vẫn hiện danh sách (nhóm "Khác", số không đơn vị).
     }
-  };
-
-  const handleAddItemSubmit = async (event: Event): Promise<void> => {
-    event.preventDefault();
-    if (!list) {
-      return;
-    }
-    const qtyErr = validatePositiveDecimalInput(addQuantity);
-    if (!addEnteredName.trim() || qtyErr || !addConversionId) {
-      banner = { kind: 'error', message: qtyErr ?? 'Vui lòng nhập đầy đủ tên mặt hàng và đơn vị.' };
-      render();
-      return;
-    }
-    try {
-      await api.addShoppingItem(scopeId, list.listId, {
-        expectedListVersion: list.version,
-        foodId: addFoodId || null,
-        enteredName: addEnteredName.trim(),
-        categoryOverrideId: addCategoryOverrideId || null,
-        quantity: addQuantity.trim(),
-        conversionId: addConversionId
-      });
-      addingItem = false;
-      addFoodId = '';
-      addEnteredName = '';
-      addCategoryOverrideId = '';
-      addQuantity = '';
-      banner = { kind: 'success', message: 'Đã thêm mặt hàng vào danh sách.' };
-      await loadListOnce();
-    } catch (error) {
-      if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-        banner = { kind: 'error', message: error.message };
-        render();
-      }
-    }
-  };
-
-  const handleEditItemSubmit = async (event: Event, item: ShoppingItemViewDto): Promise<void> => {
-    event.preventDefault();
-    if (!list) {
-      return;
-    }
-    const qtyErr = validatePositiveDecimalInput(editQuantity);
-    if (!editEnteredName.trim() || qtyErr || !editConversionId) {
-      banner = { kind: 'error', message: qtyErr ?? 'Vui lòng nhập đầy đủ thông tin mặt hàng.' };
-      render();
-      return;
-    }
-    try {
-      await api.updateShoppingItem(scopeId, list.listId, item.itemId, {
-        expectedListVersion: list.version,
-        expectedItemVersion: item.version,
-        foodId: editFoodId || null,
-        enteredName: editEnteredName.trim(),
-        categoryOverrideId: editCategoryOverrideId || null,
-        quantity: editQuantity.trim(),
-        conversionId: editConversionId
-      });
-      editingItemId = null;
-      banner = { kind: 'success', message: 'Đã cập nhật mặt hàng.' };
-      await loadListOnce();
-    } catch (error) {
-      if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-        banner = { kind: 'error', message: error.message };
-        render();
-      }
-    }
-  };
-
-  const handleHideItem = (item: ShoppingItemViewDto, triggerEl: HTMLElement): void => {
-    if (!list) {
-      return;
-    }
-    openConfirmDialog({
-      title: `Ẩn mặt hàng “${item.enteredName}”?`,
-      message: 'Mặt hàng chưa mua này sẽ được ẩn khỏi danh sách.',
-      confirmLabel: 'Xác nhận ẩn',
-      danger: true,
-      triggerEl,
-      onConfirm: async () => {
-        if (!list) {
-          return;
-        }
-        try {
-          await api.hideShoppingItem(scopeId, list.listId, item.itemId, {
-            expectedListVersion: list.version,
-            expectedItemVersion: item.version,
-            confirmed: true
-          });
-          banner = { kind: 'success', message: `Đã ẩn mặt hàng “${item.enteredName}”.` };
-          await loadListOnce();
-        } catch (error) {
-          if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-            banner = { kind: 'error', message: error.message };
-            render();
-            if (error instanceof ApiHttpError && error.status === 409) {
-              void loadListOnce();
-            }
-          }
-        }
-      }
-    });
-  };
-
-  const handleAssignItem = async (item: ShoppingItemViewDto, assigneeId: string | null): Promise<void> => {
-    if (!list) {
-      return;
-    }
-    try {
-      await api.assignShoppingItem(scopeId, list.listId, item.itemId, {
-        expectedListVersion: list.version,
-        expectedItemVersion: item.version,
-        assigneeId
-      });
-      banner = { kind: 'success', message: 'Đã cập nhật phân công mặt hàng.' };
-      await loadListOnce();
-    } catch (error) {
-      if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-        banner = { kind: 'error', message: error.message };
-        render();
-      }
-    }
-  };
-
-  const handleInspectReceipt = async (changeId: string, triggerEl: HTMLElement): Promise<void> => {
-    try {
-      const receipt = await api.getStockChange(scopeId, changeId);
-      const modal = openModalDialog({ title: 'Chứng từ nhập kho (I10)', triggerEl });
-      activeDialogClose = () => modal.close(false);
-      modal.body.appendChild(
-        createEl(
-          'div',
-          { className: 'detail-kv' },
-          createEl(
-            'div',
-            { className: 'detail-kv__item' },
-            createEl('span', { className: 'detail-kv__label' }, 'Mã chứng từ'),
-            createEl('span', { className: 'detail-kv__val mono' }, receipt.changeId)
-          ),
-          createEl(
-            'div',
-            { className: 'detail-kv__item' },
-            createEl('span', { className: 'detail-kv__label' }, 'Loại biến động'),
-            createEl('span', { className: 'detail-kv__val' }, receipt.type)
-          ),
-          createEl(
-            'div',
-            { className: 'detail-kv__item' },
-            createEl('span', { className: 'detail-kv__label' }, 'Thời điểm ghi nhận'),
-            createEl('span', { className: 'detail-kv__val tabular' }, receipt.committedAt)
-          ),
-          createEl(
-            'div',
-            { className: 'detail-kv__item' },
-            createEl('span', { className: 'detail-kv__label' }, 'Số dòng lô'),
-            createEl('span', { className: 'detail-kv__val tabular' }, String(receipt.lines.length))
-          )
-        )
-      );
-      const listEl = createEl('ul', { className: 'timeline' });
-      for (const line of receipt.lines) {
-        listEl.appendChild(
-          createEl(
-            'li',
-            { className: 'timeline__item' },
-            createEl('span', { className: 'mono' }, `Lô ${line.lotId}`),
-            createEl('span', { className: 'tabular' }, `Biến động ${line.quantityDelta} (v${line.lotVersionAfter})`)
-          )
-        );
-      }
-      modal.body.appendChild(listEl);
-      modal.body.appendChild(
-        createEl(
-          'div',
-          { className: 'actions dialog__actions' },
-          receipt.lines[0]
-            ? createEl(
-                'button',
-                {
-                  className: 'btn',
-                  attrs: { type: 'button' },
-                  on: {
-                    click: () => {
-                      modal.close(false);
-                      onOpenLot(receipt.lines[0]!.lotId);
-                    }
-                  }
-                },
-                createIcon('package', 'sm'),
-                'Mở lô trong kho'
-              )
-            : null,
-          createEl(
-            'button',
-            { className: 'btn btn--primary', attrs: { type: 'button' }, on: { click: () => modal.close(true) } },
-            'Đóng'
-          )
-        )
-      );
-    } catch (error) {
-      if (error instanceof ApiHttpError || error instanceof ApiNetworkError) {
-        banner = { kind: 'error', message: error.message };
-        render();
-      }
-    }
-  };
-
-  const render = (): void => {
-    clearChildren(container);
-    const root = createEl('div', { className: 'stack-lg' });
-
-    root.appendChild(
-      createEl(
-        'div',
-        { className: 'actions' },
-        createEl(
-          'button',
-          { className: 'btn btn--sm', attrs: { type: 'button' }, on: { click: onBackToLists } },
-          createIcon('arrow-left', 'sm'),
-          'Danh sách mua sắm'
-        )
-      )
-    );
-
-    if (loading && !list) {
-      root.appendChild(createSkeletonPlaceholder('Đang tải chi tiết danh sách…', 5));
-      container.appendChild(root);
-      return;
-    }
-
-    if (loadError && !list) {
-      root.appendChild(
-        createCard({
-          body: [
-            createBanner('error', loadError),
-            createEl(
-              'div',
-              { className: 'actions' },
-              createEl(
-                'button',
-                { className: 'btn btn--primary', attrs: { type: 'button' }, on: { click: () => void loadListOnce() } },
-                createIcon('refresh', 'sm'),
-                'Thử tải lại'
-              )
-            )
-          ]
-        })
-      );
-      container.appendChild(root);
-      return;
-    }
-
-    if (!list) {
-      return;
-    }
-
-    const unpurchased = list.items.filter((i) => i.purchaseState === 'UNPURCHASED');
-    const purchased = list.items.filter((i) => i.purchaseState === 'PURCHASED');
-    const totalCount = list.items.length;
-
-    root.appendChild(
-      createPageHeader({
-        title: list.name,
-        subtitle: `${periodTypeLabel(list.periodType)} · ${formatPeriodRange(list.startDate, list.endDate)}`,
-        scopeLabel,
-        actions: [
-          createEl(
-            'button',
-            {
-              className: 'btn btn--primary',
-              attrs: { type: 'button' },
-              on: {
-                click: () => {
-                  addingItem = !addingItem;
-                  render();
-                }
-              }
-            },
-            createIcon(addingItem ? 'x' : 'plus', 'sm'),
-            addingItem ? 'Đóng thêm mặt hàng' : 'Thêm mặt hàng'
-          ),
-          createEl(
-            'button',
-            {
-              className: 'btn mobile-extra',
-              attrs: { type: 'button' },
-              on: {
-                click: () => {
-                  if (!list) {
-                    return;
-                  }
-                  editingListMeta = !editingListMeta;
-                  if (editingListMeta) {
-                    metaName = list.name;
-                    metaPeriodType = list.periodType;
-                    metaStartDate = list.startDate;
-                    metaEndDate = list.endDate;
-                  }
-                  render();
-                }
-              }
-            },
-            createIcon('sliders', 'sm'),
-            editingListMeta ? 'Đóng sửa danh sách' : 'Sửa tên / kỳ'
-          ),
-          createEl(
-            'button',
-            {
-              className: 'btn mobile-extra',
-              attrs: { type: 'button' },
-              on: { click: (e) => openScopeChangeDialog(e.currentTarget as HTMLElement) }
-            },
-            createIcon('users', 'sm'),
-            'Chia sẻ / chuyển phạm vi'
-          ),
-          // Trên máy tính nút Ẩn nằm ở bảng Danh sách mua; điện thoại không có nút đó nên đặt ở đây.
-          createEl(
-            'button',
-            {
-              className: 'btn mobile-only mobile-extra',
-              attrs: { type: 'button' },
-              on: { click: (e) => handleHideList(e.currentTarget as HTMLElement) }
-            },
-            'Ẩn danh sách'
-          ),
-          mobileToggle('header', 'Tùy chọn', 'Tùy chọn danh sách')
-        ]
-      })
-    );
-    root.querySelector('.page-header__actions')?.classList.add(...collapsibleClass('header').split(' '));
-
-    // Sync status & shopping progress bar
-    const syncStateBadge = staleWarning
-      ? createBadge('Mất kết nối tạm thời · dữ liệu có thể cũ', 'warn', 'alert-triangle')
-      : isAnyFormOpen()
-        ? createBadge('Đang sửa · tạm giữ form không ghi đè', 'info', 'info')
-        : createBadge('Đã đồng bộ', 'ok', 'refresh');
-
-    const progressMeter = createMeterBar({
-      value: purchased.length,
-      max: Math.max(1, totalCount),
-      tone: totalCount > 0 && purchased.length === totalCount ? 'ok' : 'warn',
-      label: 'Tiến độ mua sắm',
-      valueText: `${purchased.length}/${totalCount} mặt hàng đã mua`
-    });
-
-    root.appendChild(
-      createCard({
-        className: 'sync-card',
-        body: [
-          createEl(
-            'div',
-            { className: 'sync-bar' },
-            createEl(
-              'div',
-              { className: 'meta-line' },
-              createBadge(listStatusLabel(list.status), listStatusTone(list.status)),
-              syncStateBadge
-            ),
-            createEl(
-              'div',
-              { className: 'meta-line tabular' },
-              createIcon('clock', 'sm'),
-              createEl('span', {}, `Cập nhật: ${formatDateTime(list.capturedAt)}`)
-            )
-          ),
-          progressMeter
-        ]
-      })
-    );
-
-    if (staleWarning) {
-      root.appendChild(
-        createBanner('warn', 'Mất kết nối tạm thời — dữ liệu hiển thị có thể cũ. Hệ thống sẽ tự làm mới khi có mạng.')
-      );
-    }
-
-    if (conflictList) {
-      const box = createEl(
-        'div',
-        { className: 'diff-box', attrs: { role: 'alert' } },
-        createEl(
-          'p',
-          {},
-          `Danh sách đã thay đổi (phiên bản mới v${conflictList.version}). Xem bản mới trước khi lưu — biểu mẫu bạn đang mở chưa bị ghi đè.`
-        ),
-        createEl(
-          'div',
-          { className: 'actions' },
-          createEl(
-            'button',
-            {
-              className: 'btn btn--primary',
-              attrs: { type: 'button' },
-              on: {
-                click: () => {
-                  list = conflictList;
-                  conflictList = null;
-                  editingListMeta = false;
-                  editingItemId = null;
-                  render();
-                }
-              }
-            },
-            createIcon('refresh', 'sm'),
-            'Áp dụng bản mới nhất'
-          )
-        )
-      );
-      root.appendChild(box);
-    }
-
-    if (banner) {
-      root.appendChild(createBanner(banner.kind, banner.message));
-    }
-
-    // Edit list metadata form
-    if (editingListMeta) {
-      const metaForm = createEl('form', {
-        className: 'stack-md',
-        on: { submit: (e) => void handleSaveListMeta(e) }
-      });
-      metaForm.appendChild(
-        createEl(
-          'div',
-          { className: 'fields' },
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', {}, 'Tên danh sách'),
-            createEl('input', {
-              className: 'input',
-              attrs: { type: 'text', value: metaName },
-              on: { input: (e) => { metaName = (e.target as HTMLInputElement).value; } }
-            })
-          ),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', {}, 'Loại kỳ'),
-            createEl(
-              'select',
-              {
-                className: 'input',
-                on: {
-                  change: (e) => {
-                    metaPeriodType = (e.target as HTMLSelectElement).value as PeriodTypeDto;
-                    if (metaPeriodType === 'DAY') {
-                      metaEndDate = metaStartDate;
-                    }
-                    render();
-                  }
-                }
-              },
-              createEl('option', { attrs: { value: 'DAY', selected: metaPeriodType === 'DAY' } }, 'Ngày'),
-              createEl('option', { attrs: { value: 'WEEK', selected: metaPeriodType === 'WEEK' } }, 'Tuần')
-            )
-          ),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', {}, 'Từ ngày'),
-            createEl('input', {
-              className: 'input',
-              attrs: { type: 'date', value: metaStartDate },
-              on: { change: (e) => { metaStartDate = (e.target as HTMLInputElement).value; } }
-            })
-          ),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', {}, 'Đến ngày'),
-            createEl('input', {
-              className: 'input',
-              attrs: { type: 'date', value: metaEndDate },
-              on: { change: (e) => { metaEndDate = (e.target as HTMLInputElement).value; } }
-            })
-          )
-        )
-      );
-      metaForm.appendChild(
-        createEl(
-          'div',
-          { className: 'actions' },
-          createEl(
-            'button',
-            { className: 'btn', attrs: { type: 'button' }, on: { click: () => { editingListMeta = false; render(); } } },
-            'Hủy'
-          ),
-          createEl('button', { className: 'btn btn--primary', attrs: { type: 'submit' } }, 'Lưu thay đổi')
-        )
-      );
-      root.appendChild(
-        createCard({
-          title: 'Cập nhật thông tin danh sách',
-          body: metaForm
-        })
-      );
-    }
-
-    // Add item form
-    if (addingItem) {
-      const addForm = createEl('form', {
-        className: 'stack-md',
-        on: { submit: (e) => void handleAddItemSubmit(e) }
-      });
-      addForm.appendChild(
-        createEl(
-          'div',
-          { className: 'fields' },
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', {}, 'Thực phẩm chuẩn'),
-            createEl(
-              'select',
-              {
-                className: 'input',
-                on: {
-                  change: (e) => {
-                    addFoodId = (e.target as HTMLSelectElement).value;
-                    const matched = foods.find((f) => f.id === addFoodId);
-                    if (matched) {
-                      addEnteredName = matched.label;
-                    }
-                    render();
-                  }
-                }
-              },
-              createEl('option', { attrs: { value: '' } }, '— Nhập tự do (nhóm Khác) —'),
-              ...foods.map((f) =>
-                createEl('option', { attrs: { value: f.id, selected: addFoodId === f.id } }, f.label)
-              )
-            )
-          ),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', {}, 'Tên mặt hàng'),
-            createEl('input', {
-              className: 'input',
-              attrs: { type: 'text', value: addEnteredName, placeholder: 'Ví dụ: Cà chua bi' },
-              on: { input: (e) => { addEnteredName = (e.target as HTMLInputElement).value; } }
-            })
-          ),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', {}, 'Số lượng'),
-            createEl('input', {
-              className: 'input',
-              attrs: { type: 'text', inputmode: 'decimal', value: addQuantity, placeholder: 'Ví dụ: 500' },
-              on: { input: (e) => { addQuantity = (e.target as HTMLInputElement).value; } }
-            })
-          ),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl('label', {}, 'Đơn vị'),
-            createEl(
-              'select',
-              {
-                className: 'input',
-                on: { change: (e) => { addConversionId = (e.target as HTMLSelectElement).value; } }
-              },
-              ...conversions.map((c) =>
-                createEl('option', { attrs: { value: c.id, selected: addConversionId === c.id } }, c.label)
-              )
-            )
-          )
-        )
-      );
-      addForm.appendChild(
-        createEl(
-          'div',
-          { className: 'actions' },
-          createEl(
-            'button',
-            { className: 'btn', attrs: { type: 'button' }, on: { click: () => { addingItem = false; render(); } } },
-            'Hủy'
-          ),
-          createEl('button', { className: 'btn btn--primary', attrs: { type: 'submit' } }, 'Lưu mặt hàng')
-        )
-      );
-      root.appendChild(
-        createCard({
-          title: 'Thêm mặt hàng mới',
-          body: addForm
-        })
-      );
-    }
-
-    // Section 1: Unpurchased items grouped by category
-    const unpurchasedBody: HTMLElement[] = [];
-    if (unpurchased.length === 0) {
-      unpurchasedBody.push(
-        createEmptyState({
-          icon: 'check-circle',
-          title: 'Tất cả mặt hàng đã được mua',
-          description: 'Danh sách hiện không còn mặt hàng nào cần mua thêm.'
-        })
-      );
-    } else {
-      const grouped = new Map<string, ShoppingItemViewDto[]>();
-      for (const item of unpurchased) {
-        const key = item.categoryId;
-        const arr = grouped.get(key) ?? [];
-        arr.push(item);
-        grouped.set(key, arr);
-      }
-
-      for (const [catId, catItems] of grouped.entries()) {
-        const catName = categoryLabel(catId);
-        const { icon, toneClass } = pickCategoryIcon(catName);
-
-        const groupHead = createEl(
-          'div',
-          { className: 'category-group-head' },
-          createEl('span', { className: `category-group-icon ${toneClass}` }, createIcon(icon, 'sm')),
-          createEl('h3', {}, catName),
-          createBadge(`${catItems.length} món`, 'muted')
-        );
-
-        const tbody = createEl('tbody');
-
-        for (const item of catItems) {
-          if (editingItemId === item.itemId) {
-            const editRowForm = createEl('form', {
-              className: 'subpanel',
-              on: { submit: (e) => void handleEditItemSubmit(e, item) }
-            });
-            editRowForm.appendChild(
-              createEl(
-                'div',
-                { className: 'fields' },
-                createEl(
-                  'div',
-                  { className: 'field-group' },
-                  createEl('label', {}, 'Tên'),
-                  createEl('input', {
-                    className: 'input',
-                    attrs: { type: 'text', value: editEnteredName },
-                    on: { input: (e) => { editEnteredName = (e.target as HTMLInputElement).value; } }
-                  })
-                ),
-                createEl(
-                  'div',
-                  { className: 'field-group' },
-                  createEl('label', {}, 'Số lượng'),
-                  createEl('input', {
-                    className: 'input',
-                    attrs: { type: 'text', inputmode: 'decimal', value: editQuantity },
-                    on: { input: (e) => { editQuantity = (e.target as HTMLInputElement).value; } }
-                  })
-                ),
-                createEl(
-                  'div',
-                  { className: 'field-group' },
-                  createEl('label', {}, 'Đơn vị'),
-                  createEl(
-                    'select',
-                    {
-                      className: 'input',
-                      on: { change: (e) => { editConversionId = (e.target as HTMLSelectElement).value; } }
-                    },
-                    ...conversions.map((c) =>
-                      createEl('option', { attrs: { value: c.id, selected: editConversionId === c.id } }, c.label)
-                    )
-                  )
-                )
-              )
-            );
-            editRowForm.appendChild(
-              createEl(
-                'div',
-                { className: 'actions' },
-                createEl(
-                  'button',
-                  { className: 'btn btn--sm', attrs: { type: 'button' }, on: { click: () => { editingItemId = null; render(); } } },
-                  'Hủy'
-                ),
-                createEl('button', { className: 'btn btn--primary btn--sm', attrs: { type: 'submit' } }, 'Lưu')
-              )
-            );
-            tbody.appendChild(
-              createEl('tr', {}, createEl('td', { attrs: { colspan: '4' } }, editRowForm))
-            );
-            continue;
-          }
-
-          const assigneeCell = isGroupScope
-            ? createEl(
-                'select',
-                {
-                  className: 'input',
-                  attrs: { 'aria-label': `Phân công ${item.enteredName}` },
-                  on: {
-                    change: (e) => {
-                      const val = (e.target as HTMLSelectElement).value;
-                      void handleAssignItem(item, val || null);
-                    }
-                  }
-                },
-                createEl('option', { attrs: { value: '', selected: item.assignedTo === null } }, 'Chưa phân công'),
-                ...members.map((m) =>
-                  createEl(
-                    'option',
-                    { attrs: { value: m.accountId, selected: item.assignedTo === m.accountId } },
-                    m.displayName
-                  )
-                )
-              )
-            : createEl('span', { className: 'muted' }, memberName(item.assignedTo));
-
-          const buyBtn = createEl(
-            'button',
-            {
-              className: 'btn btn--primary btn--sm',
-              attrs: { type: 'button' },
-              on: {
-                click: (e) => {
-                  if (!list) {
-                    return;
-                  }
-                  activeDialogClose = openUi07PurchaseDialog({
-                    api,
-                    scopeId,
-                    scopeLabel,
-                    listId: list.listId,
-                    listVersion: list.version,
-                    item,
-                    conversions,
-                    triggerEl: e.currentTarget as HTMLElement,
-                    onCommitted: (receipt) => {
-                      const lotLine = receipt.lines[0];
-                      if (lotLine) {
-                        lastPurchaseChangeByLot.set(lotLine.lotId, receipt.changeId);
-                      }
-                      void loadListOnce();
-                    },
-                    onOpenLot,
-                    onConflictReload: () => {
-                      banner = {
-                        kind: 'warn',
-                        message:
-                          'Danh sách vừa được người khác cập nhật. Đã tải lại; hãy kiểm tra rồi bấm mua lại.'
-                      };
-                      void loadListOnce();
-                    }
-                  });
-                }
-              }
-            },
-            createIcon('check-circle', 'sm'),
-            'Xác nhận mua'
-          );
-
-          const editBtn = createEl(
-            'button',
-            {
-              className: 'btn btn--sm mobile-extra',
-              attrs: { type: 'button' },
-              on: {
-                click: () => {
-                  editingItemId = item.itemId;
-                  editFoodId = item.foodId ?? '';
-                  editEnteredName = item.enteredName;
-                  editCategoryOverrideId = '';
-                  editQuantity = item.quantity;
-                  editConversionId = item.conversionId;
-                  render();
-                }
-              }
-            },
-            'Sửa'
-          );
-
-          const hideBtn = createEl(
-            'button',
-            {
-              className: 'btn btn--sm mobile-extra',
-              attrs: { type: 'button' },
-              on: { click: (e) => handleHideItem(item, e.currentTarget as HTMLElement) }
-            },
-            'Ẩn'
-          );
-
-          tbody.appendChild(
-            createEl(
-              'tr',
-              { className: collapsibleClass(item.itemId) },
-              createEl(
-                'td',
-                { className: 'shop-row__name', attrs: { 'data-label': 'Mặt hàng' } },
-                createEl('strong', {}, item.enteredName),
-                item.sourcePlanId
-                  ? createEl('div', { className: 'field-hint' }, 'Từ kế hoạch bữa ăn')
-                  : null
-              ),
-              createEl(
-                'td',
-                { attrs: { 'data-label': 'Lượng còn cần' }, className: 'tabular shop-row__qty' },
-                formatQtyWithUnit(item.quantity, conversionLabel(item.conversionId))
-              ),
-              createEl('td', { className: 'mobile-extra', attrs: { 'data-label': 'Phân công' } }, assigneeCell),
-              createEl(
-                'td',
-                { className: 'shop-row__actions', attrs: { 'data-label': 'Thao tác' } },
-                createEl(
-                  'div',
-                  { className: 'actions' },
-                  buyBtn,
-                  editBtn,
-                  hideBtn,
-                  mobileToggle(item.itemId, '⋯', `Thêm thao tác cho ${item.enteredName}`)
-                )
-              )
-            )
-          );
-        }
-
-        unpurchasedBody.push(
-          createEl(
-            'div',
-            { className: 'category-group' },
-            groupHead,
-            createEl(
-              'table',
-              { className: 'data-table shop-table' },
-              createEl(
-                'thead',
-                {},
-                createEl(
-                  'tr',
-                  {},
-                  createEl('th', { attrs: { scope: 'col' } }, 'Mặt hàng'),
-                  createEl('th', { attrs: { scope: 'col' } }, 'Lượng còn cần'),
-                  createEl('th', { attrs: { scope: 'col' } }, 'Phân công'),
-                  createEl('th', { attrs: { scope: 'col' } }, 'Thao tác')
-                )
-              ),
-              tbody
-            )
-          )
-        );
-      }
-    }
-
-    root.appendChild(
-      createCard({
-        className: 'shop-card',
-        title: `Chưa mua (${unpurchased.length})`,
-        subtitle: 'Mặt hàng được gom theo nhóm thực phẩm để tiện nhặt khi đi chợ.',
-        headerRight: createBadge(`${unpurchased.length} còn lại`, unpurchased.length > 0 ? 'warn' : 'ok'),
-        body: unpurchasedBody
-      })
-    );
-
-    // Section 2: Purchased items
-    const purchasedBody: HTMLElement[] = [];
-    if (purchased.length === 0) {
-      purchasedBody.push(
-        createEl('p', { className: 'empty-state' }, 'Chưa có mặt hàng nào được xác nhận mua trong danh sách này.')
-      );
-    } else {
-      const tbody = createEl('tbody');
-      for (const item of purchased) {
-        const changeId = item.lotId ? lastPurchaseChangeByLot.get(item.lotId) : undefined;
-        tbody.appendChild(
-          createEl(
-            'tr',
-            {},
-            createEl(
-              'td',
-              { className: 'shop-row__name', attrs: { 'data-label': 'Mặt hàng' } },
-              createEl(
-                'div',
-                { className: 'meta-line' },
-                createEl('strong', {}, item.enteredName),
-                createBadge('Đã mua', 'ok', 'check-circle')
-              )
-            ),
-            createEl(
-              'td',
-              { attrs: { 'data-label': 'Lượng đã mua' }, className: 'tabular shop-row__qty' },
-              formatQtyWithUnit(item.quantity, conversionLabel(item.conversionId))
-            ),
-            createEl(
-              'td',
-              { className: 'shop-row__actions', attrs: { 'data-label': 'Kho & chứng từ' } },
-              createEl(
-                'div',
-                { className: 'actions' },
-                item.lotId
-                  ? createEl(
-                      'button',
-                      {
-                        className: 'btn btn--sm',
-                        attrs: { type: 'button' },
-                        on: { click: () => onOpenLot(item.lotId!) }
-                      },
-                      createIcon('package', 'sm'),
-                      'Mở lô trong kho'
-                    )
-                  : null,
-                changeId
-                  ? createEl(
-                      'button',
-                      {
-                        className: 'btn btn--sm',
-                        attrs: { type: 'button' },
-                        on: { click: (e) => void handleInspectReceipt(changeId, e.currentTarget as HTMLElement) }
-                      },
-                      createIcon('info', 'sm'),
-                      'Xem chứng từ'
-                    )
-                  : null
-              )
-            )
-          )
-        );
-      }
-      purchasedBody.push(
-        createEl(
-          'table',
-          { className: 'data-table shop-table' },
-          createEl(
-            'thead',
-            {},
-            createEl(
-              'tr',
-              {},
-              createEl('th', { attrs: { scope: 'col' } }, 'Mặt hàng'),
-              createEl('th', { attrs: { scope: 'col' } }, 'Lượng đã mua'),
-              createEl('th', { attrs: { scope: 'col' } }, 'Kho & chứng từ')
-            )
-          ),
-          tbody
-        )
-      );
-    }
-
-    root.appendChild(
-      createCard({
-        className: 'shop-card',
-        title: `Đã mua (${purchased.length})`,
-        subtitle: 'Mỗi lần xác nhận mua sẽ nhập đúng 1 lô vào kho của phạm vi hiện tại.',
-        headerRight: createBadge(`${purchased.length} đã nhập kho`, 'ok'),
-        body: purchasedBody
-      })
-    );
-
-    container.appendChild(root);
+    render();
   };
 
   render();
-  void loadAuxData();
-  void loadListOnce().then(() => {
-    if (!disposed) {
-      poller.start();
-    }
+  void loadAux();
+  void reload().then(() => {
+    if (!disposed) poller.start();
   });
 
   return () => {
     disposed = true;
     poller.stop();
-    if (activeDialogClose) {
-      activeDialogClose();
-      activeDialogClose = null;
-    }
+    disposeStow?.();
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     }

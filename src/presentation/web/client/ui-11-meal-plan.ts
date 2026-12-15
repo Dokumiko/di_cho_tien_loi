@@ -1,36 +1,65 @@
+/**
+ * Bữa ăn → Thực đơn (#/plans, ui-11; UC-08, luồng L2, AC-10, AC-07b) — mockup-v4 meal-plan.html,
+ * meal-pick.html, week-suggest.html, week-suggest-review.html.
+ * - Hiện thực đơn chứa ngày đang xem theo từng ngày; chưa có thì hiện tuần thứ Hai → Chủ nhật,
+ *   thêm món đầu tiên sẽ tạo thực đơn tuần.
+ * - "+" ở mỗi ngày mở bảng chọn món: Gợi ý (A2, cookDate = ngày của ô) · Công thức · Yêu thích.
+ * - Chạm món đã có để sửa khẩu phần hoặc bỏ khỏi bữa. Mỗi thay đổi lưu ngay (D4 kèm expectedVersion);
+ *   bỏ món cuối cùng thì ẩn thực đơn (D5). 409 thì tải lại và báo.
+ * - "Gợi ý món cho n bữa trống" (A3): lần lượt từng ngày, xem lại rồi nhận từng món hoặc nhận tất cả.
+ * - Dòng "Thiếu n nguyên liệu cho tuần này" dẫn sang ui-12. Nháp thì nút chính "Chốt thực đơn tuần".
+ * Lưu thực đơn không trừ đồ trong tủ.
+ */
+
 import {
-  ApiClient,
   ApiHttpError,
   ApiNetworkError,
-  type CatalogOptionDto,
+  type ApiClient,
   type MealDishWriteDto,
   type MealPlanSummaryDto,
   type MealPlanViewDto,
+  type MealSlotWriteDto,
   type MealTypeDto,
-  type PeriodTypeDto,
   type PlanStatusDto,
-  type RecipeSummaryDto,
-  type RequirementsViewDto
+  type SuggestedCandidateViewDto,
+  type SuggestionViewDto
 } from './api-client.js';
+import { UNSURE_RELOAD_TEXT, createSkeletonPlaceholder, formatQtyWithUnit } from './components.js';
+import { clearChildren, createEl } from './dom-safe.js';
+import { addDays, vnBusinessDate } from './home-today.js';
+import { createIcon, createSearchIcon } from './icons.js';
 import {
-  createBadge,
-  createCard,
-  createEmptyState,
-  createPageHeader,
-  createPaginationBar,
-  createSkeletonPlaceholder,
-  resolveFoodLabel,
-  resolveUnitLabel
-} from './components.js';
-import { clearChildren, createBanner, createEl } from './dom-safe.js';
-import { createIcon } from './icons.js';
-
-/**
- * UI-11 · Kế hoạch bữa ăn (UC-08, ST-32/33, D1–D6).
- * - Lưu bản nháp (D2), cập nhật / xác nhận (D4 PUT toàn bộ slots + expectedVersion), ẩn (D5).
- * - Không bao giờ lùi CONFIRMED -> DRAFT; lưu kế hoạch không tự trừ kho.
- * - Hỗ trợ nhận món chọn sẵn từ UI-13 (recipeVersionId) hoặc UI-14 (candidateId).
- */
+  SAFETY_TEXT,
+  candidateCoverageText,
+  coverageBadge,
+  createDinerLine,
+  createDinerSuggester,
+  createMealsHead,
+  initialWeekStates,
+  mealErrorText,
+  mondayOf,
+  recipeCoverageText,
+  runWeekSuggest,
+  suggestErrorText,
+  weekDates,
+  resetForNewDiners,
+  retryStates,
+  type DinerSuggester,
+  type WeekDayState,
+  type WeekSuggestResult
+} from './meal-suggest.js';
+import {
+  createChoices,
+  createErrBox,
+  createField,
+  createTextInput,
+  formatListWhen,
+  showErr,
+  validatePositiveDecimalInput
+} from './ui-05-lists.js';
+import { parseHashParams } from './router.js';
+import { lowerFirst } from './ui-09-stock-change.js';
+import { createButton, createIconButton, createList, createListRow, openSheet, type SheetHandle } from './ui-kit.js';
 
 export interface Ui11PrefillDish {
   readonly recipeVersionId?: string | null;
@@ -44,1041 +73,914 @@ export interface Ui11Options {
   readonly api: ApiClient;
   readonly scopeId: string;
   readonly scopeLabel: string;
+  readonly isGroupScope: boolean;
+  readonly currentAccountId: string;
+  readonly currentDisplayName: string;
   readonly initialPlanId?: string | null;
+  /** Ngày đang xem (YYYY-MM-DD) khi mở từ màn khác; mặc định hôm nay. */
+  readonly initialDate?: string | null;
   readonly prefillDish?: Ui11PrefillDish;
+  readonly today?: string;
   readonly onOpenShortage: (planId: string) => void;
-  readonly onOpenRecipes: () => void;
-  readonly onOpenSuggestions: () => void;
 }
 
-interface EditableDishRow {
-  dishId?: string;
-  title: string;
-  recipeVersionId: string | null;
-  candidateId: string | null;
-  servings: string;
-  mealDate: string;
-  mealType: MealTypeDto;
-  usableForNew: boolean;
+const MEAL_ORDER: readonly MealTypeDto[] = ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'];
+const MEAL_WORD: Readonly<Record<MealTypeDto, string>> = {
+  BREAKFAST: 'sáng',
+  LUNCH: 'trưa',
+  DINNER: 'tối',
+  SNACK: 'phụ'
+};
+const MEAL_CHOICES = [
+  { value: 'BREAKFAST', label: 'Sáng' },
+  { value: 'LUNCH', label: 'Trưa' },
+  { value: 'DINNER', label: 'Tối' }
+] as const;
+const CONFLICT_TEXT = 'Thực đơn vừa được sửa ở máy khác. App đã tải lại, bạn làm lại nhé.';
+
+interface NewDish {
+  readonly title: string;
+  readonly recipeVersionId?: string;
+  readonly candidateId?: string;
+  readonly servings: string;
 }
 
-const MEAL_TYPE_LABELS: Readonly<Record<MealTypeDto, string>> = {
-  BREAKFAST: 'Sáng',
-  LUNCH: 'Trưa',
-  DINNER: 'Tối',
-  SNACK: 'Phụ'
-};
+function dayLabel(date: string): string {
+  return formatListWhen('DAY', date, date);
+}
 
-const STATUS_LABELS: Readonly<Record<PlanStatusDto, string>> = {
-  DRAFT: 'Nháp',
-  CONFIRMED: 'Đã xác nhận'
-};
+function appendAll(parent: HTMLElement, ...nodes: (HTMLElement | null)[]): void {
+  for (const node of nodes) if (node) parent.appendChild(node);
+}
 
-function todayIsoLocal(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+const PREFILL_KEYS = ['recipeVersionId', 'candidateId', 'title', 'servings'] as const;
+
+/**
+ * Bỏ tham số món mang sang khỏi địa chỉ sau khi đã dùng (tải lại trang không mở lại bảng thêm món).
+ * Dùng `history.replaceState` với `history.state` hiện tại để giữ `dctlDepth` (nút quay lại của shell).
+ */
+function dropPrefillFromAddress(): void {
+  const hash = window.location.hash;
+  const q = hash.indexOf('?');
+  if (q < 0) return;
+  const params = parseHashParams(hash);
+  if (!PREFILL_KEYS.some((k) => params.has(k))) return;
+  for (const k of PREFILL_KEYS) params.delete(k);
+  const rest = params.toString();
+  try {
+    window.history.replaceState(window.history.state, '', `${hash.slice(0, q)}${rest ? `?${rest}` : ''}`);
+  } catch {
+    // Trình duyệt chặn replaceState: địa chỉ giữ nguyên, chỉ mất tiện ích nhỏ.
+  }
+}
+
+function datesBetween(start: string, end: string): string[] {
+  const out: string[] = [];
+  for (let d = start; d <= end && out.length < 7; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+function writeDish(dish: NewDish): MealDishWriteDto {
+  return dish.candidateId
+    ? { candidateId: dish.candidateId, servings: dish.servings }
+    : { recipeVersionId: dish.recipeVersionId ?? null, servings: dish.servings };
+}
+
+/** Slots hiện có của thực đơn ở dạng ghi lại (giữ dishId để máy chủ hiểu là món cũ). */
+function currentSlots(plan: MealPlanViewDto | null): MealSlotWriteDto[] {
+  return (plan?.slots ?? []).map((slot) => ({
+    mealDate: slot.mealDate,
+    mealType: slot.mealType,
+    dishes: slot.dishes.map((d) => ({
+      dishId: d.dishId,
+      recipeVersionId: d.recipeVersionId,
+      candidateId: d.candidateId,
+      servings: d.servings
+    }))
+  }));
+}
+
+function addToSlots(slots: MealSlotWriteDto[], date: string, mealType: MealTypeDto, dish: NewDish): MealSlotWriteDto[] {
+  const index = slots.findIndex((s) => s.mealDate === date && s.mealType === mealType);
+  if (index < 0) return [...slots, { mealDate: date, mealType, dishes: [writeDish(dish)] }];
+  return slots.map((s, i) => (i === index ? { ...s, dishes: [...s.dishes, writeDish(dish)] } : s));
+}
+
+function servingsError(raw: string): string | null {
+  return validatePositiveDecimalInput(raw) ? 'Khẩu phần phải là số người lớn hơn 0, ví dụ 4.' : null;
 }
 
 export function mountUi11MealPlan(options: Ui11Options): () => void {
-  const { container, api, scopeId, scopeLabel } = options;
+  const { container, api, scopeId } = options;
+  const today = options.today ?? vnBusinessDate(new Date());
+  const diners: DinerSuggester = createDinerSuggester({
+    api,
+    scopeId,
+    accountId: options.currentAccountId,
+    displayName: options.currentDisplayName,
+    isGroupScope: options.isGroupScope
+  });
+
   let disposed = false;
-  let plans: readonly MealPlanSummaryDto[] = [];
-  let currentPage = 1;
-  let pageSize = 50;
-  let totalPlans = 0;
-  let selectedPlan: MealPlanViewDto | null = null;
-  let requirements: RequirementsViewDto | null = null;
-  let statusFilter: '' | PlanStatusDto = '';
-  let loading = true;
-  let submitting = false;
-  let errorMsg: string | null = null;
-  let noticeMsg: string | null = null;
+  let seq = 0;
+  let ref = options.initialDate ?? today;
+  let status: 'loading' | 'ready' | 'error' = 'loading';
+  let plan: MealPlanViewDto | null = null;
+  let others: readonly MealPlanSummaryDto[] = [];
+  let days: string[] = weekDates(mondayOf(ref));
+  let shortage: number | null | 'error' = null;
+  let busy = false;
+  let prefill = options.prefillDish;
 
-  const today = todayIsoLocal();
-  let formPlanType: PeriodTypeDto = 'DAY';
-  let formStartDate = today;
-  let formEndDate = today;
-  let formDishes: EditableDishRow[] = [];
+  const flashSlot = createEl('div', { className: 'flash-slot' });
+  const body = createEl('div', { className: 'stack-md' });
 
-  // K01 catalog lookup for D6 requirements table (F1-02)
-  let foodOptions: readonly CatalogOptionDto[] = [];
-  let conversionOptions: readonly CatalogOptionDto[] = [];
+  const flash = (message: string): void => {
+    clearChildren(flashSlot);
+    flashSlot.appendChild(createEl('div', { className: 'flash', attrs: { role: 'status' } }, createEl('p', {}, message)));
+  };
 
-  // Inline library recipe picker state (F1-01)
-  let pickerOpen = false;
-  let pickerQuery = '';
-  let pickerLoading = false;
-  let pickerError: string | null = null;
-  let pickerRecipes: readonly RecipeSummaryDto[] = [];
-  let pickerMealType: MealTypeDto = 'DINNER';
-  let pickerDate = today;
+  const dinnerOn = (date: string): boolean =>
+    (plan?.slots ?? []).some((s) => s.mealDate === date && s.mealType === 'DINNER' && s.dishes.length > 0);
+  const emptyDinners = (): string[] => days.filter((d) => d >= today && !dinnerOn(d));
+  const periodWord = (): string => (plan?.planType === 'DAY' ? 'ngày này' : 'tuần này');
 
-  // Keep prefillDish pending so opening an existing plan appends instead of overwriting (F1-01)
-  let pendingPrefillDish: Ui11PrefillDish | null =
-    options.prefillDish && (options.prefillDish.recipeVersionId || options.prefillDish.candidateId)
-      ? options.prefillDish
-      : null;
+  // ---- Tải ----------------------------------------------------------------
 
-  function makeDishRowFromPrefill(prefill: Ui11PrefillDish, mealDate: string): EditableDishRow {
-    return {
-      title: prefill.title ?? 'Món đã chọn',
-      recipeVersionId: prefill.recipeVersionId ?? null,
-      candidateId: prefill.candidateId ?? null,
-      servings: prefill.servings ?? '2',
-      mealDate,
-      mealType: 'DINNER',
-      usableForNew: true
-    };
-  }
-
-  if (pendingPrefillDish && !options.initialPlanId) {
-    formDishes.push(makeDishRowFromPrefill(pendingPrefillDish, today));
-  }
-
-  async function loadCatalogOptions(): Promise<void> {
+  const loadShortage = async (current: MealPlanViewDto): Promise<void> => {
+    shortage = null;
     try {
-      const [foodPage, convPage] = await Promise.all([
-        api.lookupActiveOptions({ kind: 'FOOD', page: 1, pageSize: 100 }),
-        api.lookupActiveOptions({ kind: 'CONVERSION', page: 1, pageSize: 100 })
-      ]);
-      if (disposed) return;
-      foodOptions = foodPage.items;
-      conversionOptions = convPage.items;
-      render();
+      const req = await api.getPlanRequirements(scopeId, current.planId);
+      if (disposed || plan !== current) return;
+      shortage = new Set(req.lines.filter((l) => Number(l.missingQuantity) > 0).map((l) => l.foodId)).size;
     } catch {
-      // Optional catalog labels must not block meal plan editing
+      if (disposed || plan !== current) return;
+      shortage = 'error';
     }
-  }
+    render();
+  };
 
-  async function loadPickerRecipes(): Promise<void> {
-    pickerLoading = true;
-    pickerError = null;
+  const load = async (planId: string | null = null): Promise<void> => {
+    const mine = ++seq;
+    status = 'loading';
     render();
     try {
-      const res = await api.searchRecipes(scopeId, {
-        q: pickerQuery.trim() || undefined,
-        useInventory: true,
-        page: 1,
-        pageSize: 20
-      });
-      if (disposed) return;
-      pickerRecipes = res.items;
-    } catch (err) {
-      if (disposed) return;
-      pickerError =
-        err instanceof ApiHttpError || err instanceof ApiNetworkError
-          ? err.message
-          : 'Không tải được thư viện công thức.';
-    } finally {
-      if (!disposed) {
-        pickerLoading = false;
-        render();
+      let current: MealPlanViewDto | null = null;
+      if (planId) {
+        try {
+          current = await api.getMealPlan(scopeId, planId);
+          if (current.isHidden) current = null;
+          else if (ref < current.startDate || ref > current.endDate) ref = current.startDate;
+        } catch (error) {
+          if (!(error instanceof ApiHttpError && (error.status === 404 || error.status === 403))) throw error;
+        }
       }
-    }
-  }
-
-  function syncDishesDateRange(): void {
-    const effectiveEnd = formPlanType === 'DAY' ? formStartDate : formEndDate;
-    if (!formStartDate) return;
-    if (pickerDate < formStartDate || (effectiveEnd && pickerDate > effectiveEnd)) {
-      pickerDate = formStartDate;
-    }
-    for (const dish of formDishes) {
-      if (!dish.usableForNew) continue;
-      if (dish.mealDate < formStartDate) {
-        dish.mealDate = formStartDate;
-      } else if (effectiveEnd && dish.mealDate > effectiveEnd) {
-        dish.mealDate = effectiveEnd;
+      const start = current ? current.startDate : mondayOf(ref);
+      const end = current ? current.endDate : addDays(start, 6);
+      const page = await api.listMealPlans(scopeId, { startDate: start, endDate: end, page: 1, pageSize: 50 });
+      if (!current) {
+        const containing = page.items.filter((p) => p.startDate <= ref && ref <= p.endDate);
+        const pick = containing.find((p) => p.planType === 'WEEK') ?? containing[0];
+        if (pick) current = await api.getMealPlan(scopeId, pick.planId);
       }
+      if (disposed || mine !== seq) return;
+      plan = current;
+      others = page.items.filter((p) => p.planId !== current?.planId);
+      days = current ? datesBetween(current.startDate, current.endDate) : weekDates(start);
+      status = 'ready';
+    } catch {
+      if (disposed || mine !== seq) return;
+      status = 'error';
     }
-  }
-
-  function addRecipeFromPicker(recipe: RecipeSummaryDto): void {
-    const targetDate =
-      pickerDate >= formStartDate && pickerDate <= (formPlanType === 'DAY' ? formStartDate : formEndDate)
-        ? pickerDate
-        : formStartDate;
-    formDishes.push({
-      title: recipe.title,
-      recipeVersionId: recipe.recipeVersionId,
-      candidateId: null,
-      servings: recipe.baseServings || '2',
-      mealDate: targetDate,
-      mealType: pickerMealType,
-      usableForNew: true
-    });
-    noticeMsg = `Đã thêm món "${recipe.title}" vào kế hoạch.`;
-    errorMsg = null;
     render();
-  }
+    if (plan) void loadShortage(plan);
+    if (status === 'ready' && prefill) openPrefill();
+  };
 
-  function syncFormFromPlan(plan: MealPlanViewDto, appendPendingPrefill = false): void {
-    formPlanType = plan.planType;
-    formStartDate = plan.startDate;
-    formEndDate = plan.endDate;
-    pickerDate = plan.startDate;
-    formDishes = [];
-    for (const slot of plan.slots) {
-      for (const dish of slot.dishes) {
-        formDishes.push({
-          dishId: dish.dishId,
-          title: dish.title,
-          recipeVersionId: dish.recipeVersionId,
-          candidateId: dish.candidateId,
-          servings: dish.servings,
-          mealDate: slot.mealDate,
-          mealType: slot.mealType,
-          usableForNew: dish.usableForNew
+  // ---- Ghi ----------------------------------------------------------------
+
+  /** Lưu toàn bộ slots; trả về true khi lưu được. */
+  const save = async (slots: MealSlotWriteDto[], nextStatus?: PlanStatusDto): Promise<boolean> => {
+    if (busy) {
+      flash('Đang lưu thay đổi trước. Đợi một chút rồi làm lại.');
+      return false;
+    }
+    busy = true;
+    const kept = slots.filter((s) => s.dishes.length > 0);
+    try {
+      if (!plan) {
+        plan = await api.createMealPlan(scopeId, {
+          planType: 'WEEK',
+          startDate: days[0]!,
+          endDate: days[days.length - 1]!,
+          slots: kept
         });
-      }
-    }
-    if (appendPendingPrefill && pendingPrefillDish) {
-      const appended = makeDishRowFromPrefill(pendingPrefillDish, plan.startDate);
-      formDishes.push(appended);
-      noticeMsg = `Đã nối thêm món "${appended.title}" vào kế hoạch đang mở. Hãy kiểm tra và lưu thay đổi.`;
-      pendingPrefillDish = null;
-    }
-  }
-
-  async function loadPlans(
-    selectId?: string | null,
-    targetPage = currentPage,
-    appendPrefill = false
-  ): Promise<void> {
-    currentPage = targetPage;
-    loading = true;
-    errorMsg = null;
-    render();
-    try {
-      const page = await api.listMealPlans(scopeId, {
-        status: statusFilter || undefined,
-        page: currentPage,
-        pageSize
-      });
-      if (disposed) return;
-      plans = page.items;
-      currentPage = page.page;
-      pageSize = page.pageSize;
-      totalPlans = page.total;
-      const targetId = selectId ?? selectedPlan?.planId ?? null;
-      if (targetId) {
-        const detail = await api.getMealPlan(scopeId, targetId);
-        if (disposed) return;
-        selectedPlan = detail;
-        syncFormFromPlan(detail, appendPrefill);
-      }
-    } catch (err) {
-      if (disposed) return;
-      errorMsg =
-        err instanceof ApiHttpError || err instanceof ApiNetworkError
-          ? err.message
-          : 'Không tải được danh sách kế hoạch.';
-    } finally {
-      if (!disposed) {
-        loading = false;
-        render();
-      }
-    }
-  }
-
-  function buildSlotsPayload(): {
-    mealDate: string;
-    mealType: MealTypeDto;
-    dishes: MealDishWriteDto[];
-  }[] {
-    const slotMap = new Map<
-      string,
-      { mealDate: string; mealType: MealTypeDto; dishes: MealDishWriteDto[] }
-    >();
-    for (const row of formDishes) {
-      const key = `${row.mealDate}|${row.mealType}`;
-      let slot = slotMap.get(key);
-      if (!slot) {
-        slot = { mealDate: row.mealDate, mealType: row.mealType, dishes: [] };
-        slotMap.set(key, slot);
-      }
-      slot.dishes.push({
-        ...(row.dishId ? { dishId: row.dishId } : {}),
-        recipeVersionId: row.recipeVersionId,
-        candidateId: row.candidateId,
-        servings: row.servings.trim()
-      });
-    }
-    return Array.from(slotMap.values());
-  }
-
-  async function handleSave(targetStatus: PlanStatusDto): Promise<void> {
-    if (submitting) return;
-    if (formDishes.length === 0) {
-      errorMsg = 'Cần ít nhất một món ăn trong kế hoạch.';
-      render();
-      return;
-    }
-    submitting = true;
-    errorMsg = null;
-    noticeMsg = null;
-    render();
-
-    try {
-      const slots = buildSlotsPayload();
-      let saved: MealPlanViewDto;
-      if (!selectedPlan) {
-        saved = await api.createMealPlan(scopeId, {
-          planType: formPlanType,
-          startDate: formStartDate,
-          endDate: formPlanType === 'DAY' ? formStartDate : formEndDate,
-          slots
-        });
-        noticeMsg = 'Đã lưu kế hoạch nháp (Lưu kế hoạch không tự trừ kho).';
+      } else if (kept.length === 0) {
+        await api.hideMealPlan(scopeId, plan.planId, plan.version);
+        plan = null;
+        busy = false;
+        await load();
+        return true;
       } else {
-        const nextStatus: PlanStatusDto =
-          selectedPlan.status === 'CONFIRMED' ? 'CONFIRMED' : targetStatus;
-        saved = await api.replaceMealPlan(scopeId, selectedPlan.planId, {
-          planType: formPlanType,
-          startDate: formStartDate,
-          endDate: formPlanType === 'DAY' ? formStartDate : formEndDate,
-          slots,
-          status: nextStatus,
-          expectedVersion: selectedPlan.version
+        plan = await api.replaceMealPlan(scopeId, plan.planId, {
+          planType: plan.planType,
+          startDate: plan.startDate,
+          endDate: plan.endDate,
+          slots: kept,
+          status: nextStatus ?? plan.status,
+          expectedVersion: plan.version
         });
-        noticeMsg =
-          nextStatus === 'CONFIRMED'
-            ? 'Đã xác nhận kế hoạch bữa ăn (Lưu kế hoạch không tự trừ kho).'
-            : 'Đã cập nhật kế hoạch bữa ăn (Lưu kế hoạch không tự trừ kho).';
       }
-      if (disposed) return;
-      selectedPlan = saved;
-      pendingPrefillDish = null;
-      syncFormFromPlan(saved);
-      requirements = null;
-      await loadPlans(saved.planId);
-    } catch (err) {
-      if (disposed) return;
-      if (err instanceof ApiHttpError && err.status === 409 && selectedPlan) {
-        errorMsg =
-          'Kế hoạch đã thay đổi ở phiên khác (409). Đã tải bản mới nhất; hãy kiểm tra lại trước khi lưu.';
-        await loadPlans(selectedPlan.planId);
-        return;
-      }
-      errorMsg =
-        err instanceof ApiHttpError || err instanceof ApiNetworkError
-          ? err.message
-          : 'Không lưu được kế hoạch.';
-    } finally {
-      if (!disposed) {
-        submitting = false;
-        render();
-      }
-    }
-  }
-
-  async function handleHidePlan(): Promise<void> {
-    if (!selectedPlan || submitting) return;
-    submitting = true;
-    errorMsg = null;
-    noticeMsg = null;
-    render();
-    try {
-      await api.hideMealPlan(scopeId, selectedPlan.planId, selectedPlan.version);
-      if (disposed) return;
-      selectedPlan = null;
-      formDishes = [];
-      requirements = null;
-      noticeMsg = 'Đã ẩn kế hoạch (vẫn giữ lịch sử tham chiếu).';
-      await loadPlans(null);
-    } catch (err) {
-      if (disposed) return;
-      errorMsg =
-        err instanceof ApiHttpError || err instanceof ApiNetworkError
-          ? err.message
-          : 'Không ẩn được kế hoạch.';
-    } finally {
-      if (!disposed) {
-        submitting = false;
-        render();
-      }
-    }
-  }
-
-  async function handleLoadRequirements(): Promise<void> {
-    if (!selectedPlan || submitting) return;
-    errorMsg = null;
-    try {
-      const reqs = await api.getPlanRequirements(scopeId, selectedPlan.planId);
-      if (disposed) return;
-      requirements = reqs;
+      if (disposed) return true;
       render();
-    } catch (err) {
-      if (disposed) return;
-      errorMsg =
-        err instanceof ApiHttpError || err instanceof ApiNetworkError
-          ? err.message
-          : 'Không tính được nhu cầu nguyên liệu.';
-      render();
+      void loadShortage(plan);
+      return true;
+    } catch (error) {
+      if (disposed) return false;
+      if (error instanceof ApiHttpError && error.status === 409) {
+        busy = false;
+        await load(plan?.planId ?? null);
+        flash(CONFLICT_TEXT);
+      } else if (error instanceof ApiNetworkError) {
+        // Không biết máy chủ đã lưu chưa (nhất là khi vừa tạo thực đơn): tải lại để thấy thực đơn thật rồi mới cho làm lại.
+        busy = false;
+        await load(plan?.planId ?? null);
+        flash(UNSURE_RELOAD_TEXT);
+      } else {
+        flash(mealErrorText(error, 'Chưa lưu được thực đơn. Thử lại sau.'));
+      }
+      return false;
+    } finally {
+      busy = false;
     }
-  }
+  };
 
-  function renderDishSourceBadge(dish: EditableDishRow): HTMLElement {
-    if (!dish.usableForNew) {
-      return createBadge('Lịch sử · Ngừng sử dụng', 'muted', 'clock');
-    }
-    if (dish.candidateId) {
-      return createBadge('Gợi ý AI', 'culinary', 'sparkles');
-    }
-    return createBadge('Thư viện', 'info', 'book-open');
-  }
+  // ---- Bảng thêm / sửa món --------------------------------------------------
 
-  function render(): void {
-    clearChildren(container);
-
-    const header = createPageHeader({
-      title: 'Kế hoạch bữa ăn',
-      subtitle: 'Sắp xếp món ăn theo ngày và buổi, xác nhận thực đơn và đối chiếu nguyên liệu còn thiếu.',
-      scopeLabel,
-      note: 'Lưu kế hoạch không tự trừ kho. Kho chỉ thay đổi khi bạn chủ động ghi nhận biến động kho.',
-      actions: [
-        createEl(
-          'button',
-          {
-            className: 'btn btn--primary',
-            attrs: { type: 'button' },
-            on: {
-              click: () => {
-                selectedPlan = null;
-                requirements = null;
-                pendingPrefillDish = null;
-                formPlanType = 'DAY';
-                formStartDate = today;
-                formEndDate = today;
-                pickerDate = today;
-                formDishes = [];
-                noticeMsg = null;
-                errorMsg = null;
-                render();
-              }
+  const openAddDish = (dish: NewDish, date: string, mealType: MealTypeDto = 'DINNER'): void => {
+    let meal: MealTypeDto = mealType;
+    const qty = createTextInput('dish-servings', formatQtyWithUnit(dish.servings), { inputmode: 'decimal', autocomplete: 'off' });
+    const err = createErrBox();
+    const handle = openSheet({
+      title: dish.title,
+      body: [
+        createEl('p', { className: 'note' }, dayLabel(date)),
+        createChoices('dish-meal', 'Bữa', MEAL_CHOICES, meal, (v) => (meal = v as MealTypeDto)),
+        createField('dish-servings', 'Khẩu phần (người)', qty),
+        err
+      ],
+      foot: [
+        createButton('Lưu', {
+          kind: 'primary',
+          block: true,
+          onClick: () => {
+            const raw = qty.value.trim().replace(',', '.');
+            const bad = servingsError(raw);
+            if (bad) {
+              showErr(err, bad);
+              return;
             }
-          },
-          createIcon('plus', 'sm'),
-          'Tạo kế hoạch mới'
-        ),
-        createEl(
-          'button',
-          {
-            className: 'btn',
-            attrs: { type: 'button' },
-            on: { click: () => options.onOpenRecipes() }
-          },
-          createIcon('book-open', 'sm'),
-          'Chọn từ Thư viện'
-        ),
-        createEl(
-          'button',
-          {
-            className: 'btn btn--culinary',
-            attrs: { type: 'button' },
-            on: { click: () => options.onOpenSuggestions() }
-          },
-          createIcon('sparkles', 'sm'),
-          'Gợi ý AI'
-        )
+            handle.close();
+            void save(addToSlots(currentSlots(plan), date, meal, { ...dish, servings: raw })).then((ok) => {
+              if (ok) flash('Đã thêm món vào thực đơn.');
+            });
+          }
+        }),
+        createButton('Huỷ', { kind: 'text', block: true, onClick: () => handle.close() })
       ]
     });
+  };
 
-    const statusSelect = createEl(
-      'select',
+  const openPrefill = (): void => {
+    const dish = prefill;
+    prefill = undefined;
+    dropPrefillFromAddress();
+    if (!dish?.title || !(dish.candidateId || dish.recipeVersionId)) return;
+    const date = days.includes(ref) ? ref : days[0]!;
+    openAddDish(
       {
-        id: 'ui11-status-filter',
-        className: 'input',
-        attrs: { 'aria-label': 'Lọc trạng thái kế hoạch' },
-        on: {
-          change: (e) => {
-            statusFilter = (e.target as HTMLSelectElement).value as '' | PlanStatusDto;
-            void loadPlans(null, 1);
-          }
-        }
+        title: dish.title,
+        candidateId: dish.candidateId ?? undefined,
+        recipeVersionId: dish.candidateId ? undefined : (dish.recipeVersionId ?? undefined),
+        servings: dish.servings ?? diners.servings()
       },
-      createEl('option', { attrs: { value: '', selected: statusFilter === '' ? true : undefined } }, 'Tất cả trạng thái'),
-      createEl('option', { attrs: { value: 'DRAFT', selected: statusFilter === 'DRAFT' ? true : undefined } }, 'Nháp'),
-      createEl(
-        'option',
-        { attrs: { value: 'CONFIRMED', selected: statusFilter === 'CONFIRMED' ? true : undefined } },
-        'Đã xác nhận'
-      )
+      date
     );
+  };
 
-    let listBody: HTMLElement;
-    if (loading) {
-      listBody = createSkeletonPlaceholder('Đang tải danh sách kế hoạch…', 3);
-    } else if (plans.length === 0) {
-      listBody = createEmptyState({
-        icon: 'calendar',
-        title: 'Chưa có kế hoạch bữa ăn',
-        description: 'Chọn món từ Thư viện công thức hoặc Gợi ý AI để lập kế hoạch cho ngày hoặc tuần.'
-      });
-    } else {
-      const tbody = createEl('tbody');
-      for (const p of plans) {
-        const isCurrent = selectedPlan?.planId === p.planId;
-        tbody.appendChild(
-          createEl(
-            'tr',
-            {},
-            createEl('td', { dataset: { label: 'Kỳ' } }, p.planType === 'DAY' ? 'Ngày' : 'Tuần'),
-            createEl('td', { className: 'tabular', dataset: { label: 'Từ ngày' } }, p.startDate),
-            createEl('td', { className: 'tabular', dataset: { label: 'Đến ngày' } }, p.endDate),
-            createEl(
-              'td',
-              { dataset: { label: 'Trạng thái' } },
-              createBadge(STATUS_LABELS[p.status], p.status === 'CONFIRMED' ? 'ok' : 'warn')
-            ),
-            createEl(
-              'td',
-              { dataset: { label: 'Thao tác' } },
-              createEl(
-                'button',
-                {
-                  className: isCurrent ? 'btn btn--primary' : 'btn',
-                  attrs: { type: 'button' },
-                  on: {
-                    click: () => {
-                      requirements = null;
-                      void loadPlans(p.planId, currentPage, true);
-                    }
-                  }
-                },
-                isCurrent ? 'Đang mở' : 'Mở'
-              )
-            )
-          )
-        );
-      }
-      listBody = createEl(
-        'table',
-        { className: 'data-table' },
-        createEl(
-          'thead',
-          {},
-          createEl(
-            'tr',
-            {},
-            createEl('th', { attrs: { scope: 'col' } }, 'Kỳ'),
-            createEl('th', { attrs: { scope: 'col' } }, 'Từ ngày'),
-            createEl('th', { attrs: { scope: 'col' } }, 'Đến ngày'),
-            createEl('th', { attrs: { scope: 'col' } }, 'Trạng thái'),
-            createEl('th', { attrs: { scope: 'col' } }, 'Thao tác')
-          )
-        ),
-        tbody
-      );
-    }
-
-    const plansCard = createCard({
-      title: `Danh sách kế hoạch (${totalPlans || plans.length})`,
-      subtitle: 'Mở một kế hoạch để chỉnh sửa bữa ăn, xác nhận hoặc tính nguyên liệu còn thiếu.',
-      headerRight: createEl('div', { className: 'plan-filter-wrap' }, statusSelect),
-      body: listBody,
-      footer: createPaginationBar({
-        page: currentPage,
-        pageSize,
-        total: totalPlans,
-        disabled: loading,
-        onPageChange: (nextPage) => {
-          void loadPlans(undefined, nextPage);
-        }
+  /** Slots hiện có, đổi riêng món `dishId` (tìm theo id vì thực đơn có thể vừa tải lại). */
+  const withDish = (dishId: string, mutate: (dish: MealDishWriteDto) => MealDishWriteDto | null): MealSlotWriteDto[] =>
+    currentSlots(plan).map((s) => ({
+      ...s,
+      dishes: s.dishes.flatMap((d) => {
+        if (d.dishId !== dishId) return [d];
+        const next = mutate(d);
+        return next ? [next] : [];
       })
-    });
+    }));
 
-    // Editor Card
-    const periodFields = createEl(
-      'div',
-      { className: 'fields' },
-      createEl(
-        'div',
-        { className: 'field-group' },
-        createEl('label', { attrs: { for: 'ui11-plan-type' } }, 'Kỳ kế hoạch'),
+  const removeDish = (dishId: string): void => {
+    void save(withDish(dishId, () => null)).then((ok) => {
+      if (ok) flash('Đã bỏ món khỏi bữa.');
+    });
+  };
+
+  const confirmRemoveLast = (dishId: string, title: string): void => {
+    const sheet = openSheet({
+      title: 'Bỏ món cuối cùng?',
+      body: [
         createEl(
-          'select',
+          'p',
+          {},
+          `${title} là món duy nhất trong thực đơn này. Bỏ món thì thực đơn cũng bị xoá, danh sách đi chợ đã tạo vẫn giữ.`
+        )
+      ],
+      foot: [
+        createButton('Bỏ món và xoá thực đơn', {
+          kind: 'danger',
+          block: true,
+          onClick: () => {
+            sheet.close();
+            removeDish(dishId);
+          }
+        }),
+        createButton('Giữ lại', { kind: 'text', block: true, onClick: () => sheet.close() })
+      ]
+    });
+  };
+
+  const openEditDish = (dishId: string): void => {
+    const slot = plan?.slots.find((s) => s.dishes.some((d) => d.dishId === dishId));
+    const dish = slot?.dishes.find((d) => d.dishId === dishId);
+    if (!slot || !dish) return;
+    const qty = createTextInput('dish-edit-servings', formatQtyWithUnit(dish.servings), { inputmode: 'decimal', autocomplete: 'off' });
+    const err = createErrBox();
+    const removeBtn = createButton('Bỏ khỏi bữa', {
+      kind: 'text',
+      block: true,
+      onClick: () => {
+        handle.close();
+        const total = (plan?.slots ?? []).reduce((n, s) => n + s.dishes.length, 0);
+        if (total <= 1) confirmRemoveLast(dishId, dish.title);
+        else removeDish(dishId);
+      }
+    });
+    removeBtn.classList.add('btn--danger-text');
+    // ≥ 1024px: khung chi tiết bên phải (AC-16), một nút đặc "Lưu" (AC-06).
+    const handle = openSheet({
+      title: dish.title,
+      variant: 'pane',
+      body: [
+        createEl('p', { className: 'note' }, `${dayLabel(slot.mealDate)}, bữa ${MEAL_WORD[slot.mealType]}`),
+        createField('dish-edit-servings', 'Khẩu phần (người)', qty),
+        err
+      ],
+      foot: [
+        createButton('Lưu', {
+          kind: 'primary',
+          block: true,
+          onClick: () => {
+            const raw = qty.value.trim().replace(',', '.');
+            const bad = servingsError(raw);
+            if (bad) {
+              showErr(err, bad);
+              return;
+            }
+            handle.close();
+            void save(withDish(dishId, (d) => ({ ...d, servings: raw }))).then((ok) => {
+              if (ok) flash('Đã lưu khẩu phần.');
+            });
+          }
+        }),
+        removeBtn
+      ]
+    });
+  };
+
+  // ---- Bảng chọn món (A2) ---------------------------------------------------
+
+  const openPicker = (date: string): void => {
+    type Tab = 'SUGGEST' | 'RECIPES' | 'FAVORITE';
+    let tab: Tab = 'SUGGEST';
+    let pickerSeq = 0;
+    const content = createEl('div', { className: 'stack-md' });
+    const segSlot = createEl('div', {});
+    const pick = (dish: NewDish): void => {
+      handle.close();
+      openAddDish(dish, date);
+    };
+
+    const renderSeg = (): void => {
+      clearChildren(segSlot);
+      const item = (id: Tab, label: string): HTMLElement =>
+        createEl(
+          'button',
           {
-            id: 'ui11-plan-type',
-            className: 'input',
+            attrs: { type: 'button', 'aria-pressed': id === tab ? 'true' : 'false' },
             on: {
-              change: (e) => {
-                formPlanType = (e.target as HTMLSelectElement).value as PeriodTypeDto;
-                if (formPlanType === 'DAY') {
-                  formEndDate = formStartDate;
-                }
-                syncDishesDateRange();
-                render();
+              click: () => {
+                tab = id;
+                renderSeg();
+                void renderTab();
               }
             }
           },
-          createEl('option', { attrs: { value: 'DAY', selected: formPlanType === 'DAY' ? true : undefined } }, 'Ngày'),
-          createEl('option', { attrs: { value: 'WEEK', selected: formPlanType === 'WEEK' ? true : undefined } }, 'Tuần')
-        )
-      ),
-      createEl(
-        'div',
-        { className: 'field-group' },
-        createEl('label', { attrs: { for: 'ui11-start-date' } }, 'Từ ngày'),
-        createEl('input', {
-          id: 'ui11-start-date',
-          className: 'input',
-          attrs: { type: 'date', value: formStartDate },
-          on: {
-            change: (e) => {
-              formStartDate = (e.target as HTMLInputElement).value;
-              if (formPlanType === 'DAY' || (formEndDate && formEndDate < formStartDate)) {
-                formEndDate = formStartDate;
-              }
-              syncDishesDateRange();
-              render();
-            }
-          }
-        })
-      ),
-      createEl(
-        'div',
-        { className: 'field-group' },
-        createEl('label', { attrs: { for: 'ui11-end-date' } }, 'Đến ngày'),
-        createEl('input', {
-          id: 'ui11-end-date',
-          className: 'input',
-          attrs: { type: 'date', value: formEndDate, disabled: formPlanType === 'DAY' ? true : undefined },
-          on: {
-            change: (e) => {
-              formEndDate = (e.target as HTMLInputElement).value;
-              syncDishesDateRange();
-              render();
-            }
-          }
-        })
-      )
-    );
-
-    const togglePickerBtn = createEl(
-      'button',
-      {
-        id: 'ui11-toggle-picker-btn',
-        className: pickerOpen ? 'btn' : 'btn btn--primary',
-        attrs: { type: 'button', 'aria-expanded': pickerOpen ? 'true' : 'false' },
-        on: {
-          click: () => {
-            pickerOpen = !pickerOpen;
-            if (pickerOpen && pickerRecipes.length === 0 && !pickerLoading) {
-              void loadPickerRecipes();
-            } else {
-              render();
-            }
-          }
-        }
-      },
-      createIcon(pickerOpen ? 'x' : 'plus', 'sm'),
-      pickerOpen ? 'Đóng bộ chọn món' : 'Thêm món từ thư viện'
-    );
-
-    const pickerToolbar = createEl(
-      'div',
-      { className: 'actions' },
-      togglePickerBtn,
-      createEl(
-        'button',
-        {
-          className: 'btn',
-          attrs: { type: 'button' },
-          on: { click: () => options.onOpenRecipes() }
-        },
-        createIcon('book-open', 'sm'),
-        'Mở Thư viện'
-      ),
-      createEl(
-        'button',
-        {
-          className: 'btn btn--culinary',
-          attrs: { type: 'button' },
-          on: { click: () => options.onOpenSuggestions() }
-        },
-        createIcon('sparkles', 'sm'),
-        'Gợi ý AI'
-      )
-    );
-
-    let recipePickerPanel: HTMLElement | null = null;
-    if (pickerOpen) {
-      const pickerSearchInput = createEl('input', {
-        id: 'ui11-picker-query',
-        className: 'input',
-        attrs: {
-          type: 'search',
-          value: pickerQuery,
-          placeholder: 'Tìm công thức theo tên…'
-        },
-        on: {
-          input: (e) => {
-            pickerQuery = (e.target as HTMLInputElement).value;
-          }
-        }
-      });
-      const pickerMealSelect = createEl(
-        'select',
-        {
-          id: 'ui11-picker-meal-type',
-          className: 'input',
-          attrs: { 'aria-label': 'Buổi ăn mặc định khi thêm món' },
-          on: {
-            change: (e) => {
-              pickerMealType = (e.target as HTMLSelectElement).value as MealTypeDto;
-            }
-          }
-        },
-        ...(['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'] as const).map((mt) =>
-          createEl(
-            'option',
-            { attrs: { value: mt, selected: pickerMealType === mt ? true : undefined } },
-            MEAL_TYPE_LABELS[mt]
-          )
+          label
+        );
+      segSlot.appendChild(
+        createEl(
+          'div',
+          { className: 'seg', attrs: { role: 'group', 'aria-label': 'Nguồn món' } },
+          item('SUGGEST', 'Gợi ý'),
+          item('RECIPES', 'Công thức'),
+          item('FAVORITE', 'Yêu thích')
         )
       );
-      const pickerDateInput = createEl('input', {
-        id: 'ui11-picker-date',
-        className: 'input',
-        attrs: { type: 'date', value: pickerDate, 'aria-label': 'Ngày nấu khi thêm món' },
-        on: {
-          change: (e) => {
-            pickerDate = (e.target as HTMLInputElement).value;
-          }
-        }
-      });
+    };
 
-      let pickerResultsNode: HTMLElement;
-      if (pickerLoading) {
-        pickerResultsNode = createSkeletonPlaceholder('Đang tải công thức thư viện…', 2);
-      } else if (pickerError) {
-        pickerResultsNode = createBanner('error', pickerError);
-      } else if (pickerRecipes.length === 0) {
-        pickerResultsNode = createEl(
-          'p',
-          { className: 'empty-state' },
-          'Không tìm thấy công thức phù hợp trong thư viện.'
+    const show = (mine: number, ...nodes: (HTMLElement | null)[]): void => {
+      if (disposed || mine !== pickerSeq) return;
+      clearChildren(content);
+      for (const node of nodes) if (node) content.appendChild(node);
+    };
+
+    // Kết quả R3 giữ trong bảng: đổi qua lại giữa các mục không gọi lại; đổi người ăn thì gọi lại.
+    let suggestion: SuggestionViewDto | null = null;
+    const resuggest = (): void => {
+      suggestion = null;
+      void renderTab();
+    };
+    const suggestTab = async (mine: number): Promise<void> => {
+      try {
+        suggestion ??= await diners.suggest({ cookDate: date, prioritizeExpiry: true, allowMissingIngredients: true });
+        const view = suggestion;
+        const rows = view.candidates.map((c) =>
+          createListRow({
+            title: c.title,
+            meta: c.reason ?? undefined,
+            valueSub: coverageBadge(candidateCoverageText(c.ingredients)),
+            onClick: () => pick({ title: c.title, candidateId: c.candidateId, servings: diners.servings() })
+          })
         );
-      } else {
-        const pickerTbody = createEl(
-          'tbody',
-          {},
-          ...pickerRecipes.map((r) =>
+        show(
+          mine,
+          createDinerLine(diners, resuggest),
+          view.usedFallback ? createEl('p', { className: 'fallback' }, 'Chế độ dự phòng') : null,
+          rows.length > 0 ? createEl('p', { className: 'safety' }, SAFETY_TEXT) : null,
+          rows.length > 0
+            ? createList(rows, 'Món gợi ý')
+            : createEl('p', { className: 'fridge__empty' }, 'Không có món phù hợp cho ngày này. App không bỏ qua dị ứng để có món.')
+        );
+      } catch (error) {
+        show(
+          mine,
+          createDinerLine(diners, resuggest),
+          createEl('p', { className: 'errbox', attrs: { role: 'alert' } }, suggestErrorText(error, options.isGroupScope)),
+          createButton('Gợi ý lại', { kind: 'secondary', block: true, onClick: resuggest })
+        );
+      }
+    };
+
+    let query = '';
+    const recipesTab = async (mine: number): Promise<void> => {
+      const input = createEl('input', {
+        id: 'pick-search',
+        className: 'input',
+        attrs: { type: 'search', placeholder: 'Tìm công thức', autocomplete: 'off' }
+      });
+      input.value = query;
+      const form = createEl(
+        'form',
+        {
+          className: 'search',
+          attrs: { role: 'search' },
+          on: {
+            submit: (e) => {
+              e.preventDefault();
+              query = input.value.trim();
+              void renderTab();
+            }
+          }
+        },
+        createEl('label', { className: 'sr-only', attrs: { for: 'pick-search' } }, 'Tìm công thức'),
+        createSearchIcon(),
+        input
+      );
+      try {
+        // Liệt kê cả thư viện, không lọc theo tủ (tủ gần trống vẫn có món); cookDate chỉ để tính độ phủ.
+        const page = await api.searchRecipes(scopeId, { q: query || undefined, cookDate: date, page: 1, pageSize: 50 });
+        const rows = page.items.map((r) =>
+          createListRow({
+            title: r.title,
+            meta: `${formatQtyWithUnit(r.baseServings)} người`,
+            valueSub: coverageBadge(recipeCoverageText(r.ingredients)),
+            onClick: () => pick({ title: r.title, recipeVersionId: r.recipeVersionId, servings: r.baseServings })
+          })
+        );
+        show(mine, form, rows.length > 0 ? createList(rows, 'Công thức') : createEl('p', { className: 'fridge__empty' }, 'Không thấy món nào khớp.'));
+      } catch (error) {
+        show(mine, form, createEl('p', { className: 'errbox', attrs: { role: 'alert' } }, mealErrorText(error, 'Chưa tải được công thức.')));
+      }
+    };
+
+    const favoriteTab = async (mine: number): Promise<void> => {
+      try {
+        const page = await api.listRecipeCollection(scopeId, { kind: 'FAVORITE', page: 1, pageSize: 100 });
+        const rows = page.items
+          .filter((i) => i.marked && i.status === 'ACTIVE')
+          .map((i) =>
+            createListRow({
+              title: i.title,
+              onClick: () => pick({ title: i.title, recipeVersionId: i.recipeVersionId, servings: diners.servings() })
+            })
+          );
+        show(
+          mine,
+          rows.length > 0
+            ? createList(rows, 'Món yêu thích')
+            : createEl('p', { className: 'fridge__empty' }, 'Chưa có món yêu thích. Mở một món rồi bấm hình trái tim.')
+        );
+      } catch (error) {
+        show(mine, createEl('p', { className: 'errbox', attrs: { role: 'alert' } }, mealErrorText(error, 'Chưa tải được món yêu thích.')));
+      }
+    };
+
+    const renderTab = async (): Promise<void> => {
+      const mine = ++pickerSeq;
+      show(mine, createSkeletonPlaceholder('Đang tải món…', 3));
+      if (tab === 'SUGGEST') await suggestTab(mine);
+      else if (tab === 'RECIPES') await recipesTab(mine);
+      else await favoriteTab(mine);
+    };
+
+    const handle: SheetHandle = openSheet({
+      title: 'Chọn món',
+      body: [createEl('div', { className: 'meal-pick stack-md' }, createEl('p', { className: 'note' }, `${dayLabel(date)}, bữa tối.`), segSlot, content)],
+      onClose: () => {
+        pickerSeq += 1;
+      }
+    });
+    renderSeg();
+    void renderTab();
+  };
+
+  // ---- Gợi ý cả tuần (A3) ---------------------------------------------------
+
+  const openWeekSuggest = (): void => {
+    let stop = false;
+    let restart = false;
+    let closed = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastResult: WeekSuggestResult | null = null;
+    /** Mốc (ms) máy chủ cho hỏi lại sau 429; trước mốc này nút Thử lại khoá. */
+    let retryAt = 0;
+    const content = createEl('div', { className: 'week-suggest stack-md' });
+    const handle = openSheet({
+      title: 'Gợi ý cả tuần',
+      body: [content],
+      onClose: () => {
+        closed = true;
+        if (retryTimer) clearTimeout(retryTimer);
+      }
+    });
+    const total = days.length;
+    const fallbackTag = (): HTMLElement => createEl('span', { className: 'fallback' }, 'Chế độ dự phòng');
+
+    /**
+     * Đổi người ăn: mọi ngày chưa nhận hỏi lại với người ăn mới. Đang chạy thì dừng rồi chạy lại;
+     * đang chờ hết thời gian sau 429 thì chỉ đặt lại các ngày, nút Thử lại vẫn khoá tới mốc cũ.
+     */
+    const onDinersChanged = (): void => {
+      if (running) {
+        restart = true;
+        stop = true;
+      } else if (lastResult && retryTimer) {
+        lastResult = { ...lastResult, days: resetForNewDiners(lastResult.days) };
+        renderReview(lastResult);
+      } else if (lastResult) {
+        void run(resetForNewDiners(lastResult.days));
+      }
+    };
+
+    const dayMeta = (d: WeekDayState): string => {
+      switch (d.status) {
+        case 'skipped':
+          return dinnerOn(d.date) ? 'Đã có món, bỏ qua' : 'Đã qua, bỏ qua';
+        case 'waiting':
+          return 'Chờ';
+        case 'running':
+          return 'Đang tìm món';
+        case 'picked':
+          return d.candidate.title;
+        default:
+          return d.message;
+      }
+    };
+
+    const renderProgress = (states: readonly WeekDayState[], k: number): void => {
+      if (closed) return;
+      clearChildren(content);
+      const bar = createEl('progress', {
+        className: 'progress__bar',
+        attrs: { max: String(total), value: String(k), 'aria-label': `Đang gợi ý ngày ${k} trên ${total}` }
+      });
+      appendAll(
+        content,
+        createEl(
+          'div',
+          { className: 'progress', attrs: { 'aria-busy': 'true' } },
+          createEl('p', {}, createEl('b', {}, `Đang gợi ý ngày ${k}/${total}`)),
+          bar,
+          createEl('p', { className: 'note' }, 'Mỗi ngày trống hỏi một lần, theo đồ còn trong tủ vào đúng ngày đó.')
+        ),
+        createDinerLine(diners, onDinersChanged),
+        createList(
+          states.map((d) =>
+            createListRow({
+              title: dayLabel(d.date),
+              meta: dayMeta(d),
+              valueSub: d.status === 'picked' && d.fallback ? fallbackTag() : undefined
+            })
+          ),
+          'Các ngày trong tuần'
+        ),
+        createButton('Dừng và xem kết quả', {
+          kind: 'secondary',
+          block: true,
+          onClick: () => {
+            stop = true;
+          }
+        })
+      );
+    };
+
+    const accept = (picked: readonly { date: string; candidate: SuggestedCandidateViewDto }[]): void => {
+      if (picked.length === 0) return;
+      let slots = currentSlots(plan);
+      for (const p of picked) {
+        slots = addToSlots(slots, p.date, 'DINNER', { title: p.candidate.title, candidateId: p.candidate.candidateId, servings: diners.servings() });
+      }
+      handle.close();
+      void save(slots).then((ok) => {
+        if (ok) flash(`Đã thêm ${picked.length} món gợi ý vào thực đơn.`);
+      });
+    };
+
+    const stopNotice = (result: WeekSuggestResult, waiting: boolean): HTMLElement | null => {
+      const text = (t: string): HTMLElement =>
+        createEl('div', { className: 'notice', attrs: { role: 'status' } }, createEl('span', {}, t));
+      const stopped = result.stopped;
+      if (stopped?.reason === 'RATE_LIMIT') {
+        return text(
+          `Dừng ở ngày ${stopped.dayNumber}/${total} vì máy chủ đang bận. Món đã gợi ý vẫn giữ. Thử lại sau ${stopped.retryAfterSec} giây.`
+        );
+      }
+      if (stopped?.reason === 'DINERS') {
+        return text(
+          `Dừng ở ngày ${stopped.dayNumber}/${total} vì chưa gợi ý an toàn được cho người ăn đã chọn. Món đã gợi ý vẫn giữ. Đổi người ăn rồi thử lại.`
+        );
+      }
+      return result.cancelled && waiting ? text('Đã dừng. Các ngày còn lại chưa hỏi.') : null;
+    };
+
+    const retryButton = (result: WeekSuggestResult): HTMLElement | null => {
+      if (!result.days.some((d) => d.status === 'waiting' || d.status === 'failed')) return null;
+      const btn = createButton('Thử lại ngày còn lại', {
+        kind: 'text',
+        block: true,
+        onClick: () => void run(retryStates(result.days))
+      });
+      const waitMs = retryAt - Date.now();
+      if (waitMs > 0) {
+        // Chờ đủ thời gian máy chủ yêu cầu rồi mới cho bấm.
+        btn.disabled = true;
+        btn.textContent = `Thử lại sau ${Math.ceil(waitMs / 1000)} giây`;
+        if (retryTimer) clearTimeout(retryTimer);
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          btn.disabled = false;
+          btn.textContent = 'Thử lại ngày còn lại';
+        }, waitMs);
+      }
+      return btn;
+    };
+
+    const renderReview = (result: WeekSuggestResult): void => {
+      clearChildren(content);
+      const picked = result.days.flatMap((d) => (d.status === 'picked' ? [{ date: d.date, candidate: d.candidate }] : []));
+      const ticks = picked.map(() => {
+        const box = createEl('input', { className: 'tick', attrs: { type: 'checkbox' } });
+        box.checked = true;
+        box.addEventListener('change', () => updateAccept());
+        return box;
+      });
+      const acceptBtn = createButton('', { kind: 'primary', block: true, onClick: () => accept(picked.filter((_, i) => ticks[i]!.checked)) });
+      const updateAccept = (): void => {
+        const n = ticks.filter((t) => t.checked).length;
+        acceptBtn.textContent = `Nhận ${n} món đã chọn`;
+        acceptBtn.disabled = n === 0;
+      };
+      updateAccept();
+
+      const items: HTMLLIElement[] = [];
+      for (const d of result.days) {
+        if (d.status === 'picked') {
+          const i = picked.findIndex((p) => p.date === d.date);
+          const missing = d.candidate.ingredients.filter((x) => x.availability === 'INSUFFICIENT').map((x) => lowerFirst(x.foodName));
+          items.push(
             createEl(
-              'tr',
+              'li',
               {},
-              createEl('td', { dataset: { label: 'Món ăn' } }, createEl('strong', {}, r.title)),
-              createEl('td', { className: 'tabular', dataset: { label: 'Khẩu phần gốc' } }, r.baseServings),
               createEl(
-                'td',
-                { dataset: { label: 'Thao tác' } },
+                'label',
+                { className: 'checkrow' },
+                ticks[i]!,
                 createEl(
-                  'button',
-                  {
-                    className: 'btn btn--primary btn--sm',
-                    attrs: { type: 'button', 'aria-label': `Thêm món ${r.title}` },
-                    on: { click: () => addRecipeFromPicker(r) }
-                  },
-                  createIcon('plus', 'sm'),
-                  'Thêm'
+                  'span',
+                  { className: 'row__main' },
+                  createEl('span', { className: 'row__title' }, d.candidate.title),
+                  createEl(
+                    'span',
+                    { className: 'row__meta' },
+                    `${dayLabel(d.date)}. ${missing.length > 0 ? `Cần mua ${missing.join(', ')}` : 'Dùng đồ trong tủ'}`
+                  ),
+                  d.fallback ? fallbackTag() : null
                 )
               )
             )
-          )
-        );
-        pickerResultsNode = createEl(
-          'table',
-          { className: 'data-table' },
-          createEl(
-            'thead',
-            {},
-            createEl(
-              'tr',
-              {},
-              createEl('th', { attrs: { scope: 'col' } }, 'Món ăn'),
-              createEl('th', { attrs: { scope: 'col' } }, 'Khẩu phần gốc'),
-              createEl('th', { attrs: { scope: 'col' } }, 'Thao tác')
-            )
-          ),
-          pickerTbody
-        );
+          );
+        } else if (d.status === 'none' || d.status === 'failed') {
+          items.push(createListRow({ title: dayLabel(d.date), meta: d.message }));
+        } else if (d.status === 'waiting') {
+          items.push(createListRow({ title: dayLabel(d.date), meta: 'Chưa hỏi' }));
+        }
       }
-
-      recipePickerPanel = createEl(
-        'div',
-        { id: 'ui11-recipe-picker', className: 'subpanel stack-md' },
+      const waiting = result.days.some((d) => d.status === 'waiting');
+      appendAll(
+        content,
         createEl(
-          'form',
-          {
-            className: 'fields',
-            on: {
-              submit: (e) => {
-                e.preventDefault();
-                void loadPickerRecipes();
-              }
-            }
-          },
-          createEl('div', { className: 'field-group' }, createEl('label', { attrs: { for: 'ui11-picker-query' } }, 'Tìm công thức'), pickerSearchInput),
-          createEl('div', { className: 'field-group' }, createEl('label', { attrs: { for: 'ui11-picker-date' } }, 'Ngày nấu'), pickerDateInput),
-          createEl('div', { className: 'field-group' }, createEl('label', { attrs: { for: 'ui11-picker-meal-type' } }, 'Buổi ăn'), pickerMealSelect),
-          createEl(
-            'div',
-            { className: 'field-group' },
-            createEl(
-              'button',
-              { className: 'btn', attrs: { type: 'submit', disabled: pickerLoading ? true : undefined } },
-              createIcon('search', 'sm'),
-              'Tìm'
-            )
-          )
+          'p',
+          { className: 'lead' },
+          picked.length > 0 ? createEl('b', {}, `Có món cho ${picked.length} bữa tối.`) : createEl('b', {}, 'Chưa có món nào để nhận.'),
+          picked.length > 0 ? ' Bỏ tích món nào không muốn nhận.' : null
         ),
-        pickerResultsNode
+        createDinerLine(diners, onDinersChanged),
+        picked.length > 0 ? createEl('p', { className: 'safety' }, SAFETY_TEXT) : null,
+        items.length > 0 ? createList(items, 'Kết quả gợi ý') : createEl('p', {}, 'Không còn ngày trống nào trong tuần.'),
+        stopNotice(result, waiting),
+        picked.length > 0 ? acceptBtn : null,
+        picked.length > 1 ? createButton('Nhận tất cả', { kind: 'secondary', block: true, onClick: () => accept(picked) }) : null,
+        retryButton(result)
       );
-    }
+    };
 
-    let dishesBuilder: HTMLElement;
-    if (formDishes.length === 0) {
-      dishesBuilder = createEmptyState({
-        icon: 'utensils',
-        title: 'Chưa có món ăn trong kế hoạch này',
-        description: 'Bấm "Thêm món từ thư viện" ngay phía trên, hoặc chọn từ Thư viện / Gợi ý AI để bắt đầu.'
+    let running = false;
+    const run = async (states: readonly WeekDayState[]): Promise<void> => {
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+      stop = false;
+      restart = false;
+      running = true;
+      renderProgress(states, 0);
+      const result = await runWeekSuggest({
+        states,
+        takenTitles: (plan?.slots ?? []).flatMap((s) => s.dishes.map((d) => d.title)),
+        suggest: (cookDate) => diners.suggest({ cookDate, prioritizeExpiry: true, allowMissingIngredients: true }),
+        onProgress: (current, k) => renderProgress(current, k),
+        isCancelled: () => stop || closed
       });
-    } else {
-      const dishCards = formDishes.map((dish, idx) => {
-        const mealSelect = createEl(
-          'select',
-          {
-            className: 'input',
-            attrs: { 'aria-label': `Buổi ăn món ${idx + 1}` },
-            on: {
-              change: (e) => {
-                dish.mealType = (e.target as HTMLSelectElement).value as MealTypeDto;
-              }
-            }
-          },
-          ...(['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'] as const).map((mt) =>
-            createEl(
-              'option',
-              { attrs: { value: mt, selected: dish.mealType === mt ? true : undefined } },
-              MEAL_TYPE_LABELS[mt]
-            )
-          )
-        );
-        const dateInput = createEl('input', {
-          className: 'input',
-          attrs: { type: 'date', value: dish.mealDate, 'aria-label': `Ngày món ${idx + 1}` },
-          on: {
-            change: (e) => {
-              dish.mealDate = (e.target as HTMLInputElement).value;
-            }
-          }
-        });
-        const servingsInput = createEl('input', {
-          className: 'input',
-          attrs: {
-            type: 'text',
-            inputmode: 'decimal',
-            value: dish.servings,
-            'aria-label': `Khẩu phần món ${idx + 1}`
-          },
-          on: {
-            input: (e) => {
-              dish.servings = (e.target as HTMLInputElement).value;
-            }
-          }
-        });
-
-        return createEl(
-          'div',
-          { className: dish.usableForNew ? 'meal-dish-card' : 'meal-dish-card meal-dish-card--history' },
-          createEl(
-            'div',
-            { className: 'meal-dish-card__head' },
-            createEl(
-              'div',
-              { className: 'meta-line' },
-              createEl('strong', {}, dish.title),
-              renderDishSourceBadge(dish)
-            ),
-            createEl(
-              'button',
-              {
-                className: 'btn',
-                attrs: { type: 'button', 'aria-label': `Gỡ món ${dish.title}` },
-                on: {
-                  click: () => {
-                    formDishes = formDishes.filter((_, i) => i !== idx);
-                    render();
-                  }
-                }
-              },
-              createIcon('trash', 'sm'),
-              'Gỡ'
-            )
-          ),
-          createEl(
-            'div',
-            { className: 'fields' },
-            createEl('div', { className: 'field-group' }, createEl('label', {}, 'Ngày nấu'), dateInput),
-            createEl('div', { className: 'field-group' }, createEl('label', {}, 'Buổi'), mealSelect),
-            createEl('div', { className: 'field-group' }, createEl('label', {}, 'Khẩu phần'), servingsInput)
-          )
-        );
-      });
-
-      dishesBuilder = createEl('div', { className: 'meal-dish-list' }, ...dishCards);
-    }
-
-    const editorActions = createEl('div', { className: 'actions' });
-    if (!selectedPlan || selectedPlan.status === 'DRAFT') {
-      editorActions.appendChild(
-        createEl(
-          'button',
-          {
-            className: selectedPlan ? 'btn' : 'btn btn--primary',
-            attrs: { type: 'button', disabled: submitting ? true : undefined },
-            on: { click: () => void handleSave('DRAFT') }
-          },
-          selectedPlan ? 'Lưu thay đổi (Nháp)' : 'Lưu bản nháp'
-        )
-      );
-    }
-    if (selectedPlan) {
-      editorActions.appendChild(
-        createEl(
-          'button',
-          {
-            className: 'btn btn--primary',
-            attrs: { type: 'button', disabled: submitting ? true : undefined },
-            on: { click: () => void handleSave('CONFIRMED') }
-          },
-          createIcon('check-circle', 'sm'),
-          selectedPlan.status === 'CONFIRMED' ? 'Cập nhật kế hoạch' : 'Xác nhận kế hoạch'
-        )
-      );
-      editorActions.appendChild(
-        createEl(
-          'button',
-          {
-            className: 'btn btn--culinary',
-            attrs: { type: 'button' },
-            on: { click: () => options.onOpenShortage(selectedPlan!.planId) }
-          },
-          createIcon('shopping-bag', 'sm'),
-          'Tính nguyên liệu thiếu'
-        )
-      );
-      editorActions.appendChild(
-        createEl(
-          'button',
-          {
-            className: 'btn',
-            attrs: { type: 'button', disabled: submitting ? true : undefined },
-            on: { click: () => void handleLoadRequirements() }
-          },
-          'Xem nhu cầu (D6)'
-        )
-      );
-      editorActions.appendChild(
-        createEl(
-          'button',
-          {
-            className: 'btn',
-            attrs: { type: 'button', disabled: submitting ? true : undefined },
-            on: { click: () => void handleHidePlan() }
-          },
-          'Ẩn kế hoạch'
-        )
-      );
-    }
-
-    const editorCard = createCard({
-      title: selectedPlan ? 'Trình dựng bữa ăn theo ngày & buổi' : 'Lập kế hoạch mới (Nháp)',
-      subtitle: 'Lưu kế hoạch không tự trừ kho — bạn có thể điều chỉnh ngày, buổi và khẩu phần từng món.',
-      headerRight: selectedPlan
-        ? createEl(
-            'div',
-            { className: 'meta-line' },
-            createBadge(
-              STATUS_LABELS[selectedPlan.status],
-              selectedPlan.status === 'CONFIRMED' ? 'ok' : 'warn'
-            ),
-            createBadge(`v${selectedPlan.version}`, 'muted')
-          )
-        : createBadge('Nháp mới', 'warn'),
-      body: [periodFields, pickerToolbar, recipePickerPanel, dishesBuilder],
-      footer: editorActions
-    });
-
-    // Requirements preview card (D6)
-    let requirementsCard: HTMLElement | null = null;
-    if (requirements) {
-      const reqBody = createEl('tbody');
-      for (const line of requirements.lines) {
-        const foodName = resolveFoodLabel(line.foodId, foodOptions);
-        const unitLabel = resolveUnitLabel(line.standardUnitId, conversionOptions);
-        reqBody.appendChild(
-          createEl(
-            'tr',
-            {},
-            createEl('td', { dataset: { label: 'Thực phẩm' } }, createEl('strong', {}, foodName)),
-            createEl('td', { className: 'tabular', dataset: { label: 'Ngày cần' } }, line.needDate),
-            createEl('td', { dataset: { label: 'Đơn vị' } }, unitLabel),
-            createEl('td', { className: 'tabular', dataset: { label: 'Cần' } }, line.requiredQuantity),
-            createEl('td', { className: 'tabular', dataset: { label: 'Phân bổ kho' } }, line.allocatedQuantity),
-            createEl('td', { className: 'tabular', dataset: { label: 'Đề nghị mua' } }, line.proposedPurchaseQuantity)
-          )
-        );
+      running = false;
+      lastResult = result;
+      if (result.stopped?.reason === 'RATE_LIMIT') retryAt = Date.now() + result.stopped.retryAfterSec * 1000;
+      if (closed || disposed) return;
+      if (restart) {
+        void run(resetForNewDiners(result.days));
+        return;
       }
-      requirementsCard = createCard({
-        title: 'Nhu cầu nguyên liệu tạm tính (D6)',
-        subtitle: 'Đối chiếu chỉ đọc theo kho hiện tại — chưa tạo hoặc sửa danh sách mua sắm.',
-        headerRight: createBadge(
-          `Kế hoạch v${requirements.planVersion} · Kho v${requirements.inventoryVersion}`,
-          'info'
-        ),
-        body: createEl(
-          'table',
-          { className: 'data-table' },
-          createEl(
-            'thead',
-            {},
-            createEl(
-              'tr',
-              {},
-              createEl('th', { attrs: { scope: 'col' } }, 'Thực phẩm'),
-              createEl('th', { attrs: { scope: 'col' } }, 'Ngày cần'),
-              createEl('th', { attrs: { scope: 'col' } }, 'Đơn vị'),
-              createEl('th', { attrs: { scope: 'col' } }, 'Cần'),
-              createEl('th', { attrs: { scope: 'col' } }, 'Phân bổ kho'),
-              createEl('th', { attrs: { scope: 'col' } }, 'Đề nghị mua')
-            )
-          ),
-          reqBody
-        )
+      renderReview(result);
+    };
+
+    void run(initialWeekStates(days.map((d) => ({ date: d, filled: d < today || dinnerOn(d) }))));
+  };
+
+  // ---- Vẽ -----------------------------------------------------------------
+
+  const shift = (step: number): void => {
+    ref = addDays(ref, step);
+    void load();
+  };
+
+  const renderDay = (date: string): HTMLElement => {
+    const rows: HTMLLIElement[] = [];
+    const slots = (plan?.slots ?? [])
+      .filter((s) => s.mealDate === date)
+      .sort((a, b) => MEAL_ORDER.indexOf(a.mealType) - MEAL_ORDER.indexOf(b.mealType));
+    for (const slot of slots) {
+      slot.dishes.forEach((dish) => {
+        rows.push(
+          createListRow({
+            title: dish.title,
+            meta: `Bữa ${MEAL_WORD[slot.mealType]}, ${formatQtyWithUnit(dish.servings)} người`,
+            onClick: () => openEditDish(dish.dishId)
+          })
+        );
       });
     }
+    // Ngày đã qua (giờ VN): máy chủ không nhận món mới (PAST_COOK_DATE), nên không có "Thêm món".
+    if (date >= today) {
+      rows.push(
+        createListRow({
+          title: dinnerOn(date) ? 'Thêm món' : 'Thêm món cho bữa tối',
+          lead: createIcon('plus', 'md'),
+          onClick: () => openPicker(date)
+        })
+      );
+    }
+    const list = rows.length > 0 ? createList(rows, dayLabel(date)) : createEl('p', { className: 'note' }, 'Ngày đã qua.');
+    return createEl('section', { className: 'sec day' }, createEl('h2', {}, dayLabel(date)), list);
+  };
 
-    container.appendChild(
+  const render = (): void => {
+    if (disposed) return;
+    clearChildren(body);
+    if (status === 'loading') {
+      body.appendChild(createSkeletonPlaceholder('Đang tải thực đơn…', 4));
+      return;
+    }
+    if (status === 'error') {
+      appendAll(
+        body,
+        createEl('p', { className: 'errbox', attrs: { role: 'alert' } }, 'Chưa tải được thực đơn. Kiểm tra mạng rồi thử lại.'),
+        createButton('Thử lại', { kind: 'secondary', onClick: () => void load() })
+      );
+      return;
+    }
+    const empty = emptyDinners().length;
+    const title = plan?.planType === 'DAY' ? `Thực đơn ${lowerFirst(dayLabel(days[0]!))}` : formatListWhen('WEEK', days[0]!, days[days.length - 1]!);
+    const note = !plan
+      ? 'Chưa có thực đơn'
+      : `${plan.status === 'DRAFT' ? 'Nháp' : 'Đã chốt'}${empty > 0 ? `, ${empty} bữa tối còn trống` : ''}`;
+    body.appendChild(
       createEl(
-        'section',
-        { className: 'stack-lg' },
-        header,
-        noticeMsg ? createBanner('success', noticeMsg) : null,
-        errorMsg ? createBanner('error', errorMsg) : null,
-        plansCard,
-        editorCard,
-        requirementsCard
+        'div',
+        { className: 'weeknav' },
+        createIconButton({ icon: 'chevron-left', label: 'Tuần trước', onClick: () => shift(-7) }),
+        createEl('p', {}, createEl('b', {}, title), createEl('span', { className: 'note' }, note)),
+        createIconButton({ icon: 'chevron-right', label: 'Tuần sau', onClick: () => shift(7) })
       )
     );
-  }
 
-  void loadCatalogOptions();
-  void loadPlans(options.initialPlanId ?? null, 1, Boolean(options.initialPlanId));
+    const summary: HTMLLIElement[] = [];
+    if (plan) {
+      const current = plan;
+      if (shortage === null) {
+        summary.push(createListRow({ title: 'Đang tính nguyên liệu còn thiếu…' }));
+      } else if (shortage === 'error') {
+        summary.push(createListRow({ title: 'Xem nguyên liệu còn thiếu', onClick: () => options.onOpenShortage(current.planId) }));
+      } else if (shortage > 0) {
+        summary.push(
+          createListRow({
+            title: `Thiếu ${shortage} nguyên liệu cho ${periodWord()}`,
+            meta: 'Xem và thêm vào danh sách đi chợ',
+            lead: createEl('span', { className: 'dot dot--soon', attrs: { 'aria-hidden': 'true' } }),
+            onClick: () => options.onOpenShortage(current.planId)
+          })
+        );
+      } else {
+        summary.push(createListRow({ title: `Đủ nguyên liệu cho ${periodWord()}`, meta: 'Đã trừ đồ đang có trong tủ' }));
+      }
+    }
+    for (const other of others) {
+      summary.push(
+        createListRow({
+          title: `Thực đơn khác: ${lowerFirst(formatListWhen(other.planType, other.startDate, other.endDate))}`,
+          meta: other.status === 'DRAFT' ? 'Nháp' : 'Đã chốt',
+          onClick: () => void load(other.planId)
+        })
+      );
+    }
+    if (summary.length > 0) body.appendChild(createList(summary, 'Tóm tắt thực đơn'));
+    if (empty > 0) {
+      body.appendChild(createButton(`Gợi ý món cho ${empty} bữa trống`, { kind: 'secondary', block: true, onClick: openWeekSuggest }));
+    }
+    for (const date of days) body.appendChild(renderDay(date));
+    if (plan?.status === 'DRAFT') {
+      const current = plan;
+      body.appendChild(
+        createButton(current.planType === 'DAY' ? 'Chốt thực đơn' : 'Chốt thực đơn tuần', {
+          kind: 'primary',
+          block: true,
+          onClick: () =>
+            void save(currentSlots(current), 'CONFIRMED').then((ok) => {
+              if (ok) flash(`Đã chốt ${current.planType === 'DAY' ? '' : 'thực đơn '}${lowerFirst(title)}. Vẫn sửa được.`);
+            })
+        })
+      );
+    }
+  };
+
+  container.appendChild(createEl('div', { className: 'meals stack-md' }, createMealsHead('plan'), flashSlot, body));
+  void load(options.initialPlanId ?? null);
 
   return () => {
     disposed = true;

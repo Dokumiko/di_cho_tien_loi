@@ -1,14 +1,57 @@
-// Service worker for "Đi chợ tiện lợi" (PWA). Only handles Web Push.
-// No fetch handler / offline cache on purpose: every screen shows live household
-// data (stock, lists), and a stale cached copy is worse than a "no connection" error.
-// Add a fetch handler that caches only static assets if an offline shell is ever required.
+// Service worker for "Đi chợ tiện lợi" (PWA): Web Push + cache phông tự host.
+// Chỉ cache 6 file phông Be Vietnam Pro (bất biến) để chữ đúng cả khi mất mạng.
+// Không cache dữ liệu hay màn: mọi màn hiện dữ liệu nhà đang sống (tủ lạnh, danh sách),
+// bản cũ trong cache tệ hơn báo "mất kết nối".
 
-self.addEventListener('install', () => {
+// Đổi file phông (thêm, bớt, thay bản) thì PHẢI đổi tên cache (v1 → v2): bản cũ nằm trong cache
+// sẽ được dùng mãi vì fetch đọc cache trước; activate xoá các cache dctl-fonts-* khác tên này.
+const FONT_CACHE = 'dctl-fonts-v1';
+const FONT_URLS = [
+  '/fonts/be-vietnam-pro-400-latin.woff2',
+  '/fonts/be-vietnam-pro-400-vietnamese.woff2',
+  '/fonts/be-vietnam-pro-600-latin.woff2',
+  '/fonts/be-vietnam-pro-600-vietnamese.woff2',
+  '/fonts/be-vietnam-pro-700-latin.woff2',
+  '/fonts/be-vietnam-pro-700-vietnamese.woff2'
+];
+
+self.addEventListener('install', (event) => {
   self.skipWaiting();
+  // Cache phông là phần thêm: lỗi mạng lúc cài không được làm hỏng việc đăng ký SW.
+  event.waitUntil(
+    caches
+      .open(FONT_CACHE)
+      .then((cache) => cache.addAll(FONT_URLS))
+      .catch(() => undefined)
+  );
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys.filter((k) => k.startsWith('dctl-fonts-') && k !== FONT_CACHE).map((k) => caches.delete(k))
+      );
+      await self.clients.claim();
+    })()
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin || !url.pathname.startsWith('/fonts/')) return;
+  event.respondWith(
+    caches.open(FONT_CACHE).then(async (cache) => {
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok) cache.put(req, res.clone());
+      return res;
+    })
+  );
 });
 
 self.addEventListener('push', (event) => {
