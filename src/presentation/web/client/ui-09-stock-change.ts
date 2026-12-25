@@ -197,7 +197,7 @@ export function mountUi09StockChange(options: Ui09StockChangeOptions): () => voi
     try {
       const [foodPage, convPage, lotPage] = await Promise.all([
         api.lookupActiveOptions({ kind: 'FOOD', pageSize: 100 }),
-        api.lookupActiveOptions({ kind: 'CONVERSION', pageSize: 100 }),
+        api.lookupActiveOptions({ kind: 'CONVERSION', scopeId, pageSize: 100 }),
         api.listLots(scopeId, { pageSize: 100 })
       ]);
       if (disposed) {

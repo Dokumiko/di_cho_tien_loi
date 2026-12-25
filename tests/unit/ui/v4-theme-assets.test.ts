@@ -50,6 +50,20 @@ describe('Theme xanh lá tươi và phông Be Vietnam Pro (AC-13)', () => {
     expect(root).toMatch(/--r-chip:\s*8px/);
   });
 
+  it('nhãn ngắn không gãy dòng, dòng "Thêm…" không có biểu tượng đẩy lệch lề', () => {
+    for (const selector of ['.btn', '.row__value']) {
+      const bodies = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) =>
+        m[1]!.split(',').some((s) => s.replace(/\/\*[\s\S]*?\*\//g, '').trim() === selector)
+      );
+      expect(bodies.some((m) => /white-space:\s*nowrap/.test(m[2]!)), selector).toBe(true);
+    }
+    const clientDir = path.resolve(process.cwd(), 'src/presentation/web/client');
+    for (const file of fs.readdirSync(clientDir)) {
+      const source = fs.readFileSync(path.join(clientDir, file), 'utf8');
+      expect(source, file).not.toMatch(/tone: 'add',\s*lead:|lead: createIcon\('plus'/);
+    }
+  });
+
   it('AC-13: bo góc 8–12px, không còn bo kiểu viên thuốc lớn', () => {
     const root = ruleBody(css, ':root');
     for (const token of ['--radius-sm', '--radius-md', '--radius-lg', '--radius-xl', '--radius-pill']) {

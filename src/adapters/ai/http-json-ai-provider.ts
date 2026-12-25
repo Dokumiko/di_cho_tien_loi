@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import type {
   AIRecipeProvider,
   ProviderPayload,
@@ -7,6 +9,9 @@ import {
   assertAnonymizedProviderPayload,
   parseAndValidateRawProviderOutput
 } from '../../domain/recipes/recipe-validation-service.js';
+
+const execFileAsync = promisify(execFile);
+const GCLOUD_TOKEN_TTL_MS = 50 * 60 * 1000;
 
 /**
  * HttpJsonAIProvider — external HTTP JSON `AIRecipeProvider` (`AI_PROVIDER_MODE=http`, Q7, SQ-11).
@@ -136,6 +141,7 @@ export class HttpJsonAIProvider implements AIRecipeProvider {
   private readonly maxResponseBytes: number;
   private readonly fetchImpl: typeof fetch;
   private readonly useOpenAiChatCompletions: boolean;
+  private cachedGcloudToken: { token: string; expiresAt: number } | null = null;
 
   constructor(options: HttpJsonAIProviderOptions) {
     if (!options.apiUrl || options.apiUrl.trim().length === 0) {
@@ -178,6 +184,26 @@ export class HttpJsonAIProvider implements AIRecipeProvider {
     });
   }
 
+  private async resolveBearerToken(): Promise<string> {
+    if (this.apiKey !== 'gcloud') {
+      return this.apiKey;
+    }
+    const now = Date.now();
+    if (this.cachedGcloudToken && now < this.cachedGcloudToken.expiresAt) {
+      return this.cachedGcloudToken.token;
+    }
+    const { stdout } = await execFileAsync('gcloud', ['auth', 'print-access-token'], {
+      shell: process.platform === 'win32',
+      timeout: 8000
+    });
+    const token = stdout.trim();
+    if (!token) {
+      throw new Error('Empty gcloud access token');
+    }
+    this.cachedGcloudToken = { token, expiresAt: now + GCLOUD_TOKEN_TTL_MS };
+    return token;
+  }
+
   async suggest(payload: ProviderPayload, deadlineMs: number): Promise<ProviderResult> {
     assertAnonymizedProviderPayload(payload);
 
@@ -192,12 +218,13 @@ export class HttpJsonAIProvider implements AIRecipeProvider {
     }, effectiveTimeoutMs);
 
     try {
+      const bearerToken = await this.resolveBearerToken();
       const response = await this.fetchImpl(this.apiUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
-          Authorization: `Bearer ${this.apiKey}`
+          Authorization: `Bearer ${bearerToken}`
         },
         body: this.buildRequestBody(payload),
         signal: controller.signal

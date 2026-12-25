@@ -208,6 +208,27 @@ h3 {
 }
 
 h1 { font-size: var(--text-2xl); }
+
+/* Ngắt dòng: không để rớt một chữ xuống dòng cuối; .phrase giữ trọn từng vế câu trên một dòng khi đủ chỗ. */
+.phrase {
+  display: inline-block;
+}
+
+h1,
+h2,
+h3,
+.row__title,
+.item__name,
+p,
+li,
+dd,
+summary,
+.row__meta,
+.item__meta,
+.hint,
+.field-hint {
+  text-wrap: pretty;
+}
 h2 { font-size: var(--text-xl); }
 h3 { font-size: var(--text-lg); }
 
@@ -546,6 +567,7 @@ a.control {
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
+  white-space: nowrap;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
@@ -706,6 +728,15 @@ textarea.input {
   background: var(--bg-card);
   color: var(--ink-primary);
   font: inherit;
+}
+
+/* Ô chọn vẽ mũi tên riêng: chữ thẳng lề với ô nhập, mũi tên cách mép đều nhau trên mọi máy. */
+select.input {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 40px;
+  background: var(--bg-card) url('/icons/chevron-down.svg') right 12px center / 20px 20px no-repeat;
+  text-overflow: ellipsis;
 }
 
 .input::placeholder { color: #5c6a62; opacity: 1; }
@@ -1689,9 +1720,11 @@ tbody tr:hover,
   grid-template-columns: repeat(4, 1fr);
 }
 
+/* Chữ "Đang xem" thẳng lề trái với nội dung màn. */
 .topbar__scope {
   justify-content: flex-start;
-  padding-left: var(--s2);
+  margin-left: calc(var(--s2) - var(--s3));
+  padding-left: var(--s1);
 }
 
 .tab--account .avatar {
@@ -1783,6 +1816,8 @@ tbody tr:hover,
 .btn--block {
   display: flex;
   width: 100%;
+  white-space: normal;
+  text-wrap: balance;
 }
 
 /* Danh sách phẳng: [chấm] [tên + dòng phụ] [giá trị] [›] */
@@ -1847,10 +1882,12 @@ button.row:hover {
 }
 
 .row__value {
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   text-align: right;
+  white-space: nowrap;
   color: var(--ink-2);
   font-size: var(--t-meta);
 }
@@ -1866,13 +1903,15 @@ button.row:hover {
 }
 
 .row__lead {
+  flex: none;
   display: inline-grid;
   place-items: center;
-  width: 24px;
+  min-width: 24px;
   color: var(--leaf);
 }
 
-.row--add {
+.row--add,
+.row--add .chev {
   color: var(--leaf-ink);
 }
 
@@ -2612,6 +2651,10 @@ legend.label + * {
   text-decoration: none;
 }
 
+.callout .sec__link {
+  margin-left: calc(-1 * var(--s2));
+}
+
 .sec__link:hover {
   background: var(--leaf-wash);
 }
@@ -2763,6 +2806,12 @@ legend.label + * {
   font-weight: 600;
 }
 
+.ok,
+.miss,
+.badge {
+  white-space: nowrap;
+}
+
 .month {
   margin: 0;
   padding-top: var(--s3);
@@ -2812,8 +2861,8 @@ legend.label + * {
 
 .check {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  gap: var(--s2);
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--s3);
   align-items: center;
   min-height: 48px;
   font-weight: 600;
@@ -2823,7 +2872,7 @@ legend.label + * {
 .check input {
   width: 24px;
   height: 24px;
-  margin: 12px;
+  margin: 0;
   accent-color: var(--leaf);
 }
 
@@ -2887,6 +2936,44 @@ legend.label + * {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--s3);
+}
+
+/* Tạo đơn vị mới ngay dưới ô chọn đơn vị. */
+.unit-new {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--paper);
+}
+
+.unit-new:empty,
+.unit-new > div:empty {
+  display: none;
+}
+
+.unit-new__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3);
+}
+
+.unit-new__own {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.unit-new__own li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.unit-new__own .btn {
+  margin-right: calc(-1 * var(--s3));
 }
 
 /* "Chợ sớm": các nhóm hàng liền nhau thành một khối danh sách; tên nhóm là dòng nhỏ bên trong. */
@@ -2972,7 +3059,7 @@ legend.label + * {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: var(--s3);
+  gap: var(--s2);
   width: 100%;
   min-height: 64px;
   padding: 8px var(--s3) 8px var(--s1);
@@ -3197,19 +3284,20 @@ details.more > .list {
   color: var(--ink-2);
 }
 
-.sheet .facts {
+/* Khối "nhãn / giá trị" hai cột, dùng chung cho bảng và màn chi tiết. */
+.facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s3) var(--s4);
   margin: 0;
 }
 
-.sheet .facts dt {
+.facts dt {
   color: var(--ink-2);
   font-size: var(--t-meta);
 }
 
-.sheet .facts dd {
+.facts dd {
   margin: 0;
   font-weight: 600;
 }
@@ -3237,7 +3325,6 @@ details.more > .list {
 /* Dòng Dọn tủ: ngoại lệ duy nhất được 2 nút trên dòng (spec 7 quy tắc 2). */
 .fridge .crow {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--s2) var(--s3);
@@ -3247,7 +3334,7 @@ details.more > .list {
 .fridge .crow__main {
   display: flex;
   flex-direction: column;
-  flex: 1 1 140px;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -3379,10 +3466,22 @@ details.more > .list {
   flex-direction: column;
   gap: var(--s2);
 }
+/* Tên món và nút tim, ⋯ luôn cùng hàng; tên dài thì xuống dòng trong phần của nó. */
+.recipe-detail .head__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+.recipe-detail .head__row h1 {
+  flex: 1;
+  min-width: 0;
+  padding-top: var(--s2);
+}
 .recipe-detail .head__icons {
+  flex: none;
   display: inline-flex;
   align-items: center;
-  gap: var(--s1);
+  margin-right: calc(-1 * var(--s3));
 }
 .recipe-detail .iconbtn.heart.is-on {
   color: var(--danger-border);
@@ -3395,7 +3494,7 @@ details.more > .list {
 }
 .cook-use .qty {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) 64px;
   align-items: center;
   gap: var(--s2);
 }
@@ -3444,7 +3543,7 @@ details.more > .list {
 }
 .inbox__bar .btn {
   flex: none;
-  white-space: nowrap;
+  margin-right: calc(-1 * var(--s3));
 }
 /* Màn hẹp: chip một hàng riêng (cuộn ngang), "Đọc hết" xuống hàng dưới, sát phải. */
 @media (max-width: 1023px) {
@@ -3591,7 +3690,7 @@ details.more > .list {
 .stats .stats__chart {
   display: block;
   width: 100%;
-  max-width: 480px;
+  max-width: 360px;
   height: auto;
 }
 .stats .stats__bar--used,
@@ -3606,7 +3705,7 @@ details.more > .list {
 }
 .stats .stats__axis {
   fill: var(--ink-2);
-  font-size: 12px;
+  font-size: 9px; /* theo đơn vị viewBox, ra khoảng 14px trên màn */
 }
 .stats .stats__legend {
   display: flex;
@@ -3755,6 +3854,16 @@ a.month::after {
   flex: 1 1 260px;
 }
 
+@media (max-width: 600px) {
+  .adm .adm__tools .field {
+    flex: 1 1 140px;
+  }
+
+  .adm .adm__tools .adm__search {
+    flex-basis: 100%;
+  }
+}
+
 .adm .adm__tools .label {
   font-size: var(--t-meta);
 }
@@ -3837,7 +3946,7 @@ a.month::after {
   border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: middle;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .adm .adm-table thead th {
@@ -3865,7 +3974,18 @@ a.month::after {
 }
 
 .adm .adm-table tbody th {
+  background: none;
   font-weight: 400;
+}
+
+@media (min-width: 601px) {
+  .adm .adm-table tbody th {
+    width: 34%;
+  }
+}
+
+.adm .adm-table thead th {
+  white-space: nowrap;
 }
 
 /* Cả dòng bấm được: nút tiêu đề phủ toàn dòng */

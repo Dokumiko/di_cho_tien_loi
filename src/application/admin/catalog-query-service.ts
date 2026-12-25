@@ -1,3 +1,4 @@
+import type { IAccessGuard } from '../../contracts/access.js';
 import type {
   CatalogLookup,
   CatalogOption,
@@ -27,11 +28,15 @@ export interface LookupActiveOptionsQuery {
   readonly q?: string;
   readonly foodId?: string;
   readonly categoryId?: string;
+  readonly scopeId?: string;
   readonly page: PageQuery;
 }
 
 export class CatalogQueryService {
-  constructor(private readonly catalogLookup: CatalogLookup) {}
+  constructor(
+    private readonly catalogLookup: Pick<CatalogLookup, 'listActiveOptions'>,
+    private readonly accessGuard: Pick<IAccessGuard, 'authorize'>
+  ) {}
 
   async lookupActiveOptions(
     caller: Caller,
@@ -103,14 +108,38 @@ export class CatalogQueryService {
       }
     }
 
+    let normalizedScopeId: string | undefined;
+    if (query.scopeId !== undefined && query.scopeId !== '') {
+      if (query.kind && query.kind !== 'CONVERSION') {
+        fieldErrors.push({
+          field: 'scopeId',
+          code: 'UNSUPPORTED_FILTER',
+          message: 'Tham số scopeId chỉ được dùng khi kind=CONVERSION.'
+        });
+      } else if (!isUuid(query.scopeId)) {
+        fieldErrors.push({
+          field: 'scopeId',
+          code: 'INVALID_UUID',
+          message: 'Tham số scopeId phải là UUID hợp lệ.'
+        });
+      } else {
+        normalizedScopeId = query.scopeId.toLowerCase();
+      }
+    }
+
     if (fieldErrors.length > 0) {
       throw AppError.validationFailed('Kiểm tra lại giá trị trong yêu cầu.', fieldErrors);
+    }
+
+    if (normalizedScopeId !== undefined) {
+      await this.accessGuard.authorize(caller, normalizedScopeId, 'READ');
     }
 
     const filter: CatalogOptionFilter = {
       ...(trimmedQ !== undefined ? { q: trimmedQ } : {}),
       ...(normalizedFoodId !== undefined ? { foodId: normalizedFoodId } : {}),
-      ...(normalizedCategoryId !== undefined ? { categoryId: normalizedCategoryId } : {})
+      ...(normalizedCategoryId !== undefined ? { categoryId: normalizedCategoryId } : {}),
+      ...(normalizedScopeId !== undefined ? { scopeId: normalizedScopeId } : {})
     };
 
     return this.catalogLookup.listActiveOptions(

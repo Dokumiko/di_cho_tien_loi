@@ -12,6 +12,8 @@ export interface ClientRuntimeConfig {
 export const DEFAULT_UI_LIST_POLL_INTERVAL_MS = 2_000;
 export const DEFAULT_UI_MONITOR_POLL_INTERVAL_MS = 60_000;
 
+export const DEFAULT_AI_SUGGEST_TIMEOUT_MS = 20_000;
+
 interface ClientConfigGlobalScope {
   readonly __DCTL_CLIENT_CONFIG__?: unknown;
 }
@@ -43,4 +45,12 @@ export function getClientRuntimeConfig(
       DEFAULT_UI_MONITOR_POLL_INTERVAL_MS
     )
   };
+}
+
+/** Thời gian chờ gợi ý món: máy chủ gửi xuống mức dài hơn `AI_PROVIDER_TIMEOUT_MS` để kịp trả món dự phòng. */
+export function getAiSuggestTimeoutMs(): number {
+  const config = (globalThis as unknown as ClientConfigGlobalScope).__DCTL_CLIENT_CONFIG__ as
+    | Record<string, unknown>
+    | undefined;
+  return parsePositiveIntervalMs(config?.['aiSuggestTimeoutMs'], DEFAULT_AI_SUGGEST_TIMEOUT_MS);
 }

@@ -45,7 +45,7 @@ import { createIcon } from './icons.js';
 import { createInstallStrip, onInstallStateChange } from './install-app.js';
 import { isDinerConsentError, suggestErrorText } from './meal-suggest.js';
 import { ROUTES, buildRouteHash } from './router.js';
-import { createButton, createDot, createList, createListRow, openSheet } from './ui-kit.js';
+import { createButton, createDot, createList, createListRow, openSheet, phrases } from './ui-kit.js';
 
 export interface HomeMountOptions {
   readonly container: HTMLElement;
@@ -135,7 +135,7 @@ async function loadToday(api: ApiClient, scopeId: string | null, accountId: stri
         .catch(() => null)
     : Promise.resolve(null);
   const unitsPromise = api
-    .lookupActiveOptions({ kind: 'CONVERSION', pageSize: 100 })
+    .lookupActiveOptions({ kind: 'CONVERSION', ...(scopeId ? { scopeId } : {}), pageSize: 100 })
     .then((p) => new Map(p.items.map((o) => [o.id, unitSymbol(o.label)])))
     .catch(() => new Map<string, string>());
 
@@ -256,7 +256,7 @@ function nowCard(title: string, ...children: ChildNodeInput[]): HTMLElement {
     'section',
     { className: 'now', attrs: { 'aria-labelledby': titleId } },
     createEl('p', { className: 'now__kicker' }, 'Việc nên làm bây giờ'),
-    createEl('h2', { className: 'now__title', id: titleId }, title),
+    createEl('h2', { className: 'now__title', id: titleId }, ...phrases(title)),
     ...children
   );
 }

@@ -22,7 +22,6 @@ import {
 import { plainErrorText } from './components.js';
 import { clearChildren, createEl } from './dom-safe.js';
 import { browserLocalStorage, clearSuggestionCache } from './home-today.js';
-import { createIcon } from './icons.js';
 import { createButton, createList, createListRow, openSheet, type SheetHandle } from './ui-kit.js';
 import { createErrBox, createField, createTextInput, showErr } from './ui-05-lists.js';
 
@@ -429,9 +428,7 @@ export function mountUi03Profile(options: Ui03MountOptions): () => void {
         onClick: () => openItemSheet(c)
       })
     );
-    const add = createListRow({ title: addLabel, tone: 'add', lead: createIcon('plus', 'md'), onClick: () => openAddSheet(strength) });
-    add.querySelector('.chev')?.remove();
-    add.querySelector('.row')?.classList.add('row--nochev');
+    const add = createListRow({ title: addLabel, tone: 'add', onClick: () => openAddSheet(strength) });
     rows.push(add);
     return createEl('section', { className: 'sec' }, createEl('h2', {}, title), createList(rows));
   };

@@ -155,7 +155,7 @@ describe('C1 — đơn vị quy đổi hiện ký hiệu (AC-12)', () => {
     const gao = container.querySelectorAll('li.item').find((r) => r.querySelector('.item__name')?.textContent === 'Gạo')!;
     gao.querySelector('button.item__body')!.click();
     const options = topSheet().querySelector('#item-conv')!.querySelectorAll('option').map((o) => o.textContent);
-    expect(options).toEqual(['g', 'bó', 'khúc', 'kg', 'l']);
+    expect(options).toEqual(['g', 'bó', 'khúc', 'kg', 'l', 'Tạo đơn vị mới…']);
   });
 
   it('AC-12: màn Cất vào tủ hiện "1.5 kg", "2 l" và ô chọn đơn vị chỉ có ký hiệu', async () => {

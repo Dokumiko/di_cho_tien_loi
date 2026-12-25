@@ -25,7 +25,6 @@ import { ROUTES, buildRouteHash } from './router.js';
 import {
   createChoices,
   createErrBox,
-  createSelect,
   createTextInput,
   showErr,
   validatePositiveDecimalInput
@@ -60,6 +59,7 @@ import {
   type DotTone,
   type SheetHandle
 } from './ui-kit.js';
+import { createUnitField } from './unit-field.js';
 
 export { lotStateBadgeClass, lotStateLabel } from './ui-09-stock-change.js';
 
@@ -195,11 +195,15 @@ interface Catalog {
 
 const EMPTY_CATALOG: Catalog = { failed: false, units: new Map(), categories: new Map(), conversions: [], foods: [] };
 
-async function loadCatalog(api: ApiClient): Promise<Catalog> {
+function unitNames(conversions: readonly CatalogOptionDto[]): Map<string, string> {
+  return new Map(conversions.map((c) => [c.id, unitSymbol(c.label)]));
+}
+
+async function loadCatalog(api: ApiClient, scopeId: string): Promise<Catalog> {
   let failed = false;
   const options = (kind: 'CONVERSION' | 'CATEGORY' | 'FOOD'): Promise<readonly CatalogOptionDto[]> =>
     api
-      .lookupActiveOptions({ kind, pageSize: PAGE_SIZE })
+      .lookupActiveOptions({ kind, pageSize: PAGE_SIZE, ...(kind === 'CONVERSION' ? { scopeId } : {}) })
       .then((p) => p.items)
       .catch(() => {
         failed = true;
@@ -208,7 +212,7 @@ async function loadCatalog(api: ApiClient): Promise<Catalog> {
   const [conversions, categories, foods] = await Promise.all([options('CONVERSION'), options('CATEGORY'), options('FOOD')]);
   return {
     failed,
-    units: new Map(conversions.map((c) => [c.id, unitSymbol(c.label)])),
+    units: unitNames(conversions),
     categories: new Map(categories.map((c) => [c.id, c.label])),
     conversions,
     foods
@@ -370,7 +374,7 @@ function startFridgeData(options: FridgeScreenOptions, render: () => void, onFir
 
   if (options.initialFlash) data.flash(options.initialFlash);
   void (async () => {
-    const catalogPromise = loadCatalog(api);
+    const catalogPromise = loadCatalog(api, scopeId);
     await data.reload();
     data.catalog = await catalogPromise;
     if (disposed) return;
@@ -667,18 +671,24 @@ function openAddSheet(data: FridgeData, after: (message: string) => void): Sheet
   const ctx = data.ctx();
   const name = createTextInput('fridge-add-name', '', { list: 'fridge-add-foods', autocomplete: 'off' });
   const qty = createTextInput('fridge-add-qty', '', { inputmode: 'decimal', placeholder: 'Ví dụ: 500' });
-  const unit = createSelect(
-    'fridge-add-unit',
-    catalog.conversions.map((c) => ({ value: c.id, label: unitSymbol(c.label) })),
-    catalog.conversions[0]?.id ?? ''
-  );
+  const pending = readPendingAdd(data.storage, data.pendingAddKey);
+  const unitField = createUnitField({
+    id: 'fridge-add-unit',
+    api: ctx.api,
+    scopeId: ctx.scopeId,
+    units: catalog.conversions,
+    value: pending?.draft.conversionId ?? catalog.conversions[0]?.id ?? '',
+    onUnitsChanged: (conversions) => {
+      data.catalog = { ...data.catalog, conversions, units: unitNames(conversions) };
+    }
+  });
+  const unit = unitField.select;
   const expiry = createEl('input', { id: 'fridge-add-expiry', className: 'input', attrs: { type: 'date', lang: 'vi', min: today } });
   const expiryHint = createEl('p', { className: 'hint' }, 'Xem hạn in trên bao bì.');
   const placeSlot = createEl('div', {});
   const err = createErrBox();
   let place: string = STOW_LOCATIONS[0];
   let expiryTouched = false;
-  const pending = readPendingAdd(data.storage, data.pendingAddKey);
   let key = pending?.key ?? generateIdempotencyKey('manual-lot');
   // Đã gửi mà mất phản hồi: bấm lại chỉ gửi đúng nội dung này với cùng khoá (BR-03).
   let sent: ManualLotCommandDto | null = pending?.draft ?? null;
@@ -769,7 +779,6 @@ function openAddSheet(data: FridgeData, after: (message: string) => void): Sheet
   if (pending) {
     name.value = pending.draft.enteredName;
     qty.value = pending.draft.quantity;
-    unit.value = pending.draft.conversionId;
     expiry.value = pending.draft.expiryDate;
     place = pending.draft.storageLocation;
   }
@@ -804,8 +813,9 @@ function openAddSheet(data: FridgeData, after: (message: string) => void): Sheet
       'div',
       { className: 'pair' },
       createEl('div', { className: 'field' }, createEl('label', { className: 'label', attrs: { for: 'fridge-add-qty' } }, 'Số lượng'), qty),
-      createEl('div', { className: 'field' }, createEl('label', { className: 'label', attrs: { for: 'fridge-add-unit' } }, 'Đơn vị'), unit)
+      unitField.field
     ),
+    unitField.panel,
     createEl(
       'div',
       { className: 'field' },

@@ -203,7 +203,27 @@ function createInMemoryCatalogStub(overrides?: {
     }
   }
 
+  const unit = (unitId: Id, code: string, dimensionCode: string) => ({
+    unitId,
+    code,
+    name: code,
+    dimensionCode,
+    status: 'ACTIVE' as const
+  });
+  const g = unit(UNIT_G, 'g', 'MASS');
+  const piece = unit(UNIT_PIECE, 'piece', 'COUNT_PIECE');
+  const conversions = new Map(
+    [
+      { conversionId: CONV_G_TO_G, factor: '1', fromUnit: g, toUnit: g },
+      { conversionId: CONV_KG_TO_G, factor: '1000', fromUnit: unit(UNIT_KG, 'kg', 'MASS'), toUnit: g },
+      { conversionId: CONV_PIECE, factor: '1', fromUnit: piece, toUnit: piece }
+    ].map((c) => [c.conversionId, { ...c, revisionNo: 1, enabled: true }])
+  );
+
   return {
+    async getConversionsByIds(ids: readonly Id[]) {
+      return new Map([...conversions].filter(([id]) => ids.includes(id)));
+    },
     async findActiveIdentityConversions(standardUnitIds: readonly Id[]) {
       const result = new Map<Id, { readonly conversionId: Id; readonly standardUnitId: Id; readonly revisionNo: number }>();
       for (const uid of standardUnitIds) {
@@ -329,8 +349,12 @@ function createInMemoryCatalogStub(overrides?: {
       return out;
     },
 
-    async getUnitsByIds(_unitIds: readonly Id[]): Promise<ReadonlyMap<Id, CatalogUnitInfo>> {
-      return new Map();
+    async getUnitsByIds(unitIds: readonly Id[]): Promise<ReadonlyMap<Id, CatalogUnitInfo>> {
+      const units: CatalogUnitInfo[] = [
+        { unitId: UNIT_G, code: 'g', name: 'Gam', dimensionCode: 'MASS', status: 'ACTIVE', version: 1 },
+        { unitId: UNIT_PIECE, code: 'piece', name: 'Cái/Quả', dimensionCode: 'COUNT_PIECE', status: 'ACTIVE', version: 1 }
+      ];
+      return new Map(units.filter((u) => unitIds.includes(u.unitId)).map((u) => [u.unitId, u]));
     },
 
     async getDietaryRulesByIds(
@@ -702,6 +726,35 @@ describe('RecipeValidationService (slide 08: decision tables, boundaries & ST-31
     expect(batch.accepted[0]!.safeReason).toBe('Dùng 200 g cà chua sắp hết hạn');
     expect(batch.accepted[1]!.usesExpiringLots).toBe(false);
     expect(batch.rejected.map((c) => c.title)).toEqual(['Đậu phộng rang giòn']);
+  });
+
+  it('ghi tên đơn vị đếm trong lý do gợi ý, không lộ mã đơn vị ("piece")', async () => {
+    const service = new RecipeValidationService(createInMemoryCatalogStub(), fefoAllocator, clock);
+    const ctx = makeAiContext({
+      snapshot: {
+        scopeId: SCOPE_ID,
+        inventoryVersion: 9,
+        businessDate: '2026-11-20',
+        capturedAt: '2026-11-20T03:00:00.000Z',
+        lots: [
+          makeLot({
+            lotId: '00000000-0000-4000-8000-0000000000e1',
+            foodId: FOOD_EGG,
+            quantity: '6',
+            unitId: UNIT_PIECE,
+            standardQuantity: '6',
+            standardUnitId: UNIT_PIECE,
+            conversionId: CONV_PIECE,
+            expiryDate: '2026-11-21'
+          })
+        ]
+      }
+    });
+    const batch = await service.validateCandidates(
+      [makeAiCandidate({ title: 'Trứng luộc', ingredients: [{ name: 'Trứng gà', quantity: '3', unitCode: 'piece' }] })],
+      ctx
+    );
+    expect(batch.accepted[0]!.safeReason).toBe('Dùng 3 cái/quả trứng gà sắp hết hạn');
   });
 
   it('raw provider parser accepts JSON numbers for quantity/baseServings (common LLM output) but still rejects non-positive', () => {

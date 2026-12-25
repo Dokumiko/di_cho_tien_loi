@@ -27,7 +27,7 @@ import {
 import { UNSURE_RELOAD_TEXT, createSkeletonPlaceholder, formatQtyWithUnit } from './components.js';
 import { clearChildren, createEl } from './dom-safe.js';
 import { addDays, vnBusinessDate } from './home-today.js';
-import { createIcon, createSearchIcon } from './icons.js';
+import { createSearchIcon } from './icons.js';
 import {
   SAFETY_TEXT,
   candidateCoverageText,
@@ -891,7 +891,7 @@ export function mountUi11MealPlan(options: Ui11Options): () => void {
       rows.push(
         createListRow({
           title: dinnerOn(date) ? 'Thêm món' : 'Thêm món cho bữa tối',
-          lead: createIcon('plus', 'md'),
+          tone: 'add',
           onClick: () => openPicker(date)
         })
       );

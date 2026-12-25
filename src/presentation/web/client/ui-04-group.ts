@@ -34,6 +34,7 @@ import {
   type ConfirmOutcome,
   type SheetHandle
 } from './ui-kit.js';
+import { createIcon } from './icons.js';
 import { createErrBox, createField, createTextInput, showErr } from './ui-05-lists.js';
 import { instantDdMm } from './ui-09-stock-change.js';
 
@@ -573,6 +574,7 @@ export function mountUi04Group(options: Ui04MountOptions): () => void {
       rows.push(
         createListRow({
           title: 'Người được mời',
+          lead: createEl('span', { className: 'avatar', attrs: { 'aria-hidden': 'true' } }, createIcon('mail', 'sm')),
           meta: `Chưa nhận lời mời. Hết hạn ${instantDdMm(inv.expiresAt, today())}`,
           onClick: () => openCancelInviteSheet(g, inv)
         })

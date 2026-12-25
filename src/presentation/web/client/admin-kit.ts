@@ -240,7 +240,7 @@ export function createAdminTabs<T extends string>(
   ariaLabel: string,
   onSelect: (id: T) => void
 ): HTMLElement {
-  return createEl(
+  const nav = createEl(
     'nav',
     { className: 'adm__tabs', attrs: { 'aria-label': ariaLabel } },
     ...tabs.map((tab) =>
@@ -255,6 +255,12 @@ export function createAdminTabs<T extends string>(
       )
     )
   );
+  // Dải tab cuộn ngang trên điện thoại: đưa tab đang mở vào tầm nhìn sau khi gắn vào màn.
+  queueMicrotask(() => {
+    const active = nav.querySelector<HTMLElement>('[aria-current="page"]');
+    if (active) nav.scrollLeft = active.offsetLeft - nav.offsetLeft;
+  });
+  return nav;
 }
 
 // ---------------------------------------------------------------------------

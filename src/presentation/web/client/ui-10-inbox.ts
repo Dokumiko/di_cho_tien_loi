@@ -17,7 +17,7 @@ import {
 } from './api-client.js';
 import { clearChildren, createEl } from './dom-safe.js';
 import { vnBusinessDate } from './home-today.js';
-import { createButton, createChipRow, createDot, createList, createListRow } from './ui-kit.js';
+import { createButton, createChipRow, createDot, createList, createListRow, phrases } from './ui-kit.js';
 import { formatDdMm } from './ui-09-stock-change.js';
 
 export interface MountUi10Options {
@@ -190,7 +190,7 @@ export function mountUi10Inbox(options: MountUi10Options): () => void {
         'li',
         { className: unread ? 'noti noti--new' : 'noti' },
         createEl('p', { className: 'noti__time' }, `${time}, nhắc hạn${group ? `, ${group}` : ''}${unread ? ', chưa đọc' : ''}`),
-        createEl('p', { className: 'noti__title' }, entry.title),
+        createEl('p', { className: 'noti__title' }, ...phrases(entry.title)),
         createButton('Dọn tủ ngay', {
           kind: primary ? 'primary' : 'secondary',
           block: true,

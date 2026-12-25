@@ -13,6 +13,7 @@ import type {
 } from '../../contracts/ai-recipes.js';
 import type {
   CatalogLookup,
+  CatalogUnitInfo,
   RuleEvidenceEntry,
   RuleEvidenceVerdict,
   RuleVersionInfo
@@ -412,9 +413,9 @@ export class RecipeValidationService {
         ? await this.catalogLookup.getFoodsByIds([...fallbackFoodIds], tx)
         : new Map();
     const fallbackConversionsMap =
-      fallbackConversionIds.size > 0 && this.catalogLookup.getConversionsByIds
+      fallbackConversionIds.size > 0
         ? await this.catalogLookup.getConversionsByIds([...fallbackConversionIds], tx)
-        : null;
+        : new Map();
 
     // 2. Resolve each candidate's structure and ingredient conversions.
     const { candidatePreliminary, allMappedFoodIds } = await this.resolvePreliminaryCandidates(
@@ -423,6 +424,16 @@ export class RecipeValidationService {
       resolvedAiList,
       fallbackFoodsMap,
       fallbackConversionsMap,
+      tx
+    );
+
+    // unitLabel là mã đơn vị ("piece"); lý do gợi ý là câu cho người đọc nên cần tên đơn vị đếm.
+    const unitsById = await this.catalogLookup.getUnitsByIds(
+      [
+        ...new Set(
+          candidatePreliminary.flatMap((c) => c.lines.flatMap((l) => l.standardUnitId ?? []))
+        )
+      ],
       tx
     );
 
@@ -482,7 +493,8 @@ export class RecipeValidationService {
         evidenceMap,
         excludeFoodSet,
         preferFoodSet,
-        lotById
+        lotById,
+        unitsById
       });
       allValidated.push(outcome.candidate);
       if (outcome.rankedEntry) {
@@ -515,7 +527,7 @@ export class RecipeValidationService {
       readonly factor?: DecimalString | null;
     }>,
     fallbackFoodsMap: ReadonlyMap<Id, { readonly foodId: Id; readonly name: string; readonly status: string }>,
-    fallbackConversionsMap: ReadonlyMap<Id, Parameters<typeof ConversionPolicy.convertQuantityToStandard>[1]> | null,
+    fallbackConversionsMap: ReadonlyMap<Id, Parameters<typeof ConversionPolicy.convertQuantityToStandard>[1]>,
     tx?: TxContext
   ): Promise<{
     readonly candidatePreliminary: Array<{
@@ -713,22 +725,11 @@ export class RecipeValidationService {
 
           try {
             const useMode = cand.sourceKind === 'FALLBACK' ? 'HISTORICAL' : 'NEW';
-            let std;
-            if (fallbackConversionsMap !== null) {
-              const conv = fallbackConversionsMap.get(ing.conversionId);
-              if (!conv) {
-                throw AppError.validationFailed('Không tìm thấy tỷ lệ quy đổi.', undefined, 'CONVERSION_UNAVAILABLE');
-              }
-              std = ConversionPolicy.convertQuantityToStandard(ing.quantity, conv, useMode);
-            } else {
-              std = await this.catalogLookup.toStandardQuantity(
-                foodInfo.foodId,
-                ing.quantity,
-                ing.conversionId,
-                useMode,
-                tx
-              );
+            const conv = fallbackConversionsMap.get(ing.conversionId);
+            if (!conv) {
+              throw AppError.validationFailed('Không tìm thấy tỷ lệ quy đổi.', undefined, 'CONVERSION_UNAVAILABLE');
             }
+            const std = ConversionPolicy.convertQuantityToStandard(ing.quantity, conv, useMode);
             allMappedFoodIds.add(foodInfo.foodId);
             lines.push({
               ingredientNo,
@@ -902,6 +903,7 @@ export class RecipeValidationService {
     readonly excludeFoodSet: ReadonlySet<Id>;
     readonly preferFoodSet: ReadonlySet<Id>;
     readonly lotById: ReadonlyMap<Id, LotView>;
+    readonly unitsById: ReadonlyMap<Id, CatalogUnitInfo>;
   }): {
     readonly candidate: ValidatedCandidate;
     readonly rankedEntry: RankedAcceptedEntry | null;
@@ -917,7 +919,8 @@ export class RecipeValidationService {
       evidenceMap,
       excludeFoodSet,
       preferFoodSet,
-      lotById
+      lotById,
+      unitsById
     } = params;
     const { raw: cand, rejectionCodes, lines } = prelim;
     const mappedFoodIds: Id[] = [];
@@ -1173,9 +1176,12 @@ export class RecipeValidationService {
             if (prev) {
               prev.qty = Decimal.min(prev.qty.plus(allocStd), groupMeta.requiredQty);
             } else {
+              const unit = unitsById.get(groupMeta.standardUnitId);
               expiringUsageByGroup.set(gKey, {
                 foodName: groupMeta.foodName,
-                unitLabel: groupMeta.unitLabel,
+                unitLabel: unit?.dimensionCode.startsWith('COUNT_')
+                  ? unit.name.toLocaleLowerCase('vi')
+                  : groupMeta.unitLabel,
                 qty: Decimal.min(allocStd, groupMeta.requiredQty)
               });
             }

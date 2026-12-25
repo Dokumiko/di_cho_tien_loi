@@ -14,7 +14,6 @@ import { createPushSetting } from './push-client.js';
 import { ROUTES } from './router.js';
 import { describeDiet } from './ui-03-profile.js';
 import { createButton, createList, createListRow } from './ui-kit.js';
-import { createIcon } from './icons.js';
 
 export interface AccountMountOptions {
   readonly container: HTMLElement;
@@ -55,7 +54,6 @@ export function mountAccount(options: AccountMountOptions): () => void {
       createListRow({
         title: currentInstallMode() === 'desktop' ? 'Cài app lên máy tính' : 'Cài app lên điện thoại',
         meta: 'Mở nhanh từ màn hình chính, nhận nhắc hạn ngay trên máy',
-        lead: createIcon('download', 'md'),
         onClick: () => void runInstall()
       })
     );

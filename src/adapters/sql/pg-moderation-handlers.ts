@@ -30,6 +30,7 @@ import { getPgClient, resolveQueryable } from './pg-tx-manager.js';
 
 class ShoppingItemModerationHandler implements ModerationTargetHandler {
   readonly targetType: ModerationTargetType = 'SHOPPING_ITEM';
+  readonly suggestionKind = 'FOOD' as const;
 
   constructor(private readonly pool: Pool) {}
 
@@ -298,6 +299,7 @@ class ShoppingItemModerationHandler implements ModerationTargetHandler {
 
 class UserConstraintModerationHandler implements ModerationTargetHandler {
   readonly targetType: ModerationTargetType = 'USER_CONSTRAINT';
+  readonly suggestionKind = 'DIETARY_RULE' as const;
 
   constructor(private readonly pool: Pool) {}
 
@@ -484,6 +486,7 @@ class UserConstraintModerationHandler implements ModerationTargetHandler {
 
 class RecipeVersionModerationHandler implements ModerationTargetHandler {
   readonly targetType: ModerationTargetType = 'RECIPE_VERSION';
+  readonly suggestionKind = 'DIETARY_RULE' as const;
 
   constructor(
     private readonly pool: Pool,
@@ -662,6 +665,7 @@ class RecipeVersionModerationHandler implements ModerationTargetHandler {
 
 class InventoryLotModerationHandler implements ModerationTargetHandler {
   readonly targetType: ModerationTargetType = 'INVENTORY_LOT';
+  readonly suggestionKind = 'FOOD' as const;
 
   constructor(private readonly pool: Pool) {}
 
@@ -790,6 +794,7 @@ class InventoryLotModerationHandler implements ModerationTargetHandler {
 
 class FamilyGroupModerationHandler implements ModerationTargetHandler {
   readonly targetType: ModerationTargetType = 'FAMILY_GROUP';
+  readonly suggestionKind = null;
 
   constructor(private readonly pool: Pool) {}
 

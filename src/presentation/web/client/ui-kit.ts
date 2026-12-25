@@ -67,6 +67,14 @@ export function createIconButton(options: IconButtonOptions): HTMLButtonElement 
   );
 }
 
+/** Tách câu theo dấu câu ("Tiếp tục đi chợ: còn 2 món") để dòng gãy ở chỗ nghỉ tự nhiên; chữ giữ nguyên. */
+export function phrases(text: string): ChildNodeInput[] {
+  const parts = text.split(/(?<=[.?:])\s+|\s+(?=\()/);
+  return parts.length < 2
+    ? [text]
+    : parts.flatMap((part, i) => [i > 0 ? ' ' : null, createEl('span', { className: 'phrase' }, part)]);
+}
+
 // ---------------------------------------------------------------------------
 // Dòng danh sách: [chấm] [tên + dòng phụ] [giá trị] [›], không có hàng nút
 // ---------------------------------------------------------------------------
@@ -85,6 +93,7 @@ export interface ListRowOptions {
   readonly lead?: ChildNodeInput;
   readonly href?: string;
   readonly onClick?: (event: Event) => void;
+  /** 'add': dấu cộng nằm ở cột phải thay mũi tên, để tên thẳng lề với các dòng khác. */
   readonly tone?: 'add' | 'danger';
 }
 
@@ -100,8 +109,8 @@ export function createListRow(options: ListRowOptions): HTMLLIElement {
     createEl(
       'span',
       { className: 'row__main' },
-      createEl('span', { className: 'row__title' }, options.title),
-      options.meta ? createEl('span', { className: 'row__meta' }, options.meta) : null
+      createEl('span', { className: 'row__title' }, ...phrases(options.title)),
+      options.meta ? createEl('span', { className: 'row__meta' }, ...phrases(options.meta)) : null
     ),
     options.value || options.valueSub
       ? createEl(
@@ -111,7 +120,7 @@ export function createListRow(options: ListRowOptions): HTMLLIElement {
           options.valueSub ? createEl('span', {}, options.valueSub) : null
         )
       : null,
-    interactive ? createIcon('chevron-right', { size: 'md', className: 'chev' }) : null
+    interactive ? createIcon(options.tone === 'add' ? 'plus' : 'chevron-right', { size: 'md', className: 'chev' }) : null
   ];
 
   let hit: HTMLElement;

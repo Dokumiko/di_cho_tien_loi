@@ -52,6 +52,7 @@ import type {
 } from '../contracts/shopping.js';
 import type { TransactionManager } from '../contracts/tx.js';
 import { CatalogAdminService } from '../application/admin/catalog-admin-service.js';
+import { CustomUnitService } from '../application/catalog/custom-unit-service.js';
 import { CatalogQueryService } from '../application/admin/catalog-query-service.js';
 import { buildModerationHandlerRegistry } from '../application/admin/moderation-handlers.js';
 import { ModerationService } from '../application/admin/moderation-service.js';
@@ -91,6 +92,7 @@ import { TtlCleanupScheduler } from '../adapters/schedule/ttl-cleanup-scheduler.
 import { PostgresAiRequestRepository } from '../adapters/sql/pg-ai-request-repository.js';
 import { PostgresAuditAdapter } from '../adapters/sql/pg-audit-adapter.js';
 import { PostgresCatalogLookup } from '../adapters/sql/pg-catalog-lookup.js';
+import { PostgresCustomUnitRepository } from '../adapters/sql/pg-custom-unit-repository.js';
 import { PostgresCatalogUnitRepository } from '../adapters/sql/pg-catalog-unit-repository.js';
 import { PostgresRecipeLibraryReadRepository } from '../adapters/sql/pg-recipe-library-read-repository.js';
 import { PostgresCollectionRepository } from '../adapters/sql/pg-collection-repository.js';
@@ -124,6 +126,7 @@ import { PostgresTransactionManager } from '../adapters/sql/pg-tx-manager.js';
 import { createPgPool } from '../adapters/sql/pool.js';
 import { AccountController } from '../presentation/web/controllers/account-controller.js';
 import { AdminAccountController } from '../presentation/web/controllers/admin-account-controller.js';
+import { CustomUnitController } from '../presentation/web/controllers/custom-unit-controller.js';
 import { CatalogController } from '../presentation/web/controllers/catalog-controller.js';
 import { CatalogOptionsController } from '../presentation/web/controllers/catalog-options-controller.js';
 import { RecipeLibraryController } from '../presentation/web/controllers/recipe-library-controller.js';
@@ -167,6 +170,7 @@ export interface AppContainer {
   readonly catalogLookup: CatalogLookup;
   readonly catalogQueryService: CatalogQueryService;
   readonly catalogOptionsController: CatalogOptionsController;
+  readonly customUnitController: CustomUnitController;
   readonly profileRepo: ProfileRepository;
   readonly profileService: ProfileService;
   readonly workspaceScopeService: WorkspaceScopeService;
@@ -339,7 +343,10 @@ export function createContainer(
 
   // Phase 1 (T-06): CatalogLookup (H2) & K01 [BT-R03]
   const catalogLookup = overrides.catalogLookup ?? new PostgresCatalogLookup(pool, clock);
-  const catalogQueryService = new CatalogQueryService(catalogLookup);
+  const catalogQueryService = new CatalogQueryService(catalogLookup, accessGuard);
+  const customUnitController = new CustomUnitController(
+    new CustomUnitService(accessGuard, txManager, new PostgresCustomUnitRepository())
+  );
   const catalogOptionsController = new CatalogOptionsController(
     catalogQueryService,
     accessGuard,
@@ -713,6 +720,7 @@ export function createContainer(
     catalogLookup,
     catalogQueryService,
     catalogOptionsController,
+    customUnitController,
     profileRepo,
     profileService,
     workspaceScopeService,

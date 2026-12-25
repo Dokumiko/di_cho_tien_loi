@@ -131,7 +131,8 @@ describe('T-08: Shared Shell & UI-01/UI-02/UI-03 (same-origin Express + Phase 1 
       TEST_DATABASE_URL: testDbUrl,
       BOOTSTRAP_ADMIN_PASSWORD: ADMIN_PASSWORD,
       UI_LIST_POLL_INTERVAL_MS: '4500',
-      UI_MONITOR_POLL_INTERVAL_MS: '15000'
+      UI_MONITOR_POLL_INTERVAL_MS: '15000',
+      AI_PROVIDER_TIMEOUT_MS: '25000'
     });
     const customContainer = createContainer(customConfig, { pool, clock });
     const customApp = createApp(customContainer);
@@ -139,6 +140,8 @@ describe('T-08: Shared Shell & UI-01/UI-02/UI-03 (same-origin Express + Phase 1 
       const customCfgRes = await request(customApp).get('/client-config.js').expect(200);
       expect(customCfgRes.text).toContain('"uiListPollIntervalMs":4500');
       expect(customCfgRes.text).toContain('"uiMonitorPollIntervalMs":15000');
+      // Trình duyệt phải chờ lâu hơn máy chủ chờ AI, nếu không sẽ báo nhầm lỗi mạng
+      expect(customCfgRes.text).toContain('"aiSuggestTimeoutMs":35000');
     } finally {
       await customContainer.close();
     }

@@ -245,7 +245,7 @@ export function mountUi12Shortage(options: Ui12Options): () => void {
         api.getMealPlan(scopeId, planId).catch(() => null),
         api.listShoppingLists(scopeId, { page: 1, pageSize: 50 }).catch(() => null),
         api.lookupActiveOptions({ kind: 'FOOD', page: 1, pageSize: 100 }).catch(() => null),
-        api.lookupActiveOptions({ kind: 'CONVERSION', page: 1, pageSize: 100 }).catch(() => null)
+        api.lookupActiveOptions({ kind: 'CONVERSION', scopeId, page: 1, pageSize: 100 }).catch(() => null)
       ]);
       if (disposed) return;
       plan = planView;

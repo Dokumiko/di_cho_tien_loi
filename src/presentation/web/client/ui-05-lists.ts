@@ -153,14 +153,9 @@ export function formatQtyFor(quantity: string, conversionId: string, conversions
   return formatQtyWithUnit(quantity, unitFor(conversionId, conversions));
 }
 
-/** Lựa chọn đơn vị cho ô chọn: chỉ ký hiệu/tên ngắn, không hiện nhãn quy đổi của máy chủ. */
-export function unitOptions(conversions: readonly CatalogOptionDto[]): { readonly value: string; readonly label: string }[] {
-  return conversions.map((c) => ({ value: c.id, label: unitSymbol(c.label) }));
-}
-
 /** Đơn vị mặc định khi thêm nhanh: đơn vị đếm (bó, quả…) trước, không có thì đơn vị đầu tiên. */
 export function pickDefaultConversionId(conversions: readonly CatalogOptionDto[]): string {
-  return (conversions.find((c) => c.dimensionCode?.startsWith('COUNT_')) ?? conversions[0])?.id ?? '';
+  return (conversions.find((c) => !c.isCustom && c.dimensionCode?.startsWith('COUNT_')) ?? conversions[0])?.id ?? '';
 }
 
 /** Món thêm nhanh từ một ô gõ: khớp tên thực phẩm chuẩn (không phân biệt hoa thường), số lượng 1. */
@@ -277,7 +272,7 @@ export function mountUi05Lists(options: Ui05ListsOptions): () => void {
   const loadCatalog = (): Promise<{ foods: readonly CatalogOptionDto[]; conversions: readonly CatalogOptionDto[] }> => {
     catalog ??= Promise.all([
       api.lookupActiveOptions({ kind: 'FOOD', pageSize: 100 }),
-      api.lookupActiveOptions({ kind: 'CONVERSION', pageSize: 100 })
+      api.lookupActiveOptions({ kind: 'CONVERSION', scopeId, pageSize: 100 })
     ]).then(
       ([foods, conversions]) => ({ foods: foods.items, conversions: conversions.items }),
       (error: unknown) => {

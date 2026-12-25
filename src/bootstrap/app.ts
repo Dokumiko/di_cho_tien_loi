@@ -5,6 +5,7 @@ import { AppError } from '../contracts/errors.js';
 import { createAccountRouter } from '../presentation/web/controllers/account-controller.js';
 import { createAdminAccountRouter } from '../presentation/web/controllers/admin-account-controller.js';
 import { createCatalogRouter } from '../presentation/web/controllers/catalog-controller.js';
+import { createCustomUnitRouter } from '../presentation/web/controllers/custom-unit-controller.js';
 import { createCatalogOptionsRouter } from '../presentation/web/controllers/catalog-options-controller.js';
 import { createRecipeLibraryRouter } from '../presentation/web/controllers/recipe-library-controller.js';
 import { createGroupRouter } from '../presentation/web/controllers/group-controller.js';
@@ -175,6 +176,13 @@ export function createApp(container: AppContainer, options: CreateAppOptions = {
     )
   );
   apiRouter.use(
+    createCustomUnitRouter(
+      container.customUnitController,
+      container.accessGuard,
+      container.config.sessionCookieName
+    )
+  );
+  apiRouter.use(
     createReportRouter(
       container.reportController,
       container.accessGuard,
@@ -224,7 +232,9 @@ export function createApp(container: AppContainer, options: CreateAppOptions = {
   app.get('/client-config.js', (_req, res) => {
     const clientConfig = {
       uiListPollIntervalMs: container.config.uiListPollIntervalMs,
-      uiMonitorPollIntervalMs: container.config.uiMonitorPollIntervalMs
+      uiMonitorPollIntervalMs: container.config.uiMonitorPollIntervalMs,
+      // Trình duyệt chờ thêm 10 giây so với máy chủ chờ AI, để nhận được món dự phòng khi AI quá hạn
+      aiSuggestTimeoutMs: container.config.aiProviderTimeoutMs + 10_000
     };
     res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');

@@ -18,16 +18,13 @@ import type { TxContext } from '../../contracts/tx.js';
 import { formatCanonicalDecimal } from '../../domain/shared/decimal.js';
 import { resolveQueryable } from './pg-tx-manager.js';
 import { escapeLikePattern } from './sql-search-utils.js';
+import { toIsoInstant } from './sql-instant.js';
 
 /**
  * PostgreSQL read adapter for Admin Recipe Library (C08-C09, CURATED only)
  * split out from PostgresCatalogUnitRepository (TKCT-BT-1.0, CD-05, B3-07).
  */
 
-
-function toIsoInstant(value: Date | string): Instant {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
 
 export class PostgresRecipeLibraryReadRepository implements RecipeLibraryReadRepository {
   constructor(private readonly pool: Pool) {}

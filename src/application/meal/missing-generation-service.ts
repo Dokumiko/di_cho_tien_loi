@@ -26,7 +26,7 @@ import type {
   TargetSnapshot
 } from '../../contracts/shopping.js';
 import type { TransactionManager, TxContext } from '../../contracts/tx.js';
-import { evaluatePlanRequirements } from './plan-requirements.js';
+import { evaluatePlanRequirements, toDishRef } from './plan-requirements.js';
 import {
   computeConfirmMissingGenerationRequestHash,
   computePreviewFingerprint,
@@ -66,16 +66,6 @@ const PREVIEW_CHANGED_MESSAGE =
   'Kế hoạch, kho hoặc danh sách đã thay đổi. Xem lại phần thiếu.';
 const IDEMPOTENCY_MISMATCH_MESSAGE = 'Khóa đã dùng với nội dung khác.';
 const UNCONVERTIBLE_INGREDIENT_MESSAGE = 'Có nguyên liệu chưa quy đổi được.';
-
-function toDishRef(dish: {
-  readonly recipeVersionId: Id | null;
-  readonly candidateId: Id | null;
-}): DishRef {
-  if (dish.recipeVersionId !== null) {
-    return { recipeVersionId: dish.recipeVersionId };
-  }
-  return { candidateId: dish.candidateId! };
-}
 
 interface ComputedShortageState {
   readonly preview: ShortagePreview;

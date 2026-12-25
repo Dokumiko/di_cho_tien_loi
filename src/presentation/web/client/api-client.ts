@@ -231,6 +231,7 @@ import type {
   ShortageChange,
   TargetSelection
 } from '../../../contracts/shopping.js';
+import { getAiSuggestTimeoutMs } from './client-config.js';
 
 export type ClientFieldError = FieldError;
 
@@ -685,6 +686,7 @@ export class ApiClient {
       readonly body?: unknown;
       readonly skipGlobalAuthHooks?: boolean;
       readonly idempotencyKey?: string;
+      readonly timeoutMs?: number;
     } = {}
   ): Promise<T> {
     const res = await this.requestWithMeta<T>(method, path, options);
@@ -775,6 +777,8 @@ export class ApiClient {
     readonly q?: string;
     readonly foodId?: string;
     readonly categoryId?: string;
+    /** Chỉ cho kind=CONVERSION: kèm đơn vị tự tạo của nhóm này. */
+    readonly scopeId?: string;
     readonly page?: number;
     readonly pageSize?: number;
   }): Promise<PageDto<CatalogOptionDto>> {
@@ -789,6 +793,9 @@ export class ApiClient {
     if (query.categoryId) {
       params.set('categoryId', query.categoryId);
     }
+    if (query.scopeId) {
+      params.set('scopeId', query.scopeId);
+    }
     if (query.page !== undefined) {
       params.set('page', String(query.page));
     }
@@ -799,6 +806,16 @@ export class ApiClient {
       'GET',
       `/catalog/options?${params.toString()}`
     );
+  }
+
+  /** POST /api/v1/scopes/:scopeId/units: tạo đơn vị của nhà mình; tên đã có thì nhận lại đơn vị đó. */
+  createUnit(scopeId: string, name: string): Promise<CatalogOptionDto> {
+    return this.request<CatalogOptionDto>('POST', `/scopes/${encodeURIComponent(scopeId)}/units`, { body: { name } });
+  }
+
+  /** DELETE /api/v1/scopes/:scopeId/units/:unitId */
+  deleteUnit(scopeId: string, unitId: string): Promise<void> {
+    return this.request<void>('DELETE', `/scopes/${encodeURIComponent(scopeId)}/units/${encodeURIComponent(unitId)}`);
   }
 
   /** A09: POST /api/v1/groups */
@@ -1575,7 +1592,7 @@ export class ApiClient {
     return this.request<SuggestionViewDto>(
       'POST',
       `/scopes/${encodeURIComponent(scopeId)}/recipes/suggestions`,
-      { ...options, body: input }
+      { ...options, body: input, timeoutMs: getAiSuggestTimeoutMs() }
     );
   }
 

@@ -144,6 +144,8 @@ export interface ModerationDecisionUpdate {
  */
 export interface ModerationTargetHandler {
   readonly targetType: ModerationTargetType;
+  /** Danh mục dùng để gợi ý mục chuẩn hoá; `null` khi loại này không chuẩn hoá được. */
+  readonly suggestionKind: 'FOOD' | 'DIETARY_RULE' | null;
 
   loadSnippet(admin: Caller, targetRef: ModerationTargetRef, tx?: TxContext): Promise<SafeSnippet>;
 

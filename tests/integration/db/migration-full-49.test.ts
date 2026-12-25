@@ -282,12 +282,13 @@ describe('PostgreSQL Full Migration 001–003 (50 domain tables: 49 + push_subsc
     await pool.end();
   });
 
-  it('applies 001, 002, and 003 idempotently, creating 50 domain tables (49 + push_subscription), 2 views, and all §9 indexes', async () => {
+  it('applies 001–004 idempotently, creating 50 domain tables (49 + push_subscription), 2 views, and all §9 indexes', async () => {
     const first = await runMigrations(pool);
     expect(first.applied).toEqual([
       '001_identity_catalog_stock.sql',
       '002_recipe_plan_ai_ops_views.sql',
-      '003_push_subscription.sql'
+      '003_push_subscription.sql',
+      '004_custom_unit.sql'
     ]);
     expect(first.skipped).toEqual([]);
 
@@ -296,14 +297,16 @@ describe('PostgreSQL Full Migration 001–003 (50 domain tables: 49 + push_subsc
     expect(second.skipped).toEqual([
       '001_identity_catalog_stock.sql',
       '002_recipe_plan_ai_ops_views.sql',
-      '003_push_subscription.sql'
+      '003_push_subscription.sql',
+      '004_custom_unit.sql'
     ]);
 
     const applied = await listAppliedMigrations(pool);
     expect(applied.map((m) => m.id)).toEqual([
       '001_identity_catalog_stock.sql',
       '002_recipe_plan_ai_ops_views.sql',
-      '003_push_subscription.sql'
+      '003_push_subscription.sql',
+      '004_custom_unit.sql'
     ]);
 
     const tablesRes = await pool.query<{ table_name: string }>(

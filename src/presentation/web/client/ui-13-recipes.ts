@@ -511,7 +511,7 @@ export function mountRecipeDetail(options: RecipeDetailOptions): () => void {
     try {
       const [view, convPage] = await Promise.all([
         api.getRecipe(scopeId, recipeId, { cookDate: today }),
-        unitsLoaded ? null : api.lookupActiveOptions({ kind: 'CONVERSION', pageSize: 100 }).catch(() => null),
+        unitsLoaded ? null : api.lookupActiveOptions({ kind: 'CONVERSION', scopeId, pageSize: 100 }).catch(() => null),
         loadFlags()
       ]);
       if (disposed) return;

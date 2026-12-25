@@ -71,7 +71,30 @@ interface ConversionRow {
   to_name: string;
   to_dimension_code: string;
   to_status: CatalogStatus;
+  /** Mã với đơn vị hệ thống, tên với đơn vị tự tạo (mã của nó không để người đọc). */
+  unit_label: string;
 }
+
+const SELECT_CONVERSION = `
+  SELECT
+    uc.conversion_id,
+    uc.revision_no,
+    uc.factor::text AS factor,
+    uc.enabled,
+    fu.unit_id AS from_unit_id,
+    fu.code AS from_code,
+    fu.name AS from_name,
+    fu.dimension_code AS from_dimension_code,
+    fu.status AS from_status,
+    tu.unit_id AS to_unit_id,
+    tu.code AS to_code,
+    tu.name AS to_name,
+    tu.dimension_code AS to_dimension_code,
+    tu.status AS to_status,
+    CASE WHEN tu.owner_scope_id IS NULL THEN tu.code ELSE tu.name END AS unit_label
+  FROM unit_conversion uc
+  JOIN measurement_unit fu ON fu.unit_id = uc.from_unit_id
+  JOIN measurement_unit tu ON tu.unit_id = uc.to_unit_id`;
 
 interface FoodRow {
   food_id: string;
@@ -153,7 +176,8 @@ export class PostgresCatalogLookup implements CatalogLookup {
     quantity: DecimalString,
     conversionId: Id,
     use: ConversionUseMode,
-    tx?: TxContext
+    tx?: TxContext,
+    scopeId?: Id
   ): Promise<StandardQuantity> {
     try {
       const db = resolveQueryable(this.pool, tx);
@@ -195,26 +219,10 @@ export class PostgresCatalogLookup implements CatalogLookup {
       }
 
       const convRes = await db.query<ConversionRow>(
-        `SELECT
-           uc.conversion_id,
-           uc.revision_no,
-           uc.factor::text AS factor,
-           uc.enabled,
-           fu.unit_id AS from_unit_id,
-           fu.code AS from_code,
-           fu.name AS from_name,
-           fu.dimension_code AS from_dimension_code,
-           fu.status AS from_status,
-           tu.unit_id AS to_unit_id,
-           tu.code AS to_code,
-           tu.name AS to_name,
-           tu.dimension_code AS to_dimension_code,
-           tu.status AS to_status
-         FROM unit_conversion uc
-         JOIN measurement_unit fu ON fu.unit_id = uc.from_unit_id
-         JOIN measurement_unit tu ON tu.unit_id = uc.to_unit_id
-         WHERE uc.conversion_id = $1`,
-        [conversionId]
+        `${SELECT_CONVERSION}
+         WHERE uc.conversion_id = $1
+           AND ($2::uuid IS NULL OR dctl_unit_in_scope(fu.unit_id, fu.owner_scope_id, $2::uuid))`,
+        [conversionId, scopeId ?? null]
       );
 
       const row = convRes.rows[0];
@@ -249,24 +257,7 @@ export class PostgresCatalogLookup implements CatalogLookup {
       }
       const db = resolveQueryable(this.pool, tx);
       const res = await db.query<ConversionRow>(
-        `SELECT
-           uc.conversion_id,
-           uc.revision_no,
-           uc.factor::text AS factor,
-           uc.enabled,
-           fu.unit_id AS from_unit_id,
-           fu.code AS from_code,
-           fu.name AS from_name,
-           fu.dimension_code AS from_dimension_code,
-           fu.status AS from_status,
-           tu.unit_id AS to_unit_id,
-           tu.code AS to_code,
-           tu.name AS to_name,
-           tu.dimension_code AS to_dimension_code,
-           tu.status AS to_status
-         FROM unit_conversion uc
-         JOIN measurement_unit fu ON fu.unit_id = uc.from_unit_id
-         JOIN measurement_unit tu ON tu.unit_id = uc.to_unit_id
+        `${SELECT_CONVERSION}
          WHERE uc.conversion_id = ANY($1::uuid[])`,
         [uniqueIds]
       );
@@ -291,24 +282,7 @@ export class PostgresCatalogLookup implements CatalogLookup {
       }
       const db = resolveQueryable(this.pool, tx);
       const res = await db.query<ConversionRow>(
-        `SELECT
-           uc.conversion_id,
-           uc.revision_no,
-           uc.factor::text AS factor,
-           uc.enabled,
-           fu.unit_id AS from_unit_id,
-           fu.code AS from_code,
-           fu.name AS from_name,
-           fu.dimension_code AS from_dimension_code,
-           fu.status AS from_status,
-           tu.unit_id AS to_unit_id,
-           tu.code AS to_code,
-           tu.name AS to_name,
-           tu.dimension_code AS to_dimension_code,
-           tu.status AS to_status
-         FROM unit_conversion uc
-         JOIN measurement_unit fu ON fu.unit_id = uc.from_unit_id
-         JOIN measurement_unit tu ON tu.unit_id = uc.to_unit_id
+        `${SELECT_CONVERSION}
          WHERE uc.enabled = TRUE
            AND uc.from_unit_id = uc.to_unit_id
            AND uc.factor = 1
@@ -379,7 +353,8 @@ export class PostgresCatalogLookup implements CatalogLookup {
         input.quantity,
         input.conversionId,
         'NEW',
-        tx
+        tx,
+        input.scopeId
       );
 
       let overrideCategoryId: Id | null = null;
@@ -662,6 +637,13 @@ export class PostgresCatalogLookup implements CatalogLookup {
         )`
       ];
 
+      if (filter.scopeId) {
+        params.push(filter.scopeId);
+        conditions.push(`dctl_unit_in_scope(fu.unit_id, fu.owner_scope_id, $${params.length}::uuid)`);
+      } else {
+        conditions.push(`fu.owner_scope_id IS NULL`);
+      }
+
       if (likePattern) {
         params.push(likePattern);
         const idx = params.length;
@@ -695,6 +677,7 @@ export class PostgresCatalogLookup implements CatalogLookup {
         to_unit_id: string;
         to_code: string;
         dimension_code: string;
+        is_custom: boolean;
       }>(
         `SELECT
            uc.conversion_id,
@@ -703,12 +686,13 @@ export class PostgresCatalogLookup implements CatalogLookup {
            fu.name AS from_name,
            tu.unit_id AS to_unit_id,
            tu.code AS to_code,
-           fu.dimension_code
+           fu.dimension_code,
+           ${filter.scopeId ? 'fu.owner_scope_id IS NOT DISTINCT FROM $1::uuid' : 'FALSE'} AS is_custom
          FROM unit_conversion uc
          JOIN measurement_unit fu ON fu.unit_id = uc.from_unit_id
          JOIN measurement_unit tu ON tu.unit_id = uc.to_unit_id
          WHERE ${whereClause}
-         ORDER BY dctl_unaccent_lower(fu.name) ASC, uc.conversion_id ASC
+         ORDER BY (fu.owner_scope_id IS NOT NULL) ASC, dctl_unaccent_lower(fu.name) ASC, uc.conversion_id ASC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         dataParams
       );
@@ -721,7 +705,8 @@ export class PostgresCatalogLookup implements CatalogLookup {
             : `${row.from_name} (${row.from_code} → ${row.to_code})`,
         fromUnitId: row.from_unit_id,
         standardUnitId: row.to_unit_id,
-        dimensionCode: row.dimension_code
+        dimensionCode: row.dimension_code,
+        ...(row.is_custom ? { isCustom: true } : {})
       }));
 
       return { items, page: page.page, pageSize: page.pageSize, total, capturedAt };
@@ -1054,24 +1039,7 @@ export class PostgresCatalogLookup implements CatalogLookup {
 
       // kind === 'CONVERSION'
       const convRes = await db.query<ConversionRow>(
-        `SELECT
-           uc.conversion_id,
-           uc.revision_no,
-           uc.factor::text AS factor,
-           uc.enabled,
-           fu.unit_id AS from_unit_id,
-           fu.code AS from_code,
-           fu.name AS from_name,
-           fu.dimension_code AS from_dimension_code,
-           fu.status AS from_status,
-           tu.unit_id AS to_unit_id,
-           tu.code AS to_code,
-           tu.name AS to_name,
-           tu.dimension_code AS to_dimension_code,
-           tu.status AS to_status
-         FROM unit_conversion uc
-         JOIN measurement_unit fu ON fu.unit_id = uc.from_unit_id
-         JOIN measurement_unit tu ON tu.unit_id = uc.to_unit_id
+        `${SELECT_CONVERSION}
          WHERE uc.conversion_id = $1`,
         [ref.id]
       );
@@ -1292,24 +1260,7 @@ export class PostgresCatalogLookup implements CatalogLookup {
       >();
       if (normalizedUnitCodes.length > 0) {
         const convRes = await db.query<ConversionRow>(
-          `SELECT
-             uc.conversion_id,
-             uc.revision_no,
-             uc.factor::text AS factor,
-             uc.enabled,
-             fu.unit_id AS from_unit_id,
-             fu.code AS from_code,
-             fu.name AS from_name,
-             fu.dimension_code AS from_dimension_code,
-             fu.status AS from_status,
-             tu.unit_id AS to_unit_id,
-             tu.code AS to_code,
-             tu.name AS to_name,
-             tu.dimension_code AS to_dimension_code,
-             tu.status AS to_status
-           FROM unit_conversion uc
-           JOIN measurement_unit fu ON fu.unit_id = uc.from_unit_id
-           JOIN measurement_unit tu ON tu.unit_id = uc.to_unit_id
+          `${SELECT_CONVERSION}
            WHERE uc.enabled = TRUE
              AND fu.status = 'ACTIVE'
              AND tu.status = 'ACTIVE'
@@ -1327,7 +1278,7 @@ export class PostgresCatalogLookup implements CatalogLookup {
             bucket.push({
               conversionId: row.conversion_id,
               standardUnitId: row.to_unit_id,
-              unitLabel: row.to_code,
+              unitLabel: row.unit_label,
               factor: row.factor
             });
             convByUnitCode.set(key, bucket);

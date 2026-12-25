@@ -25,15 +25,12 @@ import type {
 } from '../../contracts/profile.js';
 import type { TxContext } from '../../contracts/tx.js';
 import { getPgClient, resolveQueryable } from './pg-tx-manager.js';
+import { toIsoInstant } from './sql-instant.js';
 
 /**
  * PostgreSQL implementation of ProfileRepository (TKCT-BT-1.0, SQ-03, H1, [BT-R01]).
  * Strictly parameterized SQL; owner-only projections for profile & grants.
  */
-
-function toIsoInstant(value: Date | string): Instant {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
 
 interface ProfileRow {
   account_id: string;

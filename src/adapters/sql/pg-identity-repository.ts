@@ -38,15 +38,12 @@ import type { TxContext } from '../../contracts/tx.js';
 import { isUuid } from '../../domain/shared/identifiers.js';
 import { rethrowMappedUniqueViolation } from './pg-errors.js';
 import { getPgClient, resolveQueryable } from './pg-tx-manager.js';
+import { toIsoInstant } from './sql-instant.js';
 
 /**
  * PostgreSQL implementation of IdentityRepository (TKCT-BT-1.0, SQ-01, SQ-02 & H1).
  * Uses strictly parameterized queries and fixed allowlist switches for object guards.
  */
-
-function toIsoInstant(value: Date | string): Instant {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
 
 interface CredentialRow {
   account_id: string;

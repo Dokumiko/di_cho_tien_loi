@@ -39,6 +39,7 @@ import {
   openConfirmSheet,
   openSheet
 } from './ui-kit.js';
+import { createUnitField } from './unit-field.js';
 import {
   PERIOD_CHOICES,
   buildQuickItem,
@@ -53,7 +54,6 @@ import {
   listStatusLabel,
   periodEndDate,
   showErr,
-  unitOptions,
   validatePositiveDecimalInput,
   validateShoppingPeriod
 } from './ui-05-lists.js';
@@ -408,7 +408,17 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
   const openItemSheet = (item: ShoppingItemViewDto): void => {
     const name = createTextInput('item-name', item.enteredName, { maxlength: '120' });
     const qty = createTextInput('item-qty', formatQtyWithUnit(item.quantity), { inputmode: 'decimal' });
-    const conv = createSelect('item-conv', unitOptions(conversions), item.conversionId);
+    const unit = createUnitField({
+      id: 'item-conv',
+      api,
+      scopeId,
+      units: conversions,
+      value: item.conversionId,
+      onUnitsChanged: (next) => {
+        conversions = next;
+      }
+    });
+    const conv = unit.select;
     const assignee = isGroupScope
       ? createSelect(
           'item-assignee',
@@ -497,7 +507,8 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
       variant: 'pane',
       body: [
         createField('item-name', 'Tên món', name),
-        createEl('div', { className: 'pair' }, createField('item-qty', 'Số lượng', qty), createField('item-conv', 'Đơn vị', conv)),
+        createEl('div', { className: 'pair' }, createField('item-qty', 'Số lượng', qty), unit.field),
+        unit.panel,
         assignee ? createField('item-assignee', 'Ai mua', assignee) : null,
         err
       ],
@@ -734,6 +745,9 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
       itemIds: ordered,
       categoryLabel,
       conversions,
+      onUnitsChanged: (next) => {
+        conversions = next;
+      },
       today,
       controllers,
       pending: pendingHooks,
@@ -985,7 +999,7 @@ export function mountUi06ListDetail(options: Ui06ListDetailOptions): () => void 
       const [foodPage, catPage, convPage] = await Promise.all([
         api.lookupActiveOptions({ kind: 'FOOD', pageSize: 100 }),
         api.lookupActiveOptions({ kind: 'CATEGORY', pageSize: 100 }),
-        api.lookupActiveOptions({ kind: 'CONVERSION', pageSize: 100 })
+        api.lookupActiveOptions({ kind: 'CONVERSION', scopeId, pageSize: 100 })
       ]);
       foods = foodPage.items;
       categories = catPage.items;

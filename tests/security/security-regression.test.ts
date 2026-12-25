@@ -1190,7 +1190,7 @@ describe('T-30: Security Regression & Architecture Integrity (TKCT-BT-1.0)', () 
     expect(aiDump).not.toContain(SENTINEL_AI_API_KEY);
   });
 
-  it('verifies strict DIP package boundaries, 50 domain tables + 2 views, and 95 HTTP route registrations', async () => {
+  it('verifies strict DIP package boundaries, 50 domain tables + 2 views, and 97 HTTP route registrations', async () => {
     // 1. Strict DIP check: `domain`, `contracts`, and `application` never import `adapters`, `presentation`, `bootstrap`, or `pg`
     for (const layer of ['domain', 'contracts', 'application']) {
       const files = collectTsFilesRecursively(path.resolve(process.cwd(), 'src', layer));
@@ -1200,10 +1200,17 @@ describe('T-30: Security Regression & Architecture Integrity (TKCT-BT-1.0)', () 
         expect(content, `Forbidden upward/adapter import in ${filePath}`).not.toMatch(
           /from\s+['"][^'"]*(?:adapters|presentation|bootstrap)\//
         );
-        expect(content, `Forbidden pg driver import in ${filePath}`).not.toMatch(
-          /from\s+['"]pg['"]/
+        expect(content, `Forbidden driver/framework import in ${filePath}`).not.toMatch(
+          /from\s+['"](?:pg|express)['"]/
         );
       }
+    }
+
+    // `presentation` never imports `adapters`
+    for (const filePath of collectTsFilesRecursively(path.resolve(process.cwd(), 'src/presentation'))) {
+      expect(fs.readFileSync(filePath, 'utf8'), `Forbidden adapter import in ${filePath}`).not.toMatch(
+        /from\s+['"][^'"]*adapters\//
+      );
     }
 
     // `adapters` never import `presentation` or `bootstrap`; `adapters/sql` and `adapters/ai` never import `application`
@@ -1219,7 +1226,7 @@ describe('T-30: Security Regression & Architecture Integrity (TKCT-BT-1.0)', () 
       }
     }
 
-    // 2. Exact 95 HTTP operation registrations (92 + P01–P03 Web Push)
+    // 2. Exact 97 HTTP operation registrations (92 + P01–P03 Web Push + 2 đơn vị tự tạo)
     const controllerFiles = collectTsFilesRecursively(
       path.resolve(process.cwd(), 'src/presentation/web/controllers')
     );
@@ -1229,7 +1236,7 @@ describe('T-30: Security Regression & Architecture Integrity (TKCT-BT-1.0)', () 
       const matches = content.match(/\brouter\.(?:get|post|put|patch|delete)\s*\(/g);
       routeCount += matches ? matches.length : 0;
     }
-    expect(routeCount).toBe(95);
+    expect(routeCount).toBe(97);
 
     // 3. Exact 50 domain tables (+ schema_migrations) and 2 views (`v_lot_balance`, `v_lot_state`)
     const tablesRes = await pool.query<{ table_name: string }>(

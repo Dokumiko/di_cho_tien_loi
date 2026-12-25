@@ -22,7 +22,7 @@ import type {
 } from '../../contracts/meal.js';
 import type { DishBatchResolveItem, DishRef, RecipeSourcePort, ResolvedDish } from '../../contracts/recipes.js';
 import type { TransactionManager } from '../../contracts/tx.js';
-import { evaluatePlanRequirements } from './plan-requirements.js';
+import { evaluatePlanRequirements, toDishRef } from './plan-requirements.js';
 import {
   compareMealSlots,
   computePlanShortageLines,
@@ -47,16 +47,6 @@ import { ExactDecimal, formatCanonicalDecimal } from '../../domain/shared/decima
  * - Rejects `CONFIRMED -> DRAFT` status regression (422 `INVALID_STATUS_TRANSITION`).
  * - Hiding a plan keeps all slots, dishes, shopping items, and generation history intact.
  */
-
-function toDishRef(dish: {
-  readonly recipeVersionId: Id | null;
-  readonly candidateId: Id | null;
-}): DishRef {
-  if (dish.recipeVersionId !== null) {
-    return { recipeVersionId: dish.recipeVersionId };
-  }
-  return { candidateId: dish.candidateId! };
-}
 
 function buildPlanView(
   plan: MealPlanRecord,
@@ -174,13 +164,7 @@ export class MealPlanningService {
           });
         }
       }
-      const resolvedList = this.recipeSourcePort.resolveBatchForPlan
-        ? await this.recipeSourcePort.resolveBatchForPlan(access, batchItems, tx)
-        : await Promise.all(
-            batchItems.map((b) =>
-              this.recipeSourcePort.resolveForPlan(access, b.source, b.mode, tx, b.usage)
-            )
-          );
+      const resolvedList = await this.recipeSourcePort.resolveBatchForPlan(access, batchItems, tx);
 
       const resolvedByDishId = new Map<Id, ResolvedDish>();
       const slotRecords: MealSlotRecord[] = [];
@@ -332,13 +316,7 @@ export class MealPlanningService {
           );
         }
       }
-      const resolvedList = this.recipeSourcePort.resolveBatchForPlan
-        ? await this.recipeSourcePort.resolveBatchForPlan(access, batchItems, tx)
-        : await Promise.all(
-            batchItems.map((b) =>
-              this.recipeSourcePort.resolveForPlan(access, b.source, b.mode, tx, b.usage)
-            )
-          );
+      const resolvedList = await this.recipeSourcePort.resolveBatchForPlan(access, batchItems, tx);
 
       const resolvedByDishId = new Map<Id, ResolvedDish>();
       const slotRecords: MealSlotRecord[] = [];
@@ -511,14 +489,10 @@ export class MealPlanningService {
       }
     }
 
-    const resolvedList = this.recipeSourcePort.resolveBatchForPlan
-      ? await this.recipeSourcePort.resolveBatchForPlan(
-          access,
-          flatDishes.map((d) => d.item)
-        )
-      : await Promise.all(
-          flatDishes.map((d) => this.recipeSourcePort.resolveForPlan(access, d.item.source, 'HISTORY'))
-        );
+    const resolvedList = await this.recipeSourcePort.resolveBatchForPlan(
+      access,
+      flatDishes.map((d) => d.item)
+    );
 
     const resolvedByDishId = new Map<Id, ResolvedDish>();
     for (let i = 0; i < flatDishes.length; i += 1) {

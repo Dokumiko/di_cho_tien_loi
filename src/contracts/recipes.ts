@@ -186,7 +186,7 @@ export interface RecipeSourcePort {
     usage?: DishUse
   ): Promise<ResolvedDish>;
 
-  resolveBatchForPlan?(
+  resolveBatchForPlan(
     access: ScopeAccess,
     items: readonly DishBatchResolveItem[],
     tx?: TxContext
@@ -501,7 +501,7 @@ export interface RecipeRepository {
     tx?: TxContext
   ): Promise<RecipeRef | null>;
 
-  findReferences?(
+  findReferences(
     access: ScopeAccess,
     sources: readonly DishRef[],
     tx?: TxContext

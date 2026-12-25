@@ -40,6 +40,7 @@ import { acquireCatalogSharedLock, type PgQueryable } from './catalog-lock.js';
 import { rethrowMappedUniqueViolation } from './pg-errors.js';
 import { getPgClient, resolveQueryable } from './pg-tx-manager.js';
 import { buildContainsLikePattern } from './sql-search-utils.js';
+import { toIsoInstant } from './sql-instant.js';
 
 /**
  * PostgreSQL RecipeRepository & H4 RecipeLibraryWritePort adapter
@@ -81,10 +82,6 @@ interface RecipeStepRow {
   recipe_version_id: string;
   step_no: number;
   instruction: string;
-}
-
-function toIsoInstant(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function toBusinessDateString(value: Date | string | null): BusinessDate | null {
@@ -323,7 +320,7 @@ export class PostgresRecipeRepository implements RecipeRepository, RecipeLibrary
          ri.conversion_id,
          from_u.code AS from_unit_code,
          uc.to_unit_id AS standard_unit_id,
-         to_u.code AS unit_label
+         CASE WHEN to_u.owner_scope_id IS NULL THEN to_u.code ELSE to_u.name END AS unit_label
        FROM recipe_ingredient ri
        JOIN standard_food sf ON sf.food_id = ri.food_id
        JOIN unit_conversion uc ON uc.conversion_id = ri.conversion_id
@@ -577,7 +574,7 @@ export class PostgresRecipeRepository implements RecipeRepository, RecipeLibrary
            ci.conversion_id,
            from_u.code AS from_unit_code,
            uc.to_unit_id AS standard_unit_id,
-           to_u.code AS unit_label
+           CASE WHEN to_u.owner_scope_id IS NULL THEN to_u.code ELSE to_u.name END AS unit_label
          FROM ai_candidate_ingredient ci
          LEFT JOIN standard_food sf ON sf.food_id = ci.food_id
          LEFT JOIN unit_conversion uc ON uc.conversion_id = ci.conversion_id
@@ -858,7 +855,7 @@ export class PostgresRecipeRepository implements RecipeRepository, RecipeLibrary
              ci.conversion_id,
              from_u.code AS from_unit_code,
              uc.to_unit_id AS standard_unit_id,
-             to_u.code AS unit_label
+             CASE WHEN to_u.owner_scope_id IS NULL THEN to_u.code ELSE to_u.name END AS unit_label
            FROM ai_candidate_ingredient ci
            LEFT JOIN standard_food sf ON sf.food_id = ci.food_id
            LEFT JOIN unit_conversion uc ON uc.conversion_id = ci.conversion_id
@@ -1485,7 +1482,7 @@ export class PostgresRecipeRepository implements RecipeRepository, RecipeLibrary
          ri.quantity::text AS quantity,
          ri.conversion_id,
          uc.to_unit_id AS standard_unit_id,
-         to_u.code AS unit_label,
+         CASE WHEN to_u.owner_scope_id IS NULL THEN to_u.code ELSE to_u.name END AS unit_label,
          uc.factor::text AS conversion_factor
        FROM recipe_ingredient ri
        JOIN standard_food sf ON sf.food_id = ri.food_id

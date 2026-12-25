@@ -383,36 +383,19 @@ export class ModerationService {
       return [];
     }
 
-    try {
-      if (record.targetType === 'SHOPPING_ITEM' || record.targetType === 'INVENTORY_LOT') {
-        const page = await this.catalogLookup.listActiveOptions(
-          'FOOD',
-          { q },
-          { page: 1, pageSize: SUGGESTION_LIMIT },
-          tx
-        );
-        return page.items.map((opt) => ({
-          type: 'FOOD',
-          id: opt.id,
-          label: opt.label
-        }));
-      }
-
-      if (record.targetType === 'USER_CONSTRAINT' || record.targetType === 'RECIPE_VERSION') {
-        const page = await this.catalogLookup.listActiveOptions(
-          'DIETARY_RULE',
-          { q },
-          { page: 1, pageSize: SUGGESTION_LIMIT },
-          tx
-        );
-        return page.items.map((opt) => ({
-          type: 'DIETARY_RULE',
-          id: opt.id,
-          label: opt.label
-        }));
-      }
-
+    const kind = this.handlers.get(record.targetType)?.suggestionKind;
+    if (!kind) {
       return [];
+    }
+
+    try {
+      const page = await this.catalogLookup.listActiveOptions(
+        kind,
+        { q },
+        { page: 1, pageSize: SUGGESTION_LIMIT },
+        tx
+      );
+      return page.items.map((opt) => ({ type: kind, id: opt.id, label: opt.label }));
     } catch {
       return [];
     }

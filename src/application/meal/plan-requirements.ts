@@ -1,4 +1,4 @@
-import type { CatalogLookup } from '../../contracts/catalog.js';
+import type { CatalogConversionInfo, CatalogLookup } from '../../contracts/catalog.js';
 import type { Id, ScopeAccess } from '../../contracts/common.js';
 import { AppError } from '../../contracts/errors.js';
 import type { DatedNeed, MealPlanRecord } from '../../contracts/meal.js';
@@ -23,7 +23,7 @@ export interface EvaluatedPlanRequirements {
   readonly eligibilityStamps: readonly EligibilityStamp[];
 }
 
-function toDishRef(dish: {
+export function toDishRef(dish: {
   readonly recipeVersionId: Id | null;
   readonly candidateId: Id | null;
 }): DishRef {
@@ -79,28 +79,11 @@ export async function evaluatePlanRequirements(params: {
     }
   }
 
-  let resolvedDishes: readonly ResolvedDish[];
-  if (recipeSourcePort.resolveBatchForPlan) {
-    resolvedDishes = await recipeSourcePort.resolveBatchForPlan(
-      access,
-      flatDishes.map((d) => d.item),
-      tx
-    );
-  } else {
-    const list: ResolvedDish[] = [];
-    for (const entry of flatDishes) {
-      list.push(
-        await recipeSourcePort.resolveForPlan(
-          access,
-          entry.item.source,
-          entry.item.mode,
-          tx,
-          entry.item.usage
-        )
-      );
-    }
-    resolvedDishes = list;
-  }
+  const resolvedDishes = await recipeSourcePort.resolveBatchForPlan(
+    access,
+    flatDishes.map((d) => d.item),
+    tx
+  );
 
   // Batch-load all unique conversion IDs referenced across the entire plan (1 SQL query)
   const conversionIds = new Set<Id>();
@@ -110,9 +93,9 @@ export async function evaluatePlanRequirements(params: {
     }
   }
   const conversionMap =
-    conversionIds.size > 0 && catalogLookup.getConversionsByIds
+    conversionIds.size > 0
       ? await catalogLookup.getConversionsByIds([...conversionIds], tx)
-      : null;
+      : new Map<Id, CatalogConversionInfo>();
 
   const datedNeeds: DatedNeed[] = [];
   const refs: PlanSourceFingerprintRef[] = [];
@@ -139,25 +122,15 @@ export async function evaluatePlanRequirements(params: {
       const ing = resolved.ingredients[iIdx]!;
       let baseStd;
       try {
-        if (conversionMap !== null) {
-          const conv = conversionMap.get(ing.conversionId);
-          if (!conv) {
-            throw AppError.validationFailed(
-              UNCONVERTIBLE_INGREDIENT_MESSAGE,
-              undefined,
-              'UNCONVERTIBLE_INGREDIENT'
-            );
-          }
-          baseStd = ConversionPolicy.convertQuantityToStandard(ing.quantity, conv, 'HISTORICAL');
-        } else {
-          baseStd = await catalogLookup.toStandardQuantity(
-            ing.foodId,
-            ing.quantity,
-            ing.conversionId,
-            'HISTORICAL',
-            tx
+        const conv = conversionMap.get(ing.conversionId);
+        if (!conv) {
+          throw AppError.validationFailed(
+            UNCONVERTIBLE_INGREDIENT_MESSAGE,
+            undefined,
+            'UNCONVERTIBLE_INGREDIENT'
           );
         }
+        baseStd = ConversionPolicy.convertQuantityToStandard(ing.quantity, conv, 'HISTORICAL');
       } catch (err) {
         if (err instanceof AppError && err.code === 'CONVERSION_UNAVAILABLE') {
           throw AppError.validationFailed(

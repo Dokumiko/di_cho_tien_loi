@@ -19,6 +19,7 @@ const ALLOWED_QUERY_KEYS: ReadonlySet<string> = new Set([
   'q',
   'foodId',
   'categoryId',
+  'scopeId',
   'page',
   'pageSize'
 ]);
@@ -46,12 +47,14 @@ export class CatalogOptionsController {
       const q = extractSingleStringQuery(queryObj, 'q');
       const foodId = extractSingleStringQuery(queryObj, 'foodId');
       const categoryId = extractSingleStringQuery(queryObj, 'categoryId');
+      const scopeId = extractSingleStringQuery(queryObj, 'scopeId');
 
       const result = await this.catalogQueryService.lookupActiveOptions(caller, {
         kind,
         q,
         foodId,
         categoryId,
+        scopeId,
         page
       });
 

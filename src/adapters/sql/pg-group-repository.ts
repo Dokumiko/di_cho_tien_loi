@@ -37,15 +37,12 @@ import type {
 import type { TxContext } from '../../contracts/tx.js';
 import { isUuid } from '../../domain/shared/identifiers.js';
 import { getPgClient, resolveQueryable } from './pg-tx-manager.js';
+import { toIsoInstant } from './sql-instant.js';
 
 /**
  * PostgreSQL implementation of GroupRepository & InvitationNotificationPort
  * (TKCT-BT-1.0, CD-01, SQ-04, DB §5.1/§5.6).
  */
-
-function toIsoInstant(value: Date | string): Instant {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
 
 interface VerifiedAccountRow {
   account_id: string;

@@ -263,7 +263,8 @@ export class InventoryService implements PurchaseReceiverPort {
             enteredName: cmd.enteredName,
             categoryOverrideId: cmd.categoryOverrideId ?? null,
             quantity: normalizedQuantity,
-            conversionId: cmd.conversionId
+            conversionId: cmd.conversionId,
+            scopeId
           },
           tx
         );
@@ -548,7 +549,9 @@ export class InventoryService implements PurchaseReceiverPort {
           need.foodId,
           need.quantity,
           need.conversionId,
-          'NEW'
+          'NEW',
+          undefined,
+          scopeId
         );
         fefoNeeds.push({
           foodId: need.foodId,

@@ -259,7 +259,7 @@ export class PostgresCatalogUnitRepository implements CatalogUnitRepository {
 
     if (type === 'unit') {
       const params: unknown[] = [];
-      const conditions: string[] = [];
+      const conditions: string[] = ['mu.owner_scope_id IS NULL'];
       if (filter.status) {
         params.push(filter.status);
         conditions.push(`mu.status = $${params.length}`);
@@ -308,7 +308,7 @@ export class PostgresCatalogUnitRepository implements CatalogUnitRepository {
 
     if (type === 'conversion') {
       const params: unknown[] = [];
-      const conditions: string[] = [];
+      const conditions: string[] = ['fu.owner_scope_id IS NULL'];
       if (filter.status) {
         params.push(filter.status === 'ACTIVE');
         conditions.push(`uc.enabled = $${params.length}`);
@@ -481,7 +481,7 @@ export class PostgresCatalogUnitRepository implements CatalogUnitRepository {
       const res = await db.query<UnitRow>(
         `SELECT unit_id, code, name, dimension_code, status, version_no
          FROM measurement_unit
-         WHERE unit_id = $1${lockClause}`,
+         WHERE unit_id = $1 AND owner_scope_id IS NULL${lockClause}`,
         [id]
       );
       const row = res.rows[0];
@@ -515,7 +515,7 @@ export class PostgresCatalogUnitRepository implements CatalogUnitRepository {
          FROM unit_conversion uc
          JOIN measurement_unit fu ON fu.unit_id = uc.from_unit_id
          JOIN measurement_unit tu ON tu.unit_id = uc.to_unit_id
-         WHERE uc.conversion_id = $1${forUpdate ? ' FOR UPDATE OF uc' : ''}`,
+         WHERE uc.conversion_id = $1 AND fu.owner_scope_id IS NULL${forUpdate ? ' FOR UPDATE OF uc' : ''}`,
         [id]
       );
       const row = res.rows[0];

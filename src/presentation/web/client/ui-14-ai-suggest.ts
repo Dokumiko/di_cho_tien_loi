@@ -366,7 +366,7 @@ export function mountUi14AiSuggest(options: Ui14AiSuggestOptions): () => void {
 
   // Danh mục quy đổi: tải một lần; lỗi thì `null` để bảng "Đã nấu" báo đúng lỗi.
   const unitsReady: Promise<readonly CatalogOptionDto[] | null> = api
-    .lookupActiveOptions({ kind: 'CONVERSION', pageSize: 100 })
+    .lookupActiveOptions({ kind: 'CONVERSION', scopeId, pageSize: 100 })
     .then((page) => {
       units = page.items;
       return page.items;

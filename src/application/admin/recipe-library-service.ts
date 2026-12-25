@@ -202,7 +202,7 @@ function normalizeVersion(version: Version): Version {
 export class RecipeLibraryService {
   constructor(
     private readonly txManager: TransactionManager,
-    private readonly catalogUnitRepo: CatalogUnitRepository,
+    private readonly catalogUnitRepo: Pick<CatalogUnitRepository, 'acquireWriteLock'>,
     private readonly readRepo: RecipeLibraryReadRepository,
     private readonly libraryWritePort: RecipeLibraryWritePort,
     private readonly catalogLookup: CatalogLookup,

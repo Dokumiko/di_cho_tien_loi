@@ -110,14 +110,6 @@ export class RecipeSourceReader implements RecipeSourcePort {
       await this.recipeRepo.acquireCatalogSharedLock(tx);
     }
 
-    if (!this.recipeRepo.findReferences) {
-      const results: ResolvedDish[] = [];
-      for (const item of items) {
-        results.push(await this.resolveForPlan(access, item.source, item.mode, tx, item.usage));
-      }
-      return results;
-    }
-
     const refsByKey = await this.recipeRepo.findReferences(
       access,
       items.map((i) => i.source),

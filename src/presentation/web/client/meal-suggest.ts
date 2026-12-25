@@ -76,7 +76,7 @@ export function ingredientQty(
   conversions: readonly CatalogOptionDto[]
 ): string {
   const identity = conversions.find((c) => c.fromUnitId === item.standardUnitId && c.standardUnitId === item.standardUnitId);
-  return formatQtyWithUnit(quantity, identity ? unitSymbol(identity.label) : item.unitLabel);
+  return formatQtyWithUnit(quantity, unitSymbol(identity?.label ?? item.unitLabel));
 }
 
 export function coverageBadge(coverage: CoverageText): HTMLElement {

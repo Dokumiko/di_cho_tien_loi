@@ -218,7 +218,8 @@ export class ShoppingService implements ShoppingListWritePort {
               enteredName,
               categoryOverrideId: rawItem.categoryOverrideId ?? null,
               quantity: roundedQty,
-              conversionId: rawItem.conversionId
+              conversionId: rawItem.conversionId,
+              scopeId
             },
             tx
           );
@@ -427,7 +428,8 @@ export class ShoppingService implements ShoppingListWritePort {
           enteredName,
           categoryOverrideId: input.categoryOverrideId ?? null,
           quantity: roundedQty,
-          conversionId: input.conversionId
+          conversionId: input.conversionId,
+          scopeId
         },
         tx
       );
@@ -552,7 +554,8 @@ export class ShoppingService implements ShoppingListWritePort {
           enteredName,
           categoryOverrideId: input.categoryOverrideId ?? null,
           quantity: roundedQty,
-          conversionId: input.conversionId
+          conversionId: input.conversionId,
+          scopeId
         },
         tx
       );
@@ -1169,7 +1172,8 @@ export class ShoppingService implements ShoppingListWritePort {
       actualQuantity,
       cmd.conversionId,
       'NEW',
-      tx
+      tx,
+      access.scopeId
     );
     const neededStd = await this.catalogLookup.toStandardQuantity(
       item.foodId,

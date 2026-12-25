@@ -30,12 +30,16 @@ export interface CatalogOption {
   readonly standardUnitId?: Id;
   readonly dimensionCode?: string;
   readonly ruleKind?: DietaryRuleKind;
+  /** Đơn vị do chính phạm vi đang xem tự tạo (xoá được). */
+  readonly isCustom?: boolean;
 }
 
 export interface CatalogOptionFilter {
   readonly q?: string;
   readonly foodId?: Id;
   readonly categoryId?: Id;
+  /** Kèm đơn vị tự tạo của phạm vi này; bỏ trống thì chỉ có đơn vị hệ thống. */
+  readonly scopeId?: Id;
 }
 
 export interface StandardQuantity {
@@ -53,6 +57,8 @@ export interface FoodNormalizeInput {
   readonly categoryOverrideId?: Id | null;
   readonly quantity: DecimalString;
   readonly conversionId: Id;
+  /** Phạm vi đang ghi: từ chối đơn vị tự tạo của phạm vi khác. */
+  readonly scopeId?: Id;
 }
 
 export interface NormalizedFoodInput {
@@ -208,10 +214,11 @@ export interface CatalogLookup {
     quantity: DecimalString,
     conversionId: Id,
     use: ConversionUseMode,
-    tx?: TxContext
+    tx?: TxContext,
+    scopeId?: Id
   ): Promise<StandardQuantity>;
 
-  getConversionsByIds?(
+  getConversionsByIds(
     conversionIds: readonly Id[],
     tx?: TxContext
   ): Promise<ReadonlyMap<Id, CatalogConversionInfo>>;

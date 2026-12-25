@@ -22,18 +22,17 @@ import { UNSURE_TEXT, formatQtyWithUnit } from './components.js';
 import { clearChildren, createEl } from './dom-safe.js';
 import { addDays } from './home-today.js';
 import { createButton, createList, createListRow, openSheet } from './ui-kit.js';
+import { createUnitField } from './unit-field.js';
 import {
   createChoices,
   createErrBox,
   createField,
-  createSelect,
   createTextInput,
   errorText,
   formatQtyFor,
   formatShortDate,
   showErr,
   unitFor,
-  unitOptions,
   validatePositiveDecimalInput
 } from './ui-05-lists.js';
 
@@ -229,7 +228,7 @@ export interface StowBatchResult {
   readonly list: ShoppingListViewDto;
 }
 
-type StowApi = Pick<ApiClient, 'confirmPurchase' | 'getShoppingList'>;
+type StowApi = Pick<ApiClient, 'confirmPurchase' | 'getShoppingList' | 'createUnit' | 'deleteUnit'>;
 
 const MAX_ATTEMPTS_PER_ITEM = 3;
 
@@ -341,6 +340,7 @@ export interface StowScreenOptions {
   readonly itemIds: readonly string[];
   readonly categoryLabel: (categoryId: string) => string;
   readonly conversions: readonly CatalogOptionDto[];
+  readonly onUnitsChanged?: (units: readonly CatalogOptionDto[]) => void;
   readonly today: string;
   readonly controllers: Map<string, PurchaseSubmissionController>;
   /** Sau mỗi lượt gửi: cập nhật danh sách và bỏ dấu tích của món đã cất. */
@@ -367,7 +367,8 @@ interface StowDraft {
 }
 
 export function mountStowScreen(options: StowScreenOptions): () => void {
-  const { container, api, scopeId, conversions, today, controllers } = options;
+  const { container, api, scopeId, today, controllers } = options;
+  let conversions = options.conversions;
   let list = options.list;
   let disposed = false;
   let checked = false;
@@ -409,18 +410,26 @@ export function mountStowScreen(options: StowScreenOptions): () => void {
     }
     let location = draft.location;
     const qty = createTextInput('stow-qty', draft.actualQuantity, { inputmode: 'decimal' });
-    const conv = createSelect(
-      'stow-conv',
-      unitOptions(conversions),
-      draft.conversionId
-    );
+    const unit = createUnitField({
+      id: 'stow-conv',
+      api,
+      scopeId,
+      units: conversions,
+      value: draft.conversionId,
+      onUnitsChanged: (next) => {
+        conversions = next;
+        options.onUnitsChanged?.(next);
+      }
+    });
+    const conv = unit.select;
     const expiry = createEl('input', { id: 'stow-expiry', className: 'input', attrs: { type: 'date', min: today } });
     expiry.value = draft.expiryDate;
     const err = createErrBox();
     const handle = openSheet({
       title: draft.name,
       body: [
-        createEl('div', { className: 'pair' }, createField('stow-qty', 'Lượng mua thực tế', qty), createField('stow-conv', 'Đơn vị', conv)),
+        createEl('div', { className: 'pair' }, createField('stow-qty', 'Lượng mua thực tế', qty), unit.field),
+        unit.panel,
         createEl(
           'div',
           { className: 'field' },

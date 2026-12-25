@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AiStats } from '../../../src/contracts/ai-recipes.js';
 import type { CatalogStatus, DietaryRuleKind, FoodRuleAssessment } from '../../../src/contracts/catalog.js';
 import type { Page } from '../../../src/contracts/common.js';
@@ -645,6 +645,26 @@ describe('Phiên 1 — F3-01 & F3-05: AppShell navigation dedup & UF-05 recovery
 });
 
 describe('Phiên 1 — F3-05, F3-02, F2-10, F2-02: ApiClient timeout, flat C03 & DTO contract lock', () => {
+  it('gợi ý món chờ theo aiSuggestTimeoutMs của máy chủ, các lệnh khác giữ mức mặc định', async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
+    vi.stubGlobal('__DCTL_CLIENT_CONFIG__', { aiSuggestTimeoutMs: 35_000 });
+    try {
+      const client = new ApiClient({ fetchImpl: async () => jsonResponse({}) });
+      await client.suggestRecipes('s1', {} as Parameters<ApiClient['suggestRecipes']>[1]);
+      expect(timeoutSpy).toHaveBeenLastCalledWith(35_000);
+
+      await client.listScopes();
+      expect(timeoutSpy).toHaveBeenLastCalledWith(DEFAULT_API_TIMEOUT_MS);
+
+      vi.stubGlobal('__DCTL_CLIENT_CONFIG__', undefined);
+      await client.suggestRecipes('s1', {} as Parameters<ApiClient['suggestRecipes']>[1]);
+      expect(timeoutSpy).toHaveBeenLastCalledWith(20_000);
+    } finally {
+      vi.unstubAllGlobals();
+      timeoutSpy.mockRestore();
+    }
+  });
+
   it('attaches default AbortSignal.timeout and maps timeout aborts to ApiNetworkError', async () => {
     expect(DEFAULT_API_TIMEOUT_MS).toBe(20_000);
 
