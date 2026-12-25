@@ -1,10 +1,9 @@
 ## TRẠNG THÁI
-Cập nhật: 2026-12-13
-- Pha: đã áp giao diện "Chợ sớm" vào code (Hiệp chọn áp thẳng lên thay đổi v4 chưa commit)
-- Tuyến: ui-major
-- Đang làm: xong. Đổi `public/styles.css` (token, nút nền nhạt, ô mật khẩu, thanh 5 tab, chip "Đang xem" trên thanh đầu), `router.ts` (Tài khoản thành tab chính), `ui-account.ts` (h1 riêng), theme-color; lượt 2: danh sách đi chợ gộp nhóm thành một khối, form đăng nhập/đăng ký trong thẻ trắng, thẻ tên ở Tài khoản; `npm test` 842/842 (có DB); đã chụp app thật 390/1366
-- Việc tiếp theo: commit/push khi Hiệp quyết (nhánh remote đi trước 1 commit `f165e59`, có thể đụng `README.md`)
-- Chờ người dùng: có (commit/push)
+Cập nhật: 2026-12-25
+- Pha: sửa theo góp ý của thầy, nhánh `update-theo-review-cua-thay`
+- Đang làm: xong. Đơn vị tự tạo theo phạm vi (migration 004, API U01–U02, ô đơn vị `unit-field.ts`); cân hàng và ngắt dòng toàn giao diện (`scripts/ui-audit.mjs`); sửa chờ AI và mất kết nối DB; dọn SOLID (bảng ở `docs/Tai_Lieu_He_Thong.md` §2.1); `npm test` 858/858
+- Việc tiếp theo: mở PR vào `main` khi Hiệp quyết; nợ đã biết: danh mục quản trị còn rẽ nhánh theo loại, `ShoppingService` lớn, đơn vị tự tạo chưa quy đổi được
+- Chờ người dùng: có (PR)
 - Lưu ý: test DB cần Docker + container dctl-pg (55432; nếu winnat giữ cổng thì chạy `net stop winnat; net start winnat` bằng admin); không chạy hai lượt test DB song song; Tailscale Serve trên máy còn cổng 443 và 8444 của dự án khác, demo chỉ dùng 8443
 - Hồ sơ: `.team/` (spec, tasks, trace, decisions, report), tài liệu `docs/Giao_Dien_v4.md`, mockup https://claude.ai/artifact/VZRbT2p1nrrTD3AXMBw6t3
 
@@ -36,7 +35,7 @@ npm run seed:demo          # dữ liệu mẫu, chỉ trên DB dev
 
 - **Migration:** không sửa tệp đã có (sai checksum là server không khởi động). Thêm `src/adapters/sql/migrations/00N_*.sql`.
 - **Bảng mới:** sửa số bảng trong `tests/integration/db/migration-full-49.test.ts` và `tests/security/security-regression.test.ts`, cập nhật `docs/Thiet_Ke_Co_So_Du_Lieu.md`.
-- **Route mới:** sửa số route (hiện 95) trong `tests/security/security-regression.test.ts`, thêm mô tả vào `docs/Thiet_Ke_Chi_Tiet/Thiet_ke_chi_tiet_hop_nhat_de_xuat/API/`.
+- **Route mới:** sửa số route (hiện 97) trong `tests/security/security-regression.test.ts`, thêm mô tả vào `docs/Thiet_Ke_Chi_Tiet/Thiet_ke_chi_tiet_hop_nhat_de_xuat/API/`.
 - **Biến môi trường:** thêm vào `src/bootstrap/config.ts`, `.env.example` và bảng cấu hình trong README cùng tài liệu hệ thống.
 - DELETE không được có body (middleware `rejectBodyOnNoPayloadMethods`); dùng query hoặc POST `/…/remove`.
 
@@ -45,6 +44,8 @@ npm run seed:demo          # dữ liệu mẫu, chỉ trên DB dev
 - Mọi số lượng dùng `decimal.js` / chuỗi thập phân, DB là `NUMERIC(18,6)`; không dùng `number` cho số lượng.
 - Ngày nghiệp vụ là chuỗi `YYYY-MM-DD` theo giờ Việt Nam (`APP_TIMEZONE`); dùng helper trong `src/domain/shared/clock.ts`, không dùng `new Date()` trực tiếp trong domain (lấy từ `Clock`).
 - Chữ hiển thị bằng tiếng Việt, không đưa mã tài liệu nội bộ (`UI-xx`, `A23`, `[BT-R01]`) ra giao diện.
+- Sửa giao diện xong thì chạy `node scripts/ui-audit.mjs <địa chỉ>` (cách cài ở đầu tệp): dò nhãn gãy dòng, dòng lệch lề, chữ tràn ở 360/412/1366px. Dòng danh sách dùng `createListRow`, dòng thêm dùng `tone: 'add'`; trong một danh sách thì mọi dòng cùng có hoặc cùng không có `lead`.
+- Đơn vị tự tạo thuộc về một phạm vi (`measurement_unit.owner_scope_id`); đường ghi số lượng phải truyền `scopeId` vào `normalize`/`toStandardQuantity`.
 - Client chỉ dựng DOM bằng `createEl`/`textContent` (CSP `script-src 'self'`, không inline script, không `innerHTML`).
 - Payload gửi AI không được chứa UUID hay `@` (`assertAnonymizedProviderPayload` sẽ ném lỗi).
 - Push chỉ gửi sau khi transaction đã commit và không được làm hỏng luồng chính nếu lỗi.

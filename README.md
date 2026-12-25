@@ -19,7 +19,7 @@
 | Báo cáo tiêu dùng | `UC-13` | Thống kê mua/dùng/lãng phí theo kỳ (giữ tách đơn vị đo) và danh sách lô quá hạn còn tồn tại thời điểm hiện tại (`asOf`). |
 | Quản trị & giám sát | `UC-14`–`UC-16` | Quản lý dữ liệu nền & thư viện công thức chuẩn, kiểm duyệt nội dung nhập tự do, quản trị tài khoản (khóa/ngừng hoạt động an toàn), bảng giám sát vận hành & cảnh báo. |
 
-- **Bề mặt triển khai:** **95** HTTP operations (`/api/v1`: 92 theo TKCT-BT-1.0 + 3 Web Push `[BT-R04]`), **20** màn hình giao diện (`UI-01`–`UI-20`) phục vụ cùng origin, cài được như app (PWA), **50** bảng miền (47 gốc + 2 `[BT-R02]` + 1 `PUSH_SUBSCRIPTION` `[BT-R04]`; tổng **51** bảng tính cả `schema_migrations`) + **2** view (`V_LOT_BALANCE`, `V_LOT_STATE`).
+- **Bề mặt triển khai:** **97** HTTP operations (`/api/v1`: 92 theo TKCT-BT-1.0 + 3 Web Push `[BT-R04]` + 2 đơn vị tự tạo), **20** màn hình giao diện (`UI-01`–`UI-20`) phục vụ cùng origin, cài được như app (PWA), **50** bảng miền (47 gốc + 2 `[BT-R02]` + 1 `PUSH_SUBSCRIPTION` `[BT-R04]`; tổng **51** bảng tính cả `schema_migrations`) + **2** view (`V_LOT_BALANCE`, `V_LOT_STATE`).
 - **Tài liệu hệ thống:** [`docs/Tai_Lieu_He_Thong.md`](docs/Tai_Lieu_He_Thong.md) (kiến trúc, luồng chính, cấu hình, triển khai, PWA/Web Push, vận hành, xử lý sự cố).
 
 ---

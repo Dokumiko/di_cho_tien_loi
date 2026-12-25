@@ -29,8 +29,8 @@ Phiên bản: 10/12/2026. Tài liệu này mô tả hệ thống **như đang ch
 | Dạng sản phẩm | Web app một trang (SPA), cài được ra màn hình chính như app (PWA) |
 | Người dùng | Người dùng (cá nhân hoặc thành viên nhóm gia đình) và một Quản trị viên |
 | Giao diện | 20 màn hình `UI-01`–`UI-20`, responsive: dưới 600px chuyển sang thanh điều hướng dưới |
-| API | 95 operation REST dưới `/api/v1` (92 theo TKCT-BT-1.0 + 3 Web Push) |
-| CSDL | PostgreSQL ≥ 15, 50 bảng miền (47 gốc + 2 `[BT-R02]` + 1 `push_subscription` `[BT-R04]`; tổng 51 tính cả `schema_migrations`) + 2 view, 3 migration |
+| API | 97 operation REST dưới `/api/v1` (92 theo TKCT-BT-1.0 + 3 Web Push + 2 đơn vị tự tạo) |
+| CSDL | PostgreSQL ≥ 15, 50 bảng miền (47 gốc + 2 `[BT-R02]` + 1 `push_subscription` `[BT-R04]`; tổng 51 tính cả `schema_migrations`) + 2 view, 4 migration |
 | Tác vụ nền | Quét nhắc hạn 17:00 giờ Việt Nam, hàng đợi nhắc theo lô, dọn dữ liệu hết hạn lưu |
 | Thông báo | Hộp thư trong app (nguồn chính) và thông báo đẩy về điện thoại (tùy chọn) |
 
@@ -84,7 +84,27 @@ flowchart TB
 | `src/bootstrap` | Đọc cấu hình, ghép dependency, khởi động | `config.ts`, `container.ts`, `app.ts`, `server.ts` |
 | `public/` | Tệp tĩnh | `index.html`, `styles.css`, `manifest.webmanifest`, `sw.js`, `icons/` |
 
-Quy tắc phụ thuộc được kiểm tự động trong `tests/security/security-regression.test.ts`: `domain`, `application`, `contracts` không import `express`, `pg` hay `adapters`.
+Quy tắc phụ thuộc được kiểm tự động trong `tests/security/security-regression.test.ts`: `domain`, `application`, `contracts` không import `express`, `pg` hay `adapters`; `presentation` không import `adapters`.
+
+### 2.1. Nguyên tắc SOLID và mẫu thiết kế
+
+| Nguyên tắc | Áp dụng | Còn hạn chế |
+|---|---|---|
+| S | Quy tắc tiền, tồn kho nằm trong lớp domain nhỏ (`FefoAllocator`, `ConversionPolicy`); đơn vị tự tạo tách riêng domain, service, repository, controller | `ShoppingService` và vài màn (`ui-09`, `ui-17`) còn lớn |
+| O | Thêm loại nội dung kiểm duyệt chỉ cần một `ModerationTargetHandler`; đổi AI bằng cấu hình | Danh mục quản trị (`pg-catalog-unit-repository.ts`) còn rẽ nhánh theo loại |
+| L | Mọi adapter cài đủ cổng, không còn phương thức tuỳ chọn; nhà cung cấp AI thật và giả lập thay nhau được | — |
+| I | Cổng nhỏ theo nhu cầu (`PurchaseReceiverPort`, `CustomUnitRepository`), service chỉ nhận phần cần dùng qua `Pick<>` | `CatalogLookup`, `IdentityRepository` còn rộng |
+| D | Service phụ thuộc giao diện trong `contracts/`; adapter chỉ được ghép ở `container.ts` | — |
+
+| Mẫu | Ở đâu | Để làm gì |
+|---|---|---|
+| Repository, Ports and Adapters | `contracts/*` và `adapters/sql/*` | Use case không biết SQL |
+| Strategy + bảng đăng ký | `ModerationTargetHandler`, `buildModerationHandlerRegistry` | Mỗi loại nội dung tự khai cách kiểm duyệt và gợi ý |
+| Strategy / Adapter | `AIRecipeProvider`: `HttpJsonAIProvider`, `DeterministicMockAIProvider` | Đổi AI thật và giả lập |
+| Facade | `AIRecipeFacade` | Gộp giới hạn lượt, gọi AI, hậu kiểm và dự phòng |
+| Adapter / Gateway | `WebPushGateway` | Che thư viện web-push |
+| Chain of Responsibility | Middleware Express trong `app.ts` | Phiên, CSRF, đo thời gian, xử lý lỗi |
+| Dependency Injection, Composition Root | `container.ts` | Một nơi lắp ghép, test thay được từng phần |
 
 **Khởi động** (`server.ts`): đọc `.env` → kiểm tra DB dùng UTF-8 → chạy migration còn thiếu → seed tài khoản quản trị (nếu có `BOOTSTRAP_ADMIN_PASSWORD`) → mở cổng HTTP → bật bộ lập lịch nhắc hạn và dọn dữ liệu.
 
@@ -100,6 +120,8 @@ Mỗi dữ liệu (danh sách, kho, kế hoạch) thuộc một **phạm vi**: C
 2. Người mua bấm "Đã mua", nhập số lượng thực mua và hạn sử dụng.
 3. Máy chủ trong **một transaction**: đánh dấu mua (đủ, thiếu thì tách phần còn lại thành dòng mới, vượt thì phải xác nhận), tạo lô kho, ghi biến động.
 4. Gửi lại cùng `Idempotency-Key` (do mạng chập chờn) trả đúng kết quả cũ, không tạo lô thứ hai. Hai người cùng sửa thì người sau nhận **409** và giao diện tải lại danh sách.
+
+**Đơn vị tự tạo:** ngoài 6 đơn vị hệ thống, người dùng tạo đơn vị của nhà mình (bó, vỉ, mớ…) ngay ở ô chọn đơn vị. Đơn vị thuộc phạm vi đang xem nên cả nhóm dùng chung, nhóm khác không thấy; quản trị viên không quản lý. Mỗi đơn vị tự tạo là một chiều đếm riêng, chỉ quy đổi về chính nó, nên tồn kho, FEFO và tính thiếu không cộng lẫn "bó" với "gam". Danh sách chia sẻ sang nhóm mang theo đơn vị của nó. Chỉ xoá được khi chưa chỗ nào dùng.
 
 ### 3.3. Kho FEFO (UC-07, TX-02)
 
@@ -151,6 +173,7 @@ Chi tiết từng operation ở [thư mục API](Thiet_Ke_Chi_Tiet/Thiet_ke_chi_
 | Công thức, AI | R1–R7 | gợi ý món, lưu yêu thích |
 | Kế hoạch, sinh danh sách, báo cáo | D1–D6, E1–E2, F1 | tính thiếu, xác nhận sinh danh sách |
 | Quản trị, giám sát | C01–C14, M01–M03, O01–O03 | danh mục, kiểm duyệt, cảnh báo |
+| Đơn vị tự tạo | U01–U02 | [unit.md](Thiet_Ke_Chi_Tiet/Thiet_ke_chi_tiet_hop_nhat_de_xuat/API/unit.md) |
 | Thông báo đẩy | P01–P03 | [push.md](Thiet_Ke_Chi_Tiet/Thiet_ke_chi_tiet_hop_nhat_de_xuat/API/push.md) |
 
 Quy ước chung:
@@ -346,7 +369,7 @@ Tất cả qua biến môi trường (tệp `.env` được nạp tự động k
 | `LOGIN_RATE_LIMIT_MAX` / `_WINDOW_SEC` | `5` / `300` | Chống dò mật khẩu |
 | `AI_PROVIDER_MODE` | `mock` | `mock` hoặc `http` |
 | `AI_API_URL`, `AI_API_KEY`, `AI_MODEL` | trống | Bắt buộc khi `http` (API dạng OpenAI chat completions) |
-| `AI_PROVIDER_TIMEOUT_MS` | `10000` | Quá thời gian thì dùng dự phòng |
+| `AI_PROVIDER_TIMEOUT_MS` | `10000` | Quá thời gian thì dùng dự phòng. Trình duyệt tự chờ lâu hơn mức này 10 giây (`/client-config.js`) |
 | `AI_RATE_LIMIT_MAX` / `_WINDOW_SEC` | `10` / `60` | Giới hạn gợi ý AI mỗi người |
 | `UI_LIST_POLL_INTERVAL_MS`, `UI_MONITOR_POLL_INTERVAL_MS` | `2000`, `60000` | Chu kỳ làm mới giao diện |
 | `REMINDER_CRON`, `REMINDER_DRAIN_INTERVAL_MS` | `0 17 * * *`, `10000` | Giờ quét nhắc hạn hằng ngày, chu kỳ xử lý hàng đợi |
@@ -423,12 +446,13 @@ Thông báo đẩy được kiểm bằng dịch vụ đẩy giả trong test; m
 | Không có nhắc hạn chiều nay | Server tắt lúc 17:00 | Khởi động lại sau 17:00 sẽ tự quét bù (sau 22:00 chỉ vào hộp thư, không push); xem lượt chạy ở UI-20 |
 | Gợi ý AI luôn là "thư viện nội bộ" | `AI_PROVIDER_MODE=mock`, hoặc AI lỗi/quá 10 giây/hết hạn mức | Kiểm tra biến `AI_*`; tỷ lệ dự phòng hiển thị ở UI-20 |
 | Báo lỗi 429 khi gợi ý AI | Quá 10 lần/phút | Chờ theo `Retry-After` |
-| Khởi động báo checksum migration | Sửa tệp migration đã chạy | Không sửa migration cũ; thêm tệp `004_*.sql` mới |
+| Khởi động báo checksum migration | Sửa tệp migration đã chạy | Không sửa migration cũ; thêm tệp `005_*.sql` mới |
 
 Mỗi yêu cầu có `correlationId` trong phản hồi lỗi và trong log, dùng để tra lại sự cố. Màn hình UI-20 (quản trị) hiển thị tỷ lệ lỗi, thời gian phản hồi p95, tỷ lệ AI dự phòng, lịch sử lượt nhắc và cảnh báo mở.
 
 ## 14. Giới hạn đã biết
 
+- Đơn vị tự tạo chưa quy đổi được sang đơn vị khác (1 vỉ = 10 quả): đồ cất theo "vỉ" không trừ được cho công thức tính theo "quả".
 - Chỉ chạy một instance (lập lịch và giới hạn AI trong bộ nhớ).
 - Không có chế độ offline: mất mạng thì giao diện báo lỗi, không hiện dữ liệu cũ.
 - Push không có retry riêng: lỗi tạm thời của dịch vụ đẩy thì bỏ qua lần đó, người dùng vẫn thấy nhắc trong hộp thư.

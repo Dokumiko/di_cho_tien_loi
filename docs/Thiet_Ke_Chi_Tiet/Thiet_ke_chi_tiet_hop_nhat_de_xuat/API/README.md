@@ -7,6 +7,7 @@
 | Nhóm | Đặc tả và ví dụ chi tiết |
 |---|---|
 | A01–A29, K01 | [Tài khoản, nhóm và quyền](identity.md) |
+| U01–U02 | [Đơn vị tự tạo](unit.md) |
 | S00–S11, I01–I11, N01–N03 | [Danh sách, kho và inbox](stock.md) |
 | R1–R7 | [Công thức, AI và bộ sưu tập](recipe.md) |
 | D1–D6, E1–E2, F1 | [Kế hoạch, sinh danh sách và báo cáo](plan.md) |

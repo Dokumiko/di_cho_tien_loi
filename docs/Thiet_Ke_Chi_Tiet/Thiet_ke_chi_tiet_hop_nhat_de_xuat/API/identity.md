@@ -386,7 +386,7 @@ Hồ sơ chính chủ; đổi scope không di chuyển dữ liệu.
 
 Chỉ các mục dùng mới; không trả số dư hay hồ sơ.
 
-**Điều kiện chung của nhóm hợp đồng** ([§5](../API_Backend.md#api-identity)): Phiên USER · `kind` bắt buộc, q/page, `foodId?` cho conversion, `categoryId?` cho food → 200 `Page<Option>`; 422 loại/food sai, 503 nguồn; chỉ danh mục dùng mới, không đọc kho/hồ sơ..
+**Điều kiện chung của nhóm hợp đồng** ([§5](../API_Backend.md#api-identity)): Phiên USER · `kind` bắt buộc, q/page, `foodId?` và `scopeId?` cho conversion (có `scopeId` thì kèm đơn vị tự tạo của phạm vi đó, mục của chính phạm vi có `isCustom: true`; không có quyền thì 404), `categoryId?` cho food → 200 `Page<Option>`; 422 loại/food sai, 503 nguồn; chỉ danh mục dùng mới, không đọc kho/hồ sơ..
 
 **Mẫu request:** `GET /api/v1/catalog/options?kind=FOOD&q=c%C3%A0`. Path placeholder thay bằng UUID/type hợp lệ của fixture.
 

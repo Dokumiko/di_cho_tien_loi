@@ -634,9 +634,11 @@ FK(category_id) -> FOOD_CATEGORY(category_id).
 
 MEASUREMENT_UNIT(
   unit_id id, code str, name str, dimension_code str,
-  status str, version_no int
+  status str, version_no int, owner_scope_id id?
 )
 PK(unit_id); UQ(code).
+FK(owner_scope_id) -> DATA_SCOPE(scope_id).
+UQ(owner_scope_id, LOWER(name)) khi owner_scope_id khác NULL.
 
 UNIT_CONVERSION(
   conversion_id id, from_unit_id id, to_unit_id id,
@@ -1010,6 +1012,7 @@ FK(actor_id) -> ACCOUNT(account_id).
 - STANDARDIZED cần đúng một đích chuẩn thích hợp hoặc revision nội dung mới được ghi trong safe audit; REJECTED cần lý do. Sửa liên kết chỉ trên phần chưa mua hoặc đối tượng cho phép chỉnh, không đổi lịch sử đã chốt; chuẩn hóa tên không tự thay lượng/đại lượng hoặc tự đưa nội dung riêng ra công khai. Tài khoản quản trị chỉ xem phần gắn cờ được phép, không mở toàn bộ kho/hồ sơ.
 - OPERATION_SAMPLE phục vụ FR-25: outcome ∈ {SUCCESS, ERROR}; lưu thời gian phản hồi, phân hệ/operation không chứa tham số riêng tư. Tỷ lệ lỗi/p95 tính từ mẫu theo kỳ; tỷ lệ AI dự phòng từ AI_REQUEST.used_fallback; lịch chạy từ REMINDER_RUN. Nếu thiếu nguồn đo, hiển thị thiếu dữ liệu/mốc cũ, không ghi 0 giả.
 - **PUSH_SUBSCRIPTION (bổ sung 10/12/2026, migration `003_push_subscription.sql`):** `PUSH_SUBSCRIPTION(push_subscription_id id, account_id id, endpoint text, p256dh text, auth text, created_at time, last_success_at time?)`, PK(push_subscription_id), FK(account_id) → ACCOUNT ON DELETE CASCADE, UQ(endpoint), INDEX(account_id). Mỗi dòng là một trình duyệt/thiết bị đã bật thông báo đẩy. Endpoint duy nhất toàn hệ thống: cùng trình duyệt đăng ký lại dưới tài khoản khác thì dòng được gắn lại, không nhân đôi. Bảng không chứa nội dung thông báo, chỉ chứa địa chỉ và khóa mã hóa do trình duyệt cấp; dòng bị xóa khi người dùng tắt, đăng xuất, hoặc dịch vụ đẩy trả 404/410. Không tham gia TX-01..TX-05; ghi/xóa là thao tác đơn lẻ. Đạt 3NF: mọi cột phụ thuộc vào endpoint (khóa ứng viên).
+- **MEASUREMENT_UNIT.owner_scope_id (bổ sung 25/12/2026, migration `004_custom_unit.sql`):** NULL là đơn vị hệ thống do quản trị viên quản lý; khác NULL là đơn vị người dùng tự tạo trong một phạm vi, luôn thuộc chiều `COUNT_*` riêng (CHECK) và chỉ có một quy đổi đồng nhất hệ số 1. Quản trị viên không thấy các dòng này. Hàm `dctl_unit_in_scope` quyết định phạm vi nào dùng được đơn vị: đơn vị hệ thống, đơn vị của mình, và đơn vị đi theo danh sách được chia sẻ sang. Xoá đơn vị đang được tham chiếu bị khoá ngoại RESTRICT chặn. Vẫn đạt 3NF: chủ sở hữu phụ thuộc trực tiếp vào unit_id.
 - SYSTEM_ALERT.status ∈ {OPEN, ACKNOWLEDGED, RESOLVED}; severity ∈ {INFO, WARNING, ERROR, CRITICAL}; đây là miền kỹ thuật `[ĐX]`. Đọc/xác nhận không có nghĩa sự cố đã hết; RESOLVED cần bằng chứng kiểm tra ở ALERT_ACTION. Actor NULL trong audit chỉ cho tác vụ hệ thống xác định, không giả làm người dùng.
 
 ## 6. Dữ liệu dẫn xuất và truy vấn báo cáo
