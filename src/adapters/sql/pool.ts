@@ -23,12 +23,22 @@ export interface CreatePoolOptions extends Omit<PoolConfig, 'connectionString'> 
 
 export function createPgPool(options: CreatePoolOptions): Pool {
   configurePgTypeParsers();
-  return new PgPool({
+  const pool = new PgPool({
     max: 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
     ...options
   });
+  // Mất kết nối (Postgres khởi động lại) phát sự kiện 'error'; không ai nghe thì Node tắt cả tiến trình.
+  // pool 'error' chỉ có khi kết nối đang rảnh, nên gắn thêm trên từng client cho lúc đang được mượn:
+  // khi đó truy vấn tự báo lỗi cho nơi gọi. Pool bỏ kết nối hỏng và tự mở kết nối mới.
+  pool.on('error', (error) => {
+    process.stderr.write(`[db] Mất một kết nối đang rảnh, sẽ tự nối lại: ${error.message}\n`);
+  });
+  pool.on('connect', (client) => {
+    client.on('error', () => undefined);
+  });
+  return pool;
 }
 
 export async function verifyDatabaseUtf8(pool: Pool): Promise<string> {
